@@ -1,4 +1,4 @@
-# Lousa (nome provisório)
+# Calc
 
 App desktop para macOS (Apple Silicon) que reproduz a experiência de worksheet do Maple 6
 clássico: leve, rápido, offline, aceitando os comandos do Maple. O motor simbólico é o Giac
@@ -11,8 +11,8 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 
 ## Estado
 
-- Fase 0 concluída (ver `docs/fase0-spike.md`). Aguardando aprovação da arquitetura e do
-  roteiro (`docs/ROADMAP.md`) antes da Fase 1.
+- Fase 0 concluída (ver `docs/fase0-spike.md`). Nome, formato de arquivo, ordem das fases e
+  gráficos definidos com o usuário em 2026-11-26. Aguardando aprovação final para a Fase 1.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -26,8 +26,8 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 | D5 | **KaTeX** a partir de `latex(...)` do Giac | Síncrono, pequeno, rápido; MathJax é mais pesado | MathML do Giac (vem com DOCTYPE XHTML, precisaria de limpeza) |
 | D6 | Camada de compatibilidade **em TypeScript**, no worker: pré-processa a entrada Maple e pós-processa a saída do Giac | Uma tabela de shims fácil de estender e testável em Node | Shims escritos em linguagem Giac carregados no boot (dá para misturar) |
 | D7 | Histórico de `%`/`%%`/`%%%` mantido pela camada de compat | `ditto` não existe e `ans()` do Giac é poluído pelas chamadas internas | — |
-| D8 | Formato próprio `.lousa` = **JSON versionado** (árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar | Precisa da sua aprovação |
-| D9 | Biblioteca de gráficos: **adiada para a Fase 4** e carregada sob demanda (`import()` dinâmico) para não pesar na abertura | Proposta inicial: Plotly (2D, 3D e animação numa lib só, bundle parcial). Avaliar contra JSXGraph (2D) + three.js (3D) | Precisa da sua aprovação |
+| D8 | Formato próprio `.cws` (Calc WorkSheet) = **JSON versionado** (`{"format":"calc-worksheet","version":1,...}`: árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar; aprovado | — |
+| D9 | Gráficos: **desenho próprio em Canvas 2D** (plot, implicitplot, display, animate) + **three.js só para 3D** (plot3d), carregado por `import()` dinâmico. O Giac faz a amostragem; o front só desenha | O mais leve e o único jeito de reproduzir o visual dos gráficos do Maple 6 (eixos, cores, estilos `patch`/`wireframe`). Escolhido pelo agente a pedido do usuário; entra na Fase 4 | Plotly (pesado, cara de dashboard); JSXGraph (2D) |
 | D10 | Licença do projeto: **GPL-3.0-or-later** | Exigência da GPL do Giac se o app for distribuído | — |
 
 Mudar D2, D5, D8 ou D9 é decisão grande: **perguntar antes**.
@@ -57,8 +57,8 @@ src/
   kernel/      client.ts, worker.ts, giac-loader.ts (web e node)
   compat/      preprocess.ts, postprocess.ts, history.ts, errors.ts
                shims/ core.ts, linalg.ts, plots.ts, student.ts   ← tabela Maple → Giac
-  render/      math.ts, plot.ts
-  formats/     mws/ (lexer.ts, parser.ts), lousa.ts
+  render/      math.ts, plot2d/ (canvas próprio), plot3d/ (three.js, lazy)
+  formats/     mws/ (lexer.ts, parser.ts), cws.ts
 src-tauri/     comandos de arquivo e menu
 scripts/       setup-giac.sh, extract-wasm.mjs, run-corpus.ts
 tests/         unit/, corpus/ (.mws do usuário, fora do git se forem pessoais)

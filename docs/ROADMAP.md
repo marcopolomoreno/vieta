@@ -1,7 +1,8 @@
 # Roteiro
 
 Cada fase termina com algo que se usa, com testes passando e com commits pequenos.
-As decisões marcadas com ❓ precisam da sua aprovação antes de começar.
+Ordem combinada em 2026-11-26: o suporte a .mws vem **antes** da camada de compatibilidade,
+para que o relatório do corpus decida quais comandos adaptar primeiro.
 
 ## Fase 0: verificação e spike ✅
 
@@ -18,44 +19,42 @@ Giac WASM verificado (GPL-3.0), spike no Tauri funcionando. Ver `fase0-spike.md`
 6. Parágrafos de texto e seções recolhíveis (triângulo à esquerda, como no clássico).
 7. Mensagens de erro no formato `Error, (in f) ...`, em magenta.
 8. Barra de ferramentas mínima: restart, interromper, executar tudo.
+9. Salvar e abrir no formato próprio `.cws` (JSON versionado).
 
-**Pronto quando**: abro o app, digito os comandos do dia a dia e a experiência lembra o
-Maple 6; janela utilizável em < 500 ms.
+**Pronto quando**: abro o app, digito os comandos do dia a dia, salvo e reabro, e a
+experiência lembra o Maple 6; janela utilizável em < 500 ms.
 
-## Fase 2: camada de compatibilidade Maple
+## Fase 2: arquivos .mws e relatório do corpus
+
+1. Lexer/parser do .mws (texto com chaves aninhadas): seções, texto, entradas;
+   ignora as saídas armazenadas. Testes com trechos reais.
+2. Abrir .mws no app (vira uma worksheet `.cws`) e reexecutar.
+3. `scripts/run-corpus.ts`: roda `tests/corpus/*.mws` em Node e gera
+   `reports/corpus.md` com os comandos que falham ou não existem, ordenados por frequência.
+4. Exportar .mws: depois.
+
+**Preciso de você**: algumas worksheets .mws suas para `tests/corpus/` (podem ficar fora do
+git se forem pessoais).
+
+## Fase 3: camada de compatibilidade Maple
+
+A ordem dos itens 4 e 5 segue o relatório da Fase 2.
 
 1. Pré-processador com tokenizador próprio (respeita strings, comentários `#`, aspas `'...'`).
 2. `%`, `%%`, `%%%` com histórico próprio; `restart`; aspas de não-avaliação; `assume`/`about`.
 3. `with(pacote)`: imprime a lista de funções e ativa os shims do pacote.
 4. Tabela de shims em `compat/shims/`: `linalg`, `plots`, `student` primeiro.
 5. Pós-processador: nomes (atan→arctan…), `I`, matrizes, sequências, formato de erros.
-6. Opções de plot: `color`, `style`, `numpoints`, `view`, `thickness` (mapeadas para o
-   que a lib de gráficos usar).
+6. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) traduzidas para a
+   estrutura de dados que o renderizador da Fase 4 vai desenhar.
 
-**Pronto quando**: as worksheets do corpus passam sem erro nos comandos mais frequentes.
-A ordem dos shims vem do relatório da Fase 3.
-
-## Fase 3: arquivos .mws
-
-> Proposta: fazer o **parser e o relatório headless antes** da Fase 2 (logo depois da 1),
-> para que o relatório decida a ordem dos shims. ❓
-
-1. Lexer/parser do .mws (texto com chaves aninhadas): seções, texto, entradas;
-   ignora as saídas armazenadas. Testes com trechos reais.
-2. Abrir .mws no app e reexecutar.
-3. `scripts/run-corpus.ts`: roda `tests/corpus/*.mws` em Node e gera
-   `reports/corpus.md` com comandos que falham ou não existem, ordenados por frequência.
-4. Salvar no formato próprio `.lousa` (JSON versionado). ❓ formato
-5. Exportar .mws: depois.
-
-**Preciso de você**: algumas worksheets .mws suas para `tests/corpus/` (podem ficar fora do
-git se forem pessoais).
+**Pronto quando**: o relatório do corpus não mostra falhas nos comandos mais frequentes.
 
 ## Fase 4: gráficos e empacotamento
 
-1. Escolha da lib de gráficos com medição (tamanho, tempo do primeiro plot, memória). ❓
-2. `plot` → `plot3d` → `implicitplot` → `display` → `animate`, nessa ordem.
-   Os dados vêm do Giac (amostragem numérica) e a lib só desenha.
+1. Renderizador 2D próprio em Canvas (eixos, ticks, legendas, estilos do Maple 6).
+2. `plot` → `plot3d` (three.js, carregado sob demanda) → `implicitplot` → `display` →
+   `animate`, nessa ordem. Os pontos vêm do Giac; o front só desenha.
 3. `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
 
 ## Depois

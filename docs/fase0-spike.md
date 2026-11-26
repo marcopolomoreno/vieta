@@ -22,7 +22,7 @@ Se o checksum mudar, decidimos conscientemente se atualizamos.
 
 ## 2. Spike
 
-### Em Node (para o executor headless da Fase 3)
+### Em Node (para o executor headless da Fase 2)
 
 `giacwasm.js` roda em Node 22 carregado via `vm.runInThisContext` (precisa definir
 `require`, `__dirname`, `__filename` globais). Carga: **~185 ms**, RSS ~240 MB.
@@ -46,7 +46,7 @@ Captura de tela: `spikes/spike-screenshot.png`.
 
 ## 3. Diferenças em relação ao Maple já encontradas
 
-Viram itens da camada de compatibilidade (Fase 2):
+Viram itens da camada de compatibilidade (Fase 3):
 
 | Maple | Giac em maple_mode | O que fazer |
 |---|---|---|
