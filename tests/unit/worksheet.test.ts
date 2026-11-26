@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { CwsError, parse, serialize } from '../../src/formats/cws';
+import {
+  type Worksheet, flatten, group, groups, insertAfter, locate, nextGroup, outdent, para, remove, section, wrapInSection,
+} from '../../src/worksheet/model';
+
+const strip = (ws: Worksheet): unknown => JSON.parse(JSON.stringify(ws, (k, v) => (k === 'id' ? undefined : v)));
+
+function sample(): Worksheet {
+  return {
+    items: [
+      para('Introdução'),
+      section('Derivadas', [
+        group('diff(x^2,x);', [{ kind: 'math', latex: '2\\,x', text: '2*x' }]),
+        section('Sub', [group('a:=1:')]),
+      ]),
+      group('int(x,x);'),
+    ],
+  };
+}
+
+describe('modelo', () => {
+  it('localiza itens aninhados e percorre grupos em ordem', () => {
+    const ws = sample();
+    const all = groups(ws);
+    expect(all.map((g) => g.input)).toEqual(['diff(x^2,x);', 'a:=1:', 'int(x,x);']);
+    expect(nextGroup(ws, all[0].id)?.input).toBe('a:=1:');
+    expect(nextGroup(ws, all[2].id)).toBeNull();
+    expect(locate(ws, all[1].id)?.parent?.title).toBe('Sub');
+  });
+
+  it('insere depois de um item dentro de seção', () => {
+    const ws = sample();
+    const first = groups(ws)[0];
+    insertAfter(ws, first.id, group('novo;'));
+    expect(groups(ws).map((g) => g.input)[1]).toBe('novo;');
+  });
+
+  it('remove e nunca deixa a worksheet vazia', () => {
+    const ws: Worksheet = { items: [group('x;')] };
+    remove(ws, ws.items[0].id);
+    expect(ws.items).toHaveLength(1);
+    expect(ws.items[0].kind).toBe('group');
+  });
+
+  it('recuar cria seção e desrecuar desfaz', () => {
+    const ws: Worksheet = { items: [group('a;'), group('b;')] };
+    const b = ws.items[1];
+    const sec = wrapInSection(ws, b.id)!;
+    expect(ws.items[1]).toBe(sec);
+    expect(sec.children[0]).toBe(b);
+    expect(outdent(ws, b.id)).toBe(true);
+    expect(ws.items.map((i) => i.kind)).toEqual(['group', 'group']);
+  });
+
+  it('flatten inclui as seções', () => {
+    expect(flatten(sample().items).map((i) => i.kind)).toEqual(['text', 'section', 'group', 'section', 'group', 'group']);
+  });
+});
+
+describe('formato .cws', () => {
+  it('ida e volta preserva a estrutura e as saídas', () => {
+    const ws = sample();
+    (ws.items[1] as ReturnType<typeof section>).collapsed = true;
+    const back = parse(serialize(ws));
+    expect(strip(back)).toEqual(strip(ws));
+  });
+
+  it('grava cabeçalho com formato e versão', () => {
+    const json = JSON.parse(serialize(sample(), 'Calc 0.1.0'));
+    expect(json).toMatchObject({ format: 'calc-worksheet', version: 1, app: 'Calc 0.1.0' });
+  });
+
+  it('rejeita arquivos que não são worksheets', () => {
+    expect(() => parse('não é json')).toThrow(CwsError);
+    expect(() => parse('{"format":"outro"}')).toThrow(CwsError);
+    expect(() => parse('{"format":"calc-worksheet","version":99,"items":[]}')).toThrow(/mais nova/);
+  });
+
+  it('descarta saídas malformadas sem falhar', () => {
+    const ws = parse(JSON.stringify({
+      format: 'calc-worksheet', version: 1,
+      items: [{ kind: 'group', input: 'x;', outputs: [{ kind: 'math' }, { kind: 'error', text: 'Error, x' }] }],
+    }));
+    expect((ws.items[0] as ReturnType<typeof group>).outputs).toEqual([{ kind: 'error', text: 'Error, x' }]);
+  });
+});
