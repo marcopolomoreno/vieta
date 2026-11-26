@@ -1,0 +1,9 @@
+body { font-family: "Times New Roman", serif; margin: 0; padding: 12px 18px; background: #fff; color: #000; }
+#status { font: 12px -apple-system, sans-serif; color: #555; border-bottom: 1px solid #ddd; padding-bottom: 6px; margin-bottom: 8px; }
+.group { margin: 4px 0; }
+.input { display: flex; font: 14px Menlo, "Courier New", monospace; color: #c00; }
+.input::before { content: "> "; color: #000; white-space: pre; }
+.input textarea { flex: 1; border: 0; outline: 0; resize: none; font: inherit; color: inherit; padding: 0; height: 1.3em; }
+.output { text-align: center; color: #00f; margin: 6px 0 10px; font-size: 15px; }
+.output.error { color: #f0f; text-align: left; font: 14px Menlo, monospace; }
+.meta { font: 10px -apple-system, sans-serif; color: #aaa; text-align: right; }
