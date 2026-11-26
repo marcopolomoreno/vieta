@@ -1,0 +1,196 @@
+/**
+ * Motor de avaliação: recebe o texto de um grupo de execução e devolve as saídas,
+ * no comportamento do Maple 6. Não conhece DOM nem worker: roda igual no Web Worker
+ * do app e em Node (testes e relatório headless).
+ */
+import { type Statement, splitStatements } from '../compat/split';
+import { parseGiac } from '../render/giac-parse';
+import { giacToLatex } from '../render/maple-latex';
+
+export type Output =
+  /** Resultado em 2D; `text` é a forma linear (para copiar e para depuração). */
+  | { kind: 'math'; latex: string; text: string }
+  /** Resultado que o impressor 2D não entende (procedimentos, tabelas…), em texto. */
+  | { kind: 'code'; text: string }
+  /** Saída de print/lprint/printf. */
+  | { kind: 'print'; latex?: string; text: string }
+  | { kind: 'warning'; text: string }
+  | { kind: 'error'; text: string };
+
+export interface GiacBinding {
+  caseval(cmd: string): string;
+  /** Devolve e limpa o que o Giac imprimiu (stdout/stderr) desde a última chamada. */
+  takeLog(): string[];
+}
+
+/** Mensagens do Giac que o Maple não mostraria. */
+const NOISE = [
+  /^\/\/ Success/, /^\/\/ End defining/, /declared as global variable/, /recursive definition$/,
+  /^No checks were made/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^\s*$/,
+];
+
+const PRINT_CALL = /^(print|lprint|printf)\s*\(/;
+const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\s*:=/;
+
+export class Engine {
+  constructor(private readonly giac: GiacBinding) {
+    this.init();
+  }
+
+  /** Configuração inicial; repetida depois de `restart`. */
+  private init(): void {
+    this.giac.caseval('maple_mode(1)');
+    this.giac.caseval('Digits:=10');
+    this.giac.takeLog();
+  }
+
+  evaluate(src: string): Output[] {
+    const outputs: Output[] = [];
+    for (const stmt of splitStatements(src)) {
+      if (stmt.terminator === null) {
+        outputs.push({ kind: 'warning', text: 'Warning, premature end of input' });
+        break;
+      }
+      if (stmt.code === '') continue;
+      const errored = this.runStatement(stmt, outputs);
+      if (errored) break; // como no Maple: um erro interrompe o resto do grupo
+    }
+    return outputs;
+  }
+
+  /** Executa uma instrução; devolve true se deu erro. */
+  private runStatement(stmt: Statement, outputs: Output[]): boolean {
+    const { code, terminator } = stmt;
+    const show = terminator === ';';
+
+    if (/^restart$/.test(code)) {
+      this.giac.caseval('restart');
+      this.init();
+      return false;
+    }
+
+    const raw = this.giac.caseval(code);
+    const log = this.giac.takeLog();
+
+    const error = detectError(raw, log, terminator!);
+    if (error) {
+      outputs.push({ kind: 'error', text: error });
+      return true;
+    }
+
+    for (const w of warnings(log)) outputs.push({ kind: 'warning', text: w });
+
+    if (PRINT_CALL.test(code)) {
+      for (const line of printedLines(log)) outputs.push(printOutput(line));
+      return false;
+    }
+    if (!show) return false;
+
+    const text = unquote(this.giac.caseval('string(ans())'));
+    this.giac.takeLog();
+    if (text === 'NULL' || text === '') return false;
+
+    const lhs = ASSIGNMENT.exec(code)?.[1];
+    outputs.push(resultOutput(text, lhs));
+    return false;
+  }
+}
+
+/** Monta a saída de um resultado, com `nome :=` à esquerda nas atribuições. */
+function resultOutput(text: string, lhs?: string): Output {
+  const proc = /^\s*proc\s*\(/.test(text);
+  if (proc) return { kind: 'code', text: (lhs ? `${lhs} := ` : '') + formatProc(text) };
+  try {
+    const value = giacToLatex(text);
+    const latex = lhs ? `${giacToLatex(lhs)}\\mathrel{:=}${value}` : value;
+    return { kind: 'math', latex, text: lhs ? `${lhs} := ${text}` : text };
+  } catch {
+    return { kind: 'code', text: (lhs ? `${lhs} := ` : '') + text.replace(/\s+/g, ' ').trim() };
+  }
+}
+
+/** `proc(x) \n local y; \n y:=x^2;  \n y+1;  \n \nend;` → `proc(x) local y; y:=x^2; y+1 end proc` */
+function formatProc(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/;\s*end;?\s*$/, ' end proc')
+    .replace(/\s*end;?\s*$/, ' end proc')
+    .replace(/\s+;/g, ';')
+    .trim();
+}
+
+function printOutput(line: string): Output {
+  try {
+    return { kind: 'print', latex: giacToLatex(line), text: line };
+  } catch {
+    return { kind: 'print', text: line };
+  }
+}
+
+/** Strings do Giac vêm entre aspas, com "" como aspas escapadas. */
+export function unquote(s: string): string {
+  return s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1).replace(/""/g, '"') : s;
+}
+
+function printedLines(log: string[]): string[] {
+  return log
+    .map((l) => l.replace(/[\u0002\u0003]/g, '').replace(/<br>/g, '').trimEnd())
+    .filter((l) => l !== '' && !NOISE.some((re) => re.test(l)) && !/^Warning/.test(l));
+}
+
+function warnings(log: string[]): string[] {
+  const seen = new Set<string>();
+  for (const raw of log) {
+    const l = raw.replace(/^\/\/\s*/, '');
+    if (!/^Warning/.test(l) || NOISE.some((re) => re.test(l))) continue;
+    seen.add(l.startsWith('Warning,') ? l : l.replace(/^Warning:?\s*/, 'Warning, '));
+  }
+  return [...seen];
+}
+
+/** Traduz os erros do Giac para o formato do Maple; `null` se não houve erro. */
+export function detectError(raw: string, log: string[], terminator: string): string | null {
+  const syntax = log.find((l) => /syntax error/.test(l));
+  const unbalanced = log.some((l) => /^Too many/.test(l)); // o Giac avalia mesmo assim; o Maple não
+  if ((raw === 'undef' && syntax) || unbalanced) {
+    const at = syntax ? /syntax error.*? at (.+?)(?: in .*)?$/.exec(syntax)?.[1]?.trim() : undefined;
+    const token = !at || at === 'end of input' ? (unbalanced ? ')' : terminator) : at;
+    return `Syntax error, \`${token}\` unexpected`;
+  }
+
+  const quoted = /^"Error: (.*)"$/s.exec(raw);
+  if (quoted) return `Error, ${lowerFirst(quoted[1].trim())}`;
+
+  if (!raw.startsWith('GIAC_ERROR:')) return null;
+  const body = raw.slice('GIAC_ERROR:'.length).trim();
+  const cut = body.lastIndexOf('Error:');
+  const echo = (cut >= 0 ? body.slice(0, cut) : body).replace(/\s+/g, ' ').trim();
+  const detail = cut >= 0 ? body.slice(cut + 'Error:'.length).trim() : '';
+
+  // error "mensagem %1", args  →  Error, mensagem <arg>
+  if (echo.startsWith('"')) {
+    try {
+      const n = parseGiac(echo);
+      const parts = n.t === 'seq' ? n.items : [n];
+      if (parts[0].t === 'str') {
+        const args = parts.slice(1).map((p) => (p.t === 'str' ? p.v : stringify(p)));
+        const msg = parts[0].v.replace(/%(\d+)/g, (_, k) => args[Number(k) - 1] ?? `%${k}`);
+        return `Error, ${msg}`;
+      }
+    } catch {
+      /* cai no formato genérico */
+    }
+  }
+
+  const call = /^([A-Za-z_][A-Za-z0-9_]*)\(/.exec(echo);
+  if (call) return `Error, (in ${call[1]}) ${lowerFirst(detail || 'invalid input')}`;
+  const clean = echo.replace(/,?\s*syntax compatibility mode \w+/, '').trim();
+  return `Error, ${lowerFirst(clean || detail || 'unknown error')}`;
+}
+
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
+function stringify(n: ReturnType<typeof parseGiac>): string {
+  if (n.t === 'num' || n.t === 'name') return n.v;
+  return '…';
+}
