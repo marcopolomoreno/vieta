@@ -11,8 +11,9 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 
 ## Estado
 
-- Fase 0 concluída (ver `docs/fase0-spike.md`). Nome, formato de arquivo, ordem das fases e
-  gráficos definidos com o usuário em 2026-11-26. Aguardando aprovação final para a Fase 1.
+- Fase 0 concluída (ver `docs/fase0-spike.md`).
+- Fase 1 (worksheet) concluída em 2026-11-26. Próxima: Fase 2 (.mws e relatório do corpus),
+  que depende de worksheets .mws do usuário em `tests/corpus/`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -23,7 +24,7 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 | D2 | **Giac em WASM** (giacjs oficial, Giac 1.9.0) num **Web Worker** | Carrega em ~85 ms, nada de processo externo, mesmo código roda em Node para testes | Sidecar nativo (Giac stable 2026) se faltar desempenho ou funções; compilar Giac stable para WASM com Emscripten |
 | D3 | `.wasm` separado do base64 (`scripts/extract-wasm.mjs`) e carregado por streaming | Cola de 327 KB em vez de 19 MB; menos memória e parse | — |
 | D4 | Reiniciar e interromper = `worker.terminate()` + novo worker | WASM não tem cancelamento; o restart sai barato | — |
-| D5 | **KaTeX** a partir de `latex(...)` do Giac | Síncrono, pequeno, rápido; MathJax é mais pesado | MathML do Giac (vem com DOCTYPE XHTML, precisaria de limpeza) |
+| D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
 | D6 | Camada de compatibilidade **em TypeScript**, no worker: pré-processa a entrada Maple e pós-processa a saída do Giac | Uma tabela de shims fácil de estender e testável em Node | Shims escritos em linguagem Giac carregados no boot (dá para misturar) |
 | D7 | Histórico de `%`/`%%`/`%%%` mantido pela camada de compat | `ditto` não existe e `ans()` do Giac é poluído pelas chamadas internas | — |
 | D8 | Formato próprio `.cws` (Calc WorkSheet) = **JSON versionado** (`{"format":"calc-worksheet","version":1,...}`: árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar; aprovado | — |
@@ -48,22 +49,26 @@ Mudar D2, D5, D8 ou D9 é decisão grande: **perguntar antes**.
 └─────────────────────────────┘
 ```
 
-Estrutura planejada:
+Estrutura (✓ = existe; o resto é planejado):
 
 ```
 src/
-  main.ts
-  worksheet/   model.ts, view.ts, keys.ts, commands.ts
-  kernel/      client.ts, worker.ts, giac-loader.ts (web e node)
-  compat/      preprocess.ts, postprocess.ts, history.ts, errors.ts
+  main.ts ✓  app.ts ✓ (controlador)  menu.ts ✓  platform.ts ✓ (ponte Tauri)  styles.css ✓
+  worksheet/   model.ts ✓, view.ts ✓
+  kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
+  compat/      split.ts ✓ (separa instruções), preprocess.ts, postprocess.ts, history.ts
                shims/ core.ts, linalg.ts, plots.ts, student.ts   ← tabela Maple → Giac
-  render/      math.ts, plot2d/ (canvas próprio), plot3d/ (three.js, lazy)
-  formats/     mws/ (lexer.ts, parser.ts), cws.ts
-src-tauri/     comandos de arquivo e menu
-scripts/       setup-giac.sh, extract-wasm.mjs, run-corpus.ts
-tests/         unit/, corpus/ (.mws do usuário, fora do git se forem pessoais)
+  render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
+  formats/     cws.ts ✓, mws/ (lexer.ts, parser.ts)
+src-tauri/     read/write atômico, arquivos abertos pelo Finder ✓
+scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, run-corpus.ts
+tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), corpus/
 vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 ```
+
+Fluxo de uma execução: `view` (Enter) → `app.executeGroup` → `kernel/client` (fila) →
+worker → `engine.evaluate`: `split` em instruções → `caseval` por instrução → erros
+traduzidos → `string(ans())` → `giacToLatex` → `Output[]` → `render/outputs` (KaTeX).
 
 ## Convenções
 
@@ -90,7 +95,8 @@ npx tauri build --bundles app,dmg # .app/.dmg sem assinatura
 npx vitest                        # testes
 ```
 
-(Na Fase 0 esses comandos valem dentro de `spikes/tauri-giac/`.)
+`npx vite` sozinho abre a interface no navegador (sem arquivos nem menu nativo), útil para
+mexer no visual; configuração em `.claude/launch.json`.
 
 ## Armadilhas conhecidas
 
@@ -98,4 +104,17 @@ npx vitest                        # testes
 - Em Node, carregar `giacwasm.js` com `vm.runInThisContext` e definir `require`,
   `__dirname`, `__filename` globais (o `require` comum sombreia o `Module`).
 - Erro de sintaxe do Giac retorna `undef` e a mensagem sai pelo `print` (stdout).
-- `maple_mode(1)` precisa ser chamado a cada novo worker (inclusive depois de restart).
+- `maple_mode(1)` e `Digits:=10` precisam ser aplicados a cada novo worker e depois de `restart`
+  (o `Engine.init` cuida disso).
+- O `caseval` acrescenta o valor aproximado em números exatos (`3/4` → `3/4=0.75`). Por isso a
+  saída exibida vem de `string(ans())`, nunca do retorno do `caseval`.
+- O worker é módulo ES; o `giac.js` é carregado por `fetch` + eval indireto (equivale a
+  `importScripts`). Em Node, passar `Module.wasmBinary` (o `fetch` do Node não lê caminho local).
+- Alguns comandos derrubam o módulo WASM (ex.: `vector([1,2])` acessa `window`). O cliente
+  detecta (`fatal`), devolve erro ao grupo e sobe outro worker; as variáveis se perdem.
+- No WebKit, `::before` posicionado (os colchetes) fica por cima de botões vizinhos: usar
+  `pointer-events: none` nesses pseudo-elementos.
+- Testar digitação com `osascript keystroke` engana no teclado ABNT2: teclas mortas (`^`, `~`)
+  digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
+- Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
+  quem trata é o menu.

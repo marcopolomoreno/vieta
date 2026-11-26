@@ -8,7 +8,10 @@ para que o relatório do corpus decida quais comandos adaptar primeiro.
 
 Giac WASM verificado (GPL-3.0), spike no Tauri funcionando. Ver `fase0-spike.md`.
 
-## Fase 1: worksheet no estilo Maple 6
+## Fase 1: worksheet no estilo Maple 6 ✅
+
+Concluída em 2026-11-26. Medido no app release: janela em ~275 ms (≈600 ms na primeira
+abertura após o build), kernel pronto em ~100 ms, ~300 MB de memória (app + WebContent).
 
 1. Esqueleto do projeto na raiz (Tauri + Vite + Vitest), `setup-giac.sh` movido para `scripts/`.
 2. `kernel/`: worker com RPC tipado, fila de execução, **restart** e **interromper** (terminate).
@@ -47,6 +50,16 @@ A ordem dos itens 4 e 5 segue o relatório da Fase 2.
 5. Pós-processador: nomes (atan→arctan…), `I`, matrizes, sequências, formato de erros.
 6. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) traduzidas para a
    estrutura de dados que o renderizador da Fase 4 vai desenhar.
+
+Diferenças já observadas na Fase 1 (entram aqui, na ordem que o relatório indicar):
+
+- Erro de sintaxe em qualquer instrução deve impedir o grupo inteiro de rodar (o Maple faz o
+  parse de tudo antes de avaliar); hoje as instruções anteriores ao erro rodam.
+- Laços `for … od;` mostram só o último valor; o Maple mostra cada atribuição (printlevel).
+- `ifactor` deve sair como `(274177) (67280421310721)`; `Int`/`Diff` inertes viram
+  `integrate`/`diff` não avaliados; `printf` do giacjs não substitui `%d`; `print(x)` loga `x:x`.
+- `vector(...)` derruba o módulo WASM (acessa `window`): precisa de shim.
+- Ordem dos termos difere (`9 + x^3` vs. `x^3 + 9`).
 
 **Pronto quando**: o relatório do corpus não mostra falhas nos comandos mais frequentes.
 
