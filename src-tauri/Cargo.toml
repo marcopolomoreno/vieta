@@ -1,0 +1,26 @@
+[package]
+name = "calc"
+version = "0.1.0"
+description = "Calc: worksheet de álgebra simbólica no estilo clássico"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "calc_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
