@@ -1,0 +1,78 @@
+/**
+ * Ponte com o Tauri (arquivos, diálogos, janela). Fora do Tauri (Vite no navegador,
+ * usado para desenvolver a interface) as funções de arquivo avisam que não estão disponíveis.
+ */
+import { invoke, isTauri } from '@tauri-apps/api/core';
+
+export const inTauri = isTauri();
+
+const FILTERS = [{ name: 'Calc Worksheet', extensions: ['cws'] }];
+
+export async function readText(path: string): Promise<string> {
+  return invoke<string>('read_text_file', { path });
+}
+
+export async function writeText(path: string, contents: string): Promise<void> {
+  await invoke('write_text_file', { path, contents });
+}
+
+export async function pickOpen(): Promise<string | null> {
+  if (!inTauri) return notAvailable();
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const r = await open({ multiple: false, directory: false, filters: FILTERS });
+  return typeof r === 'string' ? r : null;
+}
+
+export async function pickSave(defaultPath: string): Promise<string | null> {
+  if (!inTauri) return notAvailable();
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const r = await save({ defaultPath, filters: FILTERS });
+  if (!r) return null;
+  return r.toLowerCase().endsWith('.cws') ? r : `${r}.cws`;
+}
+
+/** Pergunta Sim/Não; no navegador usa confirm(). */
+export async function ask(message: string, okLabel = 'Descartar'): Promise<boolean> {
+  if (!inTauri) return window.confirm(message);
+  const { ask: tauriAsk } = await import('@tauri-apps/plugin-dialog');
+  return tauriAsk(message, { title: 'Calc', kind: 'warning', okLabel, cancelLabel: 'Cancelar' });
+}
+
+export async function showError(message: string): Promise<void> {
+  if (!inTauri) return window.alert(message);
+  const { message: tauriMessage } = await import('@tauri-apps/plugin-dialog');
+  await tauriMessage(message, { title: 'Calc', kind: 'error' });
+}
+
+export async function setTitle(title: string): Promise<void> {
+  document.title = title;
+  if (!inTauri) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().setTitle(title);
+}
+
+/** `canClose` decide se a janela pode fechar (ex.: perguntar sobre alterações). */
+export async function onCloseRequested(canClose: () => Promise<boolean>): Promise<void> {
+  if (!inTauri) {
+    window.addEventListener('beforeunload', (e) => e.preventDefault());
+    return;
+  }
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().onCloseRequested(async (e) => {
+    if (!(await canClose())) e.preventDefault();
+  });
+}
+
+/** Arquivos abertos pelo Finder (duplo clique em .cws): os pendentes e os que chegarem depois. */
+export async function onOpenFiles(cb: (paths: string[]) => void): Promise<void> {
+  if (!inTauri) return;
+  const { listen } = await import('@tauri-apps/api/event');
+  await listen<string[]>('open-files', (e) => cb(e.payload));
+  const pending = await invoke<string[]>('take_opened_files');
+  if (pending.length > 0) cb(pending);
+}
+
+async function notAvailable(): Promise<null> {
+  window.alert('Abrir e salvar arquivos só funciona no app (npx tauri dev).');
+  return null;
+}

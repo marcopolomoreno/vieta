@@ -1,0 +1,97 @@
+/**
+ * Menus e atalhos. No Tauri usa o menu nativo do macOS (que também precisa existir para
+ * Cmd+C/V funcionarem no webview); no navegador, um tratador de teclado equivalente.
+ */
+import type { App } from './app';
+import { inTauri } from './platform';
+
+interface Command {
+  id: string;
+  text: string;
+  accel?: string;
+  run(app: App): void;
+}
+
+const FILE: Command[] = [
+  { id: 'new', text: 'Novo', accel: 'CmdOrCtrl+N', run: (a) => void a.newSheet() },
+  { id: 'open', text: 'Abrir…', accel: 'CmdOrCtrl+O', run: (a) => void a.open() },
+  { id: 'save', text: 'Salvar', accel: 'CmdOrCtrl+S', run: (a) => void a.save() },
+  { id: 'saveas', text: 'Salvar como…', accel: 'CmdOrCtrl+Shift+S', run: (a) => void a.saveAs() },
+];
+const INSERT: Command[] = [
+  { id: 'group-after', text: 'Grupo de execução depois', accel: 'CmdOrCtrl+J', run: (a) => a.insertGroup('after') },
+  { id: 'group-before', text: 'Grupo de execução antes', accel: 'CmdOrCtrl+K', run: (a) => a.insertGroup('before') },
+  { id: 'text', text: 'Texto', accel: 'CmdOrCtrl+T', run: (a) => a.insertText() },
+];
+const FORMAT: Command[] = [
+  { id: 'indent', text: 'Recuar (criar seção)', accel: 'CmdOrCtrl+]', run: (a) => a.indent() },
+  { id: 'outdent', text: 'Desrecuar', accel: 'CmdOrCtrl+[', run: (a) => a.outdent() },
+  { id: 'delete', text: 'Excluir elemento', accel: 'CmdOrCtrl+Shift+Backspace', run: (a) => a.deleteCurrent() },
+];
+const EVAL: Command[] = [
+  { id: 'exec', text: 'Executar grupo', run: (a) => void a.executeCurrent() },
+  { id: 'exec-all', text: 'Executar worksheet', accel: 'CmdOrCtrl+Shift+Enter', run: (a) => void a.executeAll() },
+  { id: 'interrupt', text: 'Interromper', accel: 'CmdOrCtrl+.', run: (a) => a.interrupt() },
+  { id: 'restart', text: 'Reiniciar kernel (restart)', accel: 'CmdOrCtrl+Shift+R', run: (a) => a.restartKernel() },
+];
+const ALL = [...FILE, ...INSERT, ...FORMAT, ...EVAL];
+
+export async function installMenus(app: App): Promise<void> {
+  if (inTauri) await installNativeMenu(app);
+  else installKeyboardFallback(app);
+}
+
+async function installNativeMenu(app: App): Promise<void> {
+  const { Menu, MenuItem, PredefinedMenuItem, Submenu } = await import('@tauri-apps/api/menu');
+  const items = (cmds: Command[]) =>
+    Promise.all(cmds.map((c) => MenuItem.new({ id: c.id, text: c.text, accelerator: c.accel, action: () => c.run(app) })));
+  const sep = () => PredefinedMenuItem.new({ item: 'Separator' });
+  const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'Quit' | 'CloseWindow') =>
+    PredefinedMenuItem.new({ item });
+
+  const [fileItems, insertItems, formatItems, evalItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL)]);
+  const menu = await Menu.new({
+    items: [
+      await Submenu.new({
+        text: 'Calc',
+        items: [
+          await PredefinedMenuItem.new({ item: { About: { name: 'Calc', version: '0.1.0', comments: 'Motor simbólico: Giac (GPL-3.0), de B. Parisse e R. De Graeve.' } } }),
+          await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(), await pre('Quit'),
+        ],
+      }),
+      await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[2], fileItems[3], await sep(), await pre('CloseWindow')] }),
+      await Submenu.new({
+        text: 'Editar',
+        items: [await pre('Undo'), await pre('Redo'), await sep(), await pre('Cut'), await pre('Copy'), await pre('Paste'), await pre('SelectAll'), await sep(), formatItems[2]],
+      }),
+      await Submenu.new({ text: 'Inserir', items: insertItems }),
+      await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1]] }),
+      await Submenu.new({ text: 'Avaliar', items: [evalItems[0], evalItems[1], await sep(), evalItems[2], evalItems[3]] }),
+      await Submenu.new({ text: 'Janela', items: [await pre('Minimize'), await pre('Fullscreen')] }),
+    ],
+  });
+  await menu.setAsAppMenu();
+}
+
+/** Converte "CmdOrCtrl+Shift+S" num teste de KeyboardEvent. */
+function matches(e: KeyboardEvent, accel: string): boolean {
+  const parts = accel.split('+');
+  const key = parts.pop()!;
+  const want = { meta: parts.includes('CmdOrCtrl'), shift: parts.includes('Shift') };
+  if ((e.metaKey || e.ctrlKey) !== want.meta || e.shiftKey !== want.shift) return false;
+  const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  return k === key.toUpperCase() || k === key;
+}
+
+function installKeyboardFallback(app: App): void {
+  window.addEventListener('keydown', (e) => {
+    const cmd = ALL.find((c) => c.accel && matches(e, c.accel));
+    if (!cmd) return;
+    e.preventDefault();
+    cmd.run(app);
+  });
+}
+
+export function commandById(id: string): Command | undefined {
+  return ALL.find((c) => c.id === id);
+}

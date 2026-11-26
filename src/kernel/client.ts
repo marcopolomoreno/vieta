@@ -29,6 +29,8 @@ export class Kernel {
   private listeners: ((s: KernelStatus, info?: string) => void)[] = [];
   /** Tempo de carga do último worker, em ms. */
   bootMs = 0;
+  /** Aviso do último restart, repetido quando o novo worker fica pronto. */
+  private notice: string | undefined;
 
   constructor() {
     this.spawn();
@@ -77,6 +79,7 @@ export class Kernel {
 
   private respawn(info: string): void {
     this.worker?.terminate();
+    this.notice = info;
     this.spawn();
     this.emit('starting', info);
   }
@@ -87,7 +90,8 @@ export class Kernel {
       case 'ready':
         this.ready = true;
         this.bootMs = m.ms;
-        this.emit(this.busy ? 'busy' : 'ready');
+        this.emit(this.busy ? 'busy' : 'ready', this.notice);
+        this.notice = undefined;
         this.pump();
         break;
       case 'result': {
