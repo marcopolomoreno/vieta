@@ -1,0 +1,82 @@
+import katex from 'katex';
+import { describe, expect, it } from 'vitest';
+import { giacToLatex } from '../../src/render/maple-latex';
+
+/** Casos reais de saída do Giac 1.9 (maple_mode) → LaTeX esperado. */
+const CASES: [string, string][] = [
+  ['2*cos(x)*sin(x)', '2\\,\\mathrm{cos}\\left(x\\right)\\,\\mathrm{sin}\\left(x\\right)'],
+  ['atan(x)', '\\mathrm{arctan}\\left(x\\right)'],
+  ['-sqrt(2),sqrt(2)', '-\\sqrt{2},\\,\\sqrt{2}'],
+  ['3/4', '\\frac{3}{4}'],
+  ['exp(1)', 'e'],
+  ['exp(x)', 'e^{x}'],
+  ['x^(1/2)', '\\sqrt{x}'],
+  ['x^(1/3)', '{x}^{1/3}'],
+  ['1/x^2', '\\frac{1}{{x}^{2}}'],
+  ['sin(x)^2', '{\\mathrm{sin}\\left(x\\right)}^{2}'],
+  ['(a+b)^2', '{\\left(a+b\\right)}^{2}'],
+  ['(-1)^n', '{\\left(-1\\right)}^{n}'],
+  ['a^(b^c)', '{a}^{{b}^{c}}'],
+  ['x-y+z', 'x-y+z'],
+  ['x-(y-z)', 'x-\\left(y-z\\right)'],
+  ['-x-1', '-x-1'],
+  ['-5*y', '-5\\,y'],
+  ['x*y/z', '\\frac{x\\,y}{z}'],
+  ['3+4*I', '3+4\\,I'],
+  ['I*sqrt(2)', 'I\\,\\sqrt{2}'],
+  ['Pi^2/6', '\\frac{{\\pi}^{2}}{6}'],
+  ['infinity', '\\infty'],
+  ['-infinity', '-\\infty'],
+  ['0.333333333333', '.333333333333'],
+  ['2.5', '2.5'],
+  ['1.5e-10', '.15\\,10^{-9}'],
+  ['1.41421356237e+20', '.141421356237\\,10^{21}'],
+  ['1e+100', '.1\\,10^{101}'],
+  ['n!', 'n!'],
+  ['(n+1)!', '\\left(n+1\\right)!'],
+  ['1 .. 5', '1\\,..\\,5'],
+  ['[x=2,y=1]', '\\left[x=2,\\,y=1\\right]'],
+  ['{1,2,3}', '\\left\\{1,\\,2,\\,3\\right\\}'],
+  ['y>=x', 'y\\geq x'],
+  ['a[1,2]', '{a}_{1,\\,2}'],
+  ['abs(x)', '\\left|x\\right|'],
+  ['ln(x)+ln(x)/ln(10)', '\\mathrm{ln}\\left(x\\right)+\\frac{\\mathrm{ln}\\left(x\\right)}{\\mathrm{ln}\\left(10\\right)}'],
+  ['1+x+1/2*x^2+x^3*order_size(x)', '1+x+\\frac{1}{2}\\,{x}^{2}+\\mathrm{O}\\left({x}^{3}\\right)'],
+  ['integrate(f(x),x=(0 .. 1))', '\\int_{0}^{1}f\\left(x\\right)\\,dx'],
+  ['integrate(sin(x),x)', '\\int \\mathrm{sin}\\left(x\\right)\\,dx'],
+  ['sum(1/k^2,k=(1 .. n))', '\\sum_{k=1}^{n}\\frac{1}{{k}^{2}}'],
+  ['Limit(sin(x)/x,x=0)', '\\lim_{x\\to 0}\\frac{\\mathrm{sin}\\left(x\\right)}{x}'],
+  ['diff(f(x),x)', '\\frac{\\partial}{\\partial x}f\\left(x\\right)'],
+  ['diff(y(x),x,2)', '\\frac{\\partial^{2}}{\\partial x^{2}}y\\left(x\\right)'],
+  ['matrix[[1,2],[3,4]]', '\\left[\\begin{array}{cc}1 & 2 \\\\ 3 & 4\\end{array}\\right]'],
+  ['(x)->x^2+1', 'x\\rightarrow {x}^{2}+1'],
+  ['"hello"', '\\text{"hello"}'],
+  ['"a""b"', '\\text{"a"b"}'],
+  ['((not(a)) and b) or c', '\\mathbf{not}\\ a \\mathbf{and} b \\mathbf{or} c'],
+  ['function_diff(f)', '\\mathrm{D}\\left(f\\right)'],
+  ['alpha+beta', '\\alpha+\\beta'],
+  ['c_0*exp(x)', '\\mathit{c\\_0}\\,e^{x}'],
+  ['-Psi(n+1,1)+Pi^2/6', '-\\Psi\\left(n+1,\\,1\\right)+\\frac{{\\pi}^{2}}{6}'],
+  ['(f(x))(y)', 'f\\left(x\\right)\\left(y\\right)'],
+  ['true', '\\mathit{true}'],
+];
+
+describe('giacToLatex', () => {
+  it.each(CASES)('%s', (giac, latex) => {
+    expect(giacToLatex(giac)).toBe(latex);
+  });
+
+  it.each(CASES)('KaTeX aceita: %s', (giac) => {
+    expect(() => katex.renderToString(giacToLatex(giac), { throwOnError: true })).not.toThrow();
+  });
+
+  it('quebra inteiros muito longos', () => {
+    const big = '9'.repeat(120);
+    expect(giacToLatex(big)).toContain('\\allowbreak');
+  });
+
+  it('rejeita o que não entende', () => {
+    expect(() => giacToLatex('proc(x) x end')).toThrow();
+    expect(() => giacToLatex('x +* ')).toThrow();
+  });
+});
