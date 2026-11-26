@@ -1,0 +1,136 @@
+/**
+ * Cliente do kernel na thread de UI: fila de execução, restart e interromper.
+ * O WASM não tem cancelamento, então interromper = encerrar o worker e subir outro
+ * (~100 ms). As variáveis do usuário se perdem nesse caso.
+ */
+import type { Output } from './engine';
+import type { WorkerRequest, WorkerResponse } from './protocol';
+
+export interface EvalResult {
+  outputs: Output[];
+  ms: number;
+  heapBytes: number;
+}
+
+export type KernelStatus = 'starting' | 'ready' | 'busy';
+
+interface Job {
+  id: number;
+  src: string;
+  resolve(r: EvalResult): void;
+}
+
+export class Kernel {
+  private worker: Worker | null = null;
+  private ready = false;
+  private queue: Job[] = [];
+  private running: Job | null = null;
+  private nextId = 1;
+  private listeners: ((s: KernelStatus, info?: string) => void)[] = [];
+  /** Tempo de carga do último worker, em ms. */
+  bootMs = 0;
+
+  constructor() {
+    this.spawn();
+  }
+
+  onStatus(cb: (s: KernelStatus, info?: string) => void): void {
+    this.listeners.push(cb);
+  }
+
+  get busy(): boolean {
+    return this.running !== null || this.queue.length > 0;
+  }
+
+  evaluate(src: string): Promise<EvalResult> {
+    return new Promise((resolve) => {
+      this.queue.push({ id: this.nextId++, src, resolve });
+      this.pump();
+    });
+  }
+
+  /** Para o cálculo em andamento e descarta a fila. */
+  interrupt(): void {
+    if (!this.busy) return;
+    this.finishAll([{ kind: 'warning', text: 'Warning, computation interrupted' }]);
+    this.respawn('Cálculo interrompido; o kernel foi reiniciado e as variáveis foram apagadas.');
+  }
+
+  /** Reinicia o kernel do zero (botão restart). */
+  restart(): void {
+    this.finishAll([{ kind: 'warning', text: 'Warning, computation interrupted' }]);
+    this.respawn('Kernel reiniciado.');
+  }
+
+  private emit(s: KernelStatus, info?: string): void {
+    for (const l of this.listeners) l(s, info);
+  }
+
+  private spawn(): void {
+    this.ready = false;
+    this.emit('starting');
+    const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<WorkerResponse>) => this.onMessage(w, e.data);
+    w.onerror = (e) => this.onFatal(w, e.message || 'erro no worker');
+    this.worker = w;
+  }
+
+  private respawn(info: string): void {
+    this.worker?.terminate();
+    this.spawn();
+    this.emit('starting', info);
+  }
+
+  private onMessage(w: Worker, m: WorkerResponse): void {
+    if (w !== this.worker) return; // mensagem de um worker antigo
+    switch (m.type) {
+      case 'ready':
+        this.ready = true;
+        this.bootMs = m.ms;
+        this.emit(this.busy ? 'busy' : 'ready');
+        this.pump();
+        break;
+      case 'result': {
+        const job = this.running;
+        this.running = null;
+        if (job && job.id === m.id) job.resolve({ outputs: m.outputs, ms: m.ms, heapBytes: m.heapBytes });
+        this.pump();
+        break;
+      }
+      case 'fatal':
+        this.onFatal(w, m.message);
+        break;
+    }
+  }
+
+  /** O WASM morreu: devolve erro para o grupo em execução e sobe outro worker. */
+  private onFatal(w: Worker, message: string): void {
+    if (w !== this.worker) return;
+    const job = this.running;
+    this.running = null;
+    job?.resolve({
+      outputs: [{ kind: 'error', text: `Error, (in kernel) internal failure: ${message}` }],
+      ms: 0,
+      heapBytes: 0,
+    });
+    this.respawn('O kernel falhou e foi reiniciado; as variáveis foram apagadas.');
+  }
+
+  private finishAll(outputs: Output[]): void {
+    const jobs = [...(this.running ? [this.running] : []), ...this.queue];
+    this.running = null;
+    this.queue = [];
+    for (const j of jobs) j.resolve({ outputs, ms: 0, heapBytes: 0 });
+  }
+
+  private pump(): void {
+    if (!this.ready || this.running || this.queue.length === 0 || !this.worker) {
+      if (this.ready && !this.running && this.queue.length === 0) this.emit('ready');
+      return;
+    }
+    this.running = this.queue.shift()!;
+    this.emit('busy');
+    const req: WorkerRequest = { type: 'eval', id: this.running.id, src: this.running.src };
+    this.worker.postMessage(req);
+  }
+}
