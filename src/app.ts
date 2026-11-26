@@ -210,10 +210,17 @@ export class App {
     return this.save();
   }
 
+  /** Encerra o app (⌘Q), perguntando antes se houver alterações. */
+  async quit(): Promise<void> {
+    if (await this.confirmDiscard()) await platform.closeWindow();
+  }
+
   /** Pode fechar/substituir a worksheet atual? */
   async confirmDiscard(): Promise<boolean> {
     if (!this.dirty) return true;
-    return platform.ask(`As alterações em “${this.displayName()}” não foram salvas. Descartar?`);
+    const choice = await platform.askUnsaved(`Salvar as alterações em “${this.displayName()}”?`);
+    if (choice === 'save') return this.save();
+    return choice === 'discard';
   }
 
   private load(ws: Worksheet, path: string | null): void {

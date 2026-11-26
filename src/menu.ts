@@ -46,7 +46,7 @@ async function installNativeMenu(app: App): Promise<void> {
   const items = (cmds: Command[]) =>
     Promise.all(cmds.map((c) => MenuItem.new({ id: c.id, text: c.text, accelerator: c.accel, action: () => c.run(app) })));
   const sep = () => PredefinedMenuItem.new({ item: 'Separator' });
-  const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'Quit' | 'CloseWindow') =>
+  const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'CloseWindow') =>
     PredefinedMenuItem.new({ item });
 
   const [fileItems, insertItems, formatItems, evalItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL)]);
@@ -56,7 +56,9 @@ async function installNativeMenu(app: App): Promise<void> {
         text: 'Calc',
         items: [
           await PredefinedMenuItem.new({ item: { About: { name: 'Calc', version: '0.1.0', comments: 'Motor simbólico: Giac (GPL-3.0), de B. Parisse e R. De Graeve.' } } }),
-          await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(), await pre('Quit'),
+          await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(),
+          // item próprio (não o predefinido) para perguntar sobre alterações não salvas
+          await MenuItem.new({ id: 'quit', text: 'Encerrar Calc', accelerator: 'CmdOrCtrl+Q', action: () => void app.quit() }),
         ],
       }),
       await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[2], fileItems[3], await sep(), await pre('CloseWindow')] }),

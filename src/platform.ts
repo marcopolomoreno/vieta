@@ -31,11 +31,15 @@ export async function pickSave(defaultPath: string): Promise<string | null> {
   return r.toLowerCase().endsWith('.cws') ? r : `${r}.cws`;
 }
 
-/** Pergunta Sim/Não; no navegador usa confirm(). */
-export async function ask(message: string, okLabel = 'Descartar'): Promise<boolean> {
-  if (!inTauri) return window.confirm(message);
-  const { ask: tauriAsk } = await import('@tauri-apps/plugin-dialog');
-  return tauriAsk(message, { title: 'Calc', kind: 'warning', okLabel, cancelLabel: 'Cancelar' });
+/** Alterações não salvas: Salvar (padrão), Não salvar ou Cancelar. */
+export async function askUnsaved(message: string): Promise<'save' | 'discard' | 'cancel'> {
+  if (!inTauri) return window.confirm(`${message}\n\nOK descarta as alterações.`) ? 'discard' : 'cancel';
+  const { message: tauriMessage } = await import('@tauri-apps/plugin-dialog');
+  const labels = { yes: 'Salvar', no: 'Não salvar', cancel: 'Cancelar' };
+  const r = await tauriMessage(message, { title: 'Calc', kind: 'warning', buttons: labels });
+  if (r === 'Yes' || r === labels.yes) return 'save';
+  if (r === 'No' || r === labels.no) return 'discard';
+  return 'cancel';
 }
 
 export async function showError(message: string): Promise<void> {
@@ -61,6 +65,13 @@ export async function onCloseRequested(canClose: () => Promise<boolean>): Promis
   await getCurrentWindow().onCloseRequested(async (e) => {
     if (!(await canClose())) e.preventDefault();
   });
+}
+
+/** Fecha a janela sem passar pelo onCloseRequested; com a última janela fechada, o app encerra. */
+export async function closeWindow(): Promise<void> {
+  if (!inTauri) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().destroy();
 }
 
 /** Arquivos abertos pelo Finder (duplo clique em .cws): os pendentes e os que chegarem depois. */
