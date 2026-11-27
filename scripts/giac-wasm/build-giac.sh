@@ -14,7 +14,9 @@ OUT=${1:?pasta de saída}
 PREFIX=$WORK/prefix
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
 EH=${EH:--fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0}
-OPT=${OPT:--O2}
+# -Oz: .wasm de 9,9 MB (-O2: 20,2 MB), carga mais rápida, ~30 MB a menos no WebContent e a mesma
+# velocidade nos comandos medidos (docs/spike-giac-wasm.md, seção 7)
+OPT=${OPT:--Oz}
 GIAC_SHA=cdec29897d6a55f9e53f82285ffd85cd82bcaba0bd90a494f710be002bd73f57
 source "$WORK/emsdk/emsdk_env.sh" >/dev/null 2>&1
 
