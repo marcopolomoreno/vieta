@@ -65,7 +65,7 @@ src/
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
-               printf.ts ✓, history.ts
+               printf.ts ✓, history.ts ✓ (% e simplificação automática)
                shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
@@ -166,5 +166,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   de chamadas feitas a partir dele. Auxiliares que avaliam código do usuário prefixam os locais
   (`prefixLocals` em `compat/shims/plots.ts`). Nomes terminados em `_l`, `_m`... podem ser
   lidos como unidades: `calc_l := [x=1]` dá erro.
+- O Giac **não junta termos iguais** sozinho (`a+a` fica `a+a`); o Maple sim. Todo resultado passa
+  por `calc_simp` (`regroup` em expressões e listas), em `compat/history.ts`, junto com o histórico
+  do `%`. Chamar uma função com `[ans()]` quando o resultado é NULL derruba o Giac: guardar
+  `[ans()]` numa variável antes.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.

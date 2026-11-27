@@ -34,7 +34,12 @@ export const IO: Shim[] = [
     ],
   },
   { maple: 'lprint', call: emit('lprint'), examples: [['lprint(x^2+1, y);', 'x^2+1, y']] },
-  { maple: 'print', call: emit('print'), examples: [['for k to 2 do print(k^2) od;', '4']] },
+  {
+    maple: 'print',
+    // calc_simp (compat/history.ts): a+a sai 2*a, como os resultados comuns
+    call: (args) => emit('print')(args.map((a) => `${P}simp(${a})`)),
+    examples: [['for k to 2 do print(k^2) od;', '4'], ['print(a+a);', '2*a']],
+  },
 
   {
     maple: 'ExportMatrix',

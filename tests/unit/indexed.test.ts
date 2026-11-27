@@ -42,7 +42,7 @@ describe('nomes indexados no Giac real', () => {
 
   it('guardar 0 não apaga a entrada', () => {
     engine.evaluate('restart;');
-    expect(texts('A[1] := 0: A[2] := 3: A[1] + A[2] + A[3];')).toEqual(['3+A[3]']);
+    expect(texts('A[1] := 0: A[2] := 3: A[1] + A[2] + A[3];')).toEqual(['A[3]+3']);
   });
 
   it('solve com incógnitas indexadas numa tabela já usada (dois-niveis-fwm)', () => {

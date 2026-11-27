@@ -4,6 +4,7 @@
  * do app e em Node (testes e relatório headless).
  */
 import { postprocess } from '../compat/postprocess';
+import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
 import { INDEXED_DEFINE, rewriteIndexed } from '../compat/indexed';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
@@ -67,7 +68,7 @@ export class Engine {
   private init(): void {
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
-    for (const d of [INDEXED_DEFINE, ...SHIM_INDEX.defines]) this.giac.caseval(d);
+    for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines]) this.giac.caseval(d);
     this.giac.takeLog();
   }
 
@@ -214,7 +215,7 @@ export class Engine {
 
     // o caseval do giacjs avalia um nível só (como as locais de um proc no Maple): a := b+1;
     // b := 5; a  daria b+1. No nível de cima o Maple avalia por completo, daí o eval(...)
-    const translated = evalAssignedValue(rewriteIndexed(preprocess(code)));
+    const translated = evalAssignedValue(rewriteIndexed(preprocess(rewriteDitto(code))));
     let raw = this.giac.caseval(`eval(${translated})`);
     let log = this.giac.takeLog();
 
@@ -234,8 +235,12 @@ export class Engine {
 
     const warned = warnings(log).map((w) => postprocess(w));
     const base = { code, outcome: 'ok' as const, ...(warned.length > 0 ? { warnings: warned } : {}) };
-    // ans() precisa ser lido antes do calc_take(), que também muda o ans()
-    const text = show || tracing ? postprocess(unquote(this.giac.caseval('string(ans())'))) : '';
+    // ans() precisa ser lido antes do calc_take(), que também muda o ans(). calc_hpush guarda o
+    // resultado para o % e devolve a forma linear (já com a+a → 2*a), entre colchetes
+    // (em duas chamadas: calc_hpush([ans()]) derruba o Giac quando o resultado é NULL)
+    this.giac.caseval(`${HELPER_PREFIX}hnew := [ans()]`);
+    const pushed = unquote(this.giac.caseval(`${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${show || tracing ? 1 : 0})`));
+    const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
     this.giac.takeLog();
     const plotError = this.collectPrinted(outputs);
     if (plotError) {
