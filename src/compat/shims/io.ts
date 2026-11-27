@@ -15,13 +15,22 @@ const emit = (kind: string) => (args: string[]) => `${P}emit(["${kind}",${args.j
 export const IO: Shim[] = [
   {
     maple: 'printf',
-    call: emit('printf'),
+    // printf(fmt, a...) → ["printf", fmt, n, a1..an, evalf(a1)..evalf(an)]: %d %f %g usam o
+    // valor numérico (sqrt(2) sai 1.4142), %a a forma exata. A lista é montada no laço
+    // porque, dentro de proc, seq(...) numa lista vira um elemento só.
+    call: (args) => (args.length === 0 ? null : `${P}printf(${args[0]},[${args.slice(1).join(',')}])`),
     define: `${P}out := [];
       ${P}emit := proc(L) global ${P}out; ${P}out := [op(${P}out), map(string, L)]; NULL end proc;
-      ${P}take := proc() global ${P}out; local r; r := ${P}out; ${P}out := []; r end proc`,
+      ${P}take := proc() global ${P}out; local r; r := ${P}out; ${P}out := []; r end proc;
+      ${P}printf := proc(f, L) local R, i;
+        R := ["printf", f, size(L)];
+        for i from 1 to size(L) do R := [op(R), L[i]] od;
+        for i from 1 to size(L) do R := [op(R), evalf(L[i])] od;
+        ${P}emit(R) end proc`,
     examples: [
       ['printf("%d %g\\n", 3, 2.5);', '3 2.5'],
       ['for k to 2 do printf("k=%d ", k) od; printf("\\n");', 'k=1 k=2 '],
+      ['printf("%.4f %a %g\\n", sqrt(2), sqrt(2), 1/4);', '1.4142 sqrt(2) 0.25'],
     ],
   },
   { maple: 'lprint', call: emit('lprint'), examples: [['lprint(x^2+1, y);', 'x^2+1, y']] },

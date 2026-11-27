@@ -113,9 +113,11 @@ export class Engine {
     if (raw === '[]' || !raw.startsWith('[')) return;
     for (const e of parseEmitted(raw)) {
       if (e.kind === 'printf') {
-        const [fmt, ...args] = e.args;
+        // ["printf", fmt, n, a1..an, evalf(a1)..evalf(an)]
+        const [fmt, count, ...rest] = e.args;
         if (!fmt) continue;
-        const exprs = args.map((a) => (a.isString ? a : { ...a, text: postprocess(a.text) }));
+        const n = Number(count?.text ?? 0);
+        const exprs = rest.slice(0, n).map((a, k) => (a.isString ? a : { ...a, text: postprocess(a.text), float: rest[n + k]?.text }));
         this.printBuffer += formatPrintf(fmt.text, exprs);
         const lines = this.printBuffer.split('\n');
         this.printBuffer = lines.pop()!;

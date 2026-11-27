@@ -9,6 +9,8 @@ export interface PrintfArg {
   text: string;
   /** O argumento era uma string. */
   isString: boolean;
+  /** Forma linear de evalf(valor), usada nos formatos numéricos (`sqrt(2)` → 1.414213562). */
+  float?: string;
 }
 
 const SPEC = /%([-+ 0#]*)(\*|\d+)?(?:\.(\*|\d+))?([diufeEgGsaqcxXo%])/g;
@@ -42,7 +44,7 @@ function convert(conv: string, arg: PrintfArg, flags: string, prec?: number): st
     case 'c':
       return arg.text.slice(0, 1);
   }
-  const x = toNumber(arg.text);
+  const x = toNumber(arg.text) ?? (arg.float !== undefined ? toNumber(arg.float) : null);
   if (x === null) return arg.text; // expressão simbólica: mostra como está
   const sign = (s: string) => (x >= 0 && !s.startsWith('-') ? (flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '') : '') + s;
   switch (conv) {
