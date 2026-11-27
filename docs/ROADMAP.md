@@ -81,7 +81,8 @@ Prioridade 2: comandos frequentes
 10. ✅ `unassign` → `purge`; `ExportMatrix`/`writedata` (gravar arquivo pelo backend Rust).
 
 Prioridade 3: fidelidade da worksheet
-11. `%`, `%%`, `%%%`; aspas de não-avaliação; `assume`/`about`.
+11. ✅ (falta o resto) `%`, `%%`, `%%%`, inclusive `evalf(%)` de sequência; simplificação automática
+    (`a+a` → `2a`, `q*q` → `q^2`) com `regroup`. Faltam aspas de não-avaliação e `assume`/`about`.
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
 13. Saída: `ifactor` como `(274177) (67280421310721)`; `Int`/`Diff` inertes; ordem dos termos;
     aviso "using implicit multiplication" traduzido.
