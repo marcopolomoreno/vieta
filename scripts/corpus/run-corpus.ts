@@ -14,6 +14,7 @@ import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { assignedNames, calledFunctions, errorFunction, headCall, implicitMultiplicationNames, loadedPackages } from '../../src/compat/calls';
 import { MAPLE_FUNCTIONS } from '../../src/compat/maple-names';
+import { SHIM_INDEX } from '../../src/compat/shims';
 import { parse as parseCws } from '../../src/formats/cws';
 import { decodeText } from '../../src/formats/decode';
 import { importMws } from '../../src/formats/mws/convert';
@@ -59,7 +60,7 @@ async function workerMain(file: string, label: string, startGroup: number): Prom
   const defined = new Set(all.flatMap((g) => assignedNames(g.input)));
   const known = new Map<string, boolean>();
   const isKnown = (fn: string) => {
-    if (defined.has(fn)) return true;
+    if (defined.has(fn) || SHIM_INDEX.byMaple.has(fn)) return true;
     if (!known.has(fn)) {
       const t = giac.caseval(`type(${fn})`);
       giac.takeLog();

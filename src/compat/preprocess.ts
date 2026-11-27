@@ -1,0 +1,115 @@
+/**
+ * Pré-processador: traduz uma instrução Maple para o Giac segundo a tabela de shims.
+ * Trabalha sobre tokens, então strings, comentários e nomes entre crases ficam intactos, e
+ * as trocas valem também dentro de laços e procedimentos.
+ */
+import { MAPLE_PACKAGES } from './maple-names';
+import { type Shim, SHIM_INDEX, type ShimIndex } from './shims';
+import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
+
+export function preprocess(code: string, index: ShimIndex = SHIM_INDEX): string {
+  const tokens = splitQuotedSequences(tokenize(code));
+  return rewrite(tokens, 0, tokens.length, index);
+}
+
+/**
+ * `'a,b'` é a sequência não avaliada `'a','b'` no Maple (comum em índices: `rho['11,dc']`);
+ * o Giac lê como uma expressão só (`11+dc`). Reaspas cada elemento.
+ */
+function splitQuotedSequences(tokens: Token[]): Token[] {
+  const out: Token[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.text !== "'" || t.kind !== 'op') {
+      out.push(t);
+      continue;
+    }
+    // procura a aspa de fechamento no mesmo nível de parênteses, anotando as vírgulas
+    let depth = 0;
+    const commas: number[] = [];
+    let close = -1;
+    for (let j = i + 1; j < tokens.length; j++) {
+      const u = tokens[j];
+      if (u.kind !== 'op') continue;
+      if ('([{'.includes(u.text)) depth++;
+      else if (')]}'.includes(u.text)) depth--;
+      else if (u.text === "'" && depth === 0) { close = j; break; }
+      else if (u.text === ',' && depth === 0) commas.push(j);
+      if (depth < 0) break;
+    }
+    if (close < 0 || commas.length === 0) {
+      out.push(t);
+      continue;
+    }
+    const quote: Token = { kind: 'op', text: "'" };
+    out.push(t);
+    for (let j = i + 1; j < close; j++) {
+      if (commas.includes(j)) out.push(quote, tokens[j], quote);
+      else out.push(tokens[j]);
+    }
+    out.push(tokens[close]);
+    i = close;
+  }
+  return out;
+}
+
+function rewrite(tokens: readonly Token[], from: number, to: number, index: ShimIndex): string {
+  let out = '';
+  for (let i = from; i < to; i++) {
+    const t = tokens[i];
+    if (t.kind !== 'name') {
+      out += t.text;
+      continue;
+    }
+    // student[trapezoid](...) ou linalg[det](...): chamada qualificada pelo pacote
+    let name = t.text;
+    let end = i;
+    const q = qualified(tokens, i);
+    if (q && index.byMaple.has(q.name)) [name, end] = [q.name, q.end];
+
+    const shim = index.byMaple.get(name);
+    if (!shim) {
+      out += t.text;
+      continue;
+    }
+    const open = skipBlank(tokens, end + 1);
+    const group = shim.call && tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
+    if (group) {
+      const blank = group.args.length === 1 && skipBlank(tokens, group.args[0][0]) >= group.args[0][1];
+      const args = blank ? [] : group.args.map(([a, b]) => rewrite(tokens, a, b, index));
+      out += shim.call!(args) ?? `${shim.giac ?? name}(${args.join(',')})`;
+      i = group.close;
+    } else {
+      out += shim.giac ?? name;
+      i = end;
+    }
+  }
+  return out;
+}
+
+/** `pkg[fn]` com pkg conhecido → { name: fn, end: índice do `]` }. */
+function qualified(tokens: readonly Token[], i: number): { name: string; end: number } | null {
+  if (!MAPLE_PACKAGES.has(tokens[i].text)) return null;
+  const open = skipBlank(tokens, i + 1);
+  if (tokens[open]?.text !== '[') return null;
+  const inner = skipBlank(tokens, open + 1);
+  const close = skipBlank(tokens, inner + 1);
+  if (tokens[inner]?.kind !== 'name' || tokens[close]?.text !== ']') return null;
+  return { name: tokens[inner].text, end: close };
+}
+
+/**
+ * Instrução que é só uma chamada a um shim nativo (`with(plots)`): devolve o shim e os
+ * argumentos em texto; `null` se não for o caso.
+ */
+export function nativeCall(code: string, index: ShimIndex = SHIM_INDEX): { shim: Shim; args: string[] } | null {
+  const tokens = tokenize(code);
+  const head = skipBlank(tokens, 0);
+  const shim = tokens[head]?.kind === 'name' ? index.byMaple.get(tokens[head].text) : undefined;
+  if (!shim?.native) return null;
+  const open = skipBlank(tokens, head + 1);
+  const group = tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
+  if (!group || skipBlank(tokens, group.close + 1) < tokens.length) return null;
+  const args = group.args.map(([a, b]) => detokenize(tokens.slice(a, b))).filter((a) => a.trim() !== '');
+  return { shim, args };
+}

@@ -104,3 +104,24 @@ describe('Engine (Giac real em Node)', () => {
     expect(lenient.evaluate('w1:=5: w1+1')).toEqual([{ kind: 'math', latex: '6', text: '6' }]);
   });
 });
+
+describe('Engine: saída impressa', () => {
+  it('printf dentro de laço sai linha a linha, antes do resultado', () => {
+    const out = run('for k from 1 to 3 do if k mod 2 = 1 then printf("%d %g\\n", k, k/4) fi od: 7;');
+    expect(out).toEqual([
+      { kind: 'text', text: '1 0.25' },
+      { kind: 'text', text: '3 0.75' },
+      expect.objectContaining({ kind: 'math', text: '7' }),
+    ]);
+  });
+
+  it('printf dentro de procedimento e antes de um erro', () => {
+    const out = run('f := proc(x) printf("x=%a\\n", x); x^2 end proc: f(3); error "parou";');
+    expect(out.map((o) => o.kind)).toEqual(['text', 'math', 'error']);
+    expect(out[0]).toEqual({ kind: 'text', text: 'x=3' });
+  });
+
+  it('lprint em forma linear com os nomes do Maple', () => {
+    expect(run('Gamma[1] := 2: lprint(Gamma[1]*x, epsilon, GAMMA(t));')).toEqual([{ kind: 'text', text: '2*x, epsilon, GAMMA(t)' }]);
+  });
+});

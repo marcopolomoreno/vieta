@@ -63,6 +63,7 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 
 .out-math, .out-print { text-align: center; color: var(--output); font-size: 15px; padding: 3px 0; overflow-x: auto; overflow-y: hidden; }
 .out-code { text-align: center; color: var(--output); font: 14px/1.4 "Times New Roman", Times, serif; white-space: pre-wrap; padding: 3px 0; }
+.out-text { color: var(--output); font: 14px/1.35 "Courier New", Courier, monospace; white-space: pre; overflow-x: auto; padding: 0 0 0 4px; }
 .out-error { color: var(--error); font: 14px/20px "Courier New", Courier, monospace; white-space: pre-wrap; }
 .out-warning { color: var(--warning); font: 14px/20px "Courier New", Courier, monospace; white-space: pre-wrap; }
 

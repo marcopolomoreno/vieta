@@ -3,6 +3,12 @@
  * no comportamento do Maple 6. Não conhece DOM nem worker: roda igual no Web Worker
  * do app e em Node (testes e relatório headless).
  */
+import { postprocess } from '../compat/postprocess';
+import { nativeCall, preprocess } from '../compat/preprocess';
+import { formatPrintf } from '../compat/printf';
+import { SHIM_INDEX } from '../compat/shims';
+import { parseEmitted } from '../compat/shims/io';
+import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { parseGiac } from '../render/giac-parse';
 import { giacToLatex } from '../render/maple-latex';
@@ -12,8 +18,10 @@ export type Output =
   | { kind: 'math'; latex: string; text: string }
   /** Resultado que o impressor 2D não entende (procedimentos, tabelas…), em texto. */
   | { kind: 'code'; text: string }
-  /** Saída de print/lprint/printf. */
+  /** Saída de print (2D). */
   | { kind: 'print'; latex?: string; text: string }
+  /** Texto de printf/lprint: monoespaçado, à esquerda. */
+  | { kind: 'text'; text: string }
   | { kind: 'warning'; text: string }
   | { kind: 'error'; text: string };
 
@@ -29,7 +37,6 @@ const NOISE = [
   /^No checks were made/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^\s*$/,
 ];
 
-const PRINT_CALL = /^(print|lprint|printf)\s*\(/;
 const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\s*:=/;
 
 export interface EngineOptions {
@@ -52,6 +59,7 @@ export class Engine {
   private init(): void {
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
+    for (const d of SHIM_INDEX.defines) this.giac.caseval(d);
     this.giac.takeLog();
   }
 
@@ -61,10 +69,23 @@ export class Engine {
    */
   evaluate(src: string, trace?: (t: StatementTrace) => void): Output[] {
     const outputs: Output[] = [];
+    this.printBuffer = '';
+    try {
+      this.evaluateInto(src, outputs, trace);
+    } finally {
+      this.flushPrintf(outputs);
+    }
+    return outputs;
+  }
+
+  /** Texto de printf ainda sem `\n` (continua na mesma linha, como no Maple). */
+  private printBuffer = '';
+
+  private evaluateInto(src: string, outputs: Output[], trace?: (t: StatementTrace) => void): void {
     for (const stmt of splitStatements(src)) {
       if (stmt.terminator === null && this.options.implicitTerminator) stmt.terminator = ';';
       if (stmt.terminator === null) {
-        outputs.push({ kind: 'warning', text: 'Warning, premature end of input' });
+        this.push(outputs, { kind: 'warning', text: 'Warning, premature end of input' });
         trace?.({ code: stmt.code, outcome: 'incomplete' });
         break;
       }
@@ -73,7 +94,39 @@ export class Engine {
       trace?.(t);
       if (t.outcome === 'error') break; // como no Maple: um erro interrompe o resto do grupo
     }
-    return outputs;
+  }
+
+  /** Recolhe o que printf/lprint/print guardaram durante a instrução (`calc_take`). */
+  private collectPrinted(outputs: Output[]): void {
+    const raw = this.giac.caseval(`${HELPER_PREFIX}take()`);
+    this.giac.takeLog();
+    if (raw === '[]' || !raw.startsWith('[')) return;
+    for (const e of parseEmitted(raw)) {
+      if (e.kind === 'printf') {
+        const [fmt, ...args] = e.args;
+        if (!fmt) continue;
+        const exprs = args.map((a) => (a.isString ? a : { ...a, text: postprocess(a.text) }));
+        this.printBuffer += formatPrintf(fmt.text, exprs);
+        const lines = this.printBuffer.split('\n');
+        this.printBuffer = lines.pop()!;
+        for (const line of lines) outputs.push({ kind: 'text', text: line });
+        continue;
+      }
+      this.flushPrintf(outputs);
+      const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
+      outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
+    }
+  }
+
+  private flushPrintf(outputs: Output[]): void {
+    if (this.printBuffer !== '') outputs.push({ kind: 'text', text: this.printBuffer });
+    this.printBuffer = '';
+  }
+
+  /** Empurra uma saída que não é printf, terminando antes a linha de printf pendente. */
+  private push(outputs: Output[], o: Output): void {
+    this.flushPrintf(outputs);
+    outputs.push(o);
   }
 
   private runStatement(stmt: Statement, outputs: Output[], tracing: boolean): StatementTrace {
@@ -86,35 +139,44 @@ export class Engine {
       return { code, outcome: 'ok' };
     }
 
-    const raw = this.giac.caseval(code);
+    const native = nativeCall(code);
+    if (native) {
+      const r = native.shim.native!(native.args);
+      if ('error' in r) {
+        this.push(outputs, { kind: 'error', text: r.error });
+        return { code, outcome: 'error', message: r.error };
+      }
+      if (show && r.result) this.push(outputs, resultOutput(r.result));
+      return { code, outcome: 'ok', result: r.result };
+    }
+
+    const giacCode = preprocess(code);
+    const raw = this.giac.caseval(giacCode);
     const log = this.giac.takeLog();
 
-    const error = detectError(raw, log, terminator!);
-    if (error) {
-      outputs.push({ kind: 'error', text: error });
+    const detected = detectError(raw, log, terminator!);
+    if (detected) {
+      this.collectPrinted(outputs); // o que foi impresso antes do erro aparece antes dele
+      const error = postprocess(detected);
+      this.push(outputs, { kind: 'error', text: error });
       return { code, outcome: 'error', message: error };
     }
 
-    const warned = warnings(log);
-    for (const w of warned) outputs.push({ kind: 'warning', text: w });
+    const warned = warnings(log).map((w) => postprocess(w));
     const base = { code, outcome: 'ok' as const, ...(warned.length > 0 ? { warnings: warned } : {}) };
-
-    if (PRINT_CALL.test(code)) {
-      for (const line of printedLines(log)) outputs.push(printOutput(line));
-      return base;
-    }
-    if (!show && !tracing) return base;
-
-    const text = unquote(this.giac.caseval('string(ans())'));
+    // ans() precisa ser lido antes do calc_take(), que também muda o ans()
+    const text = show || tracing ? postprocess(unquote(this.giac.caseval('string(ans())'))) : '';
     this.giac.takeLog();
-    if (!show || text === 'NULL' || text === '') return { ...base, result: text };
+    this.collectPrinted(outputs);
+    for (const w of warned) this.push(outputs, { kind: 'warning', text: w });
+    if (!show || text === 'NULL' || text === '') return text ? { ...base, result: text } : base;
 
     if (isGraphic(raw, text)) {
-      outputs.push({ kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
+      this.push(outputs, { kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
       return { ...base, result: text, graphic: true };
     }
     const lhs = ASSIGNMENT.exec(code)?.[1];
-    outputs.push(resultOutput(text, lhs));
+    this.push(outputs, resultOutput(text, lhs));
     return { ...base, result: text };
   }
 }
@@ -171,11 +233,6 @@ export function unquote(s: string): string {
   return s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1).replace(/""/g, '"') : s;
 }
 
-function printedLines(log: string[]): string[] {
-  return log
-    .map((l) => l.replace(/[\u0002\u0003]/g, '').replace(/<br>/g, '').trimEnd())
-    .filter((l) => l !== '' && !NOISE.some((re) => re.test(l)) && !/^Warning/.test(l));
-}
 
 function warnings(log: string[]): string[] {
   const seen = new Set<string>();

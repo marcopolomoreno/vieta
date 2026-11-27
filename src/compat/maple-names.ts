@@ -51,5 +51,19 @@ DEplot dfieldplot phaseportrait odeadvisor Gradient Divergence Curl Laplacian Ja
 `;
 
 export const MAPLE_FUNCTIONS: ReadonlySet<string> = new Set(
-  [MAIN, LINALG, LINEAR_ALGEBRA, PLOTS, STUDENT, OTHER].flatMap((s) => s.split(/\s+/).filter(Boolean)),
+  [MAIN, LINALG, LINEAR_ALGEBRA, PLOTS, STUDENT, OTHER].flatMap(words),
 );
+
+/** Pacotes do Maple e o que cada um exporta (para `with(pacote)` e `pacote[função]`). */
+export const MAPLE_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['linalg', words(LINALG)],
+  ['LinearAlgebra', words(LINEAR_ALGEBRA)],
+  ['plots', words(PLOTS)],
+  ['student', words(STUDENT)],
+  ['VectorCalculus', ['Curl', 'Divergence', 'Gradient', 'Jacobian', 'Laplacian']],
+  ['DEtools', ['DEplot', 'dfieldplot', 'odeadvisor', 'phaseportrait']],
+]);
+
+function words(s: string): string[] {
+  return s.split(/\s+/).filter(Boolean).sort((a, b) => a.localeCompare(b, 'en', { caseFirst: 'upper' }));
+}
