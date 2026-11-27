@@ -80,7 +80,7 @@ export function renderReport(r: CorpusResult): string {
   out('|---|---:|---:|');
   const labels: [Outcome, string][] = [
     ['ok', 'Executou sem erro'], ['unknown', 'Chama função que o Giac não conhece'], ['error', 'Erro'],
-    ['graphic', 'Gráfico (exibição na Fase 4)'], ['incomplete', 'Sem terminador'], ['timeout', 'Tempo esgotado'],
+    ['graphic', 'Gráfico'], ['incomplete', 'Sem terminador'], ['timeout', 'Tempo esgotado'],
     ['crash', 'Falha do kernel'],
   ];
   for (const [o, label] of labels) out(`| ${label} | ${count(o)} | ${pct(count(o))} |`);
@@ -112,7 +112,7 @@ export function renderReport(r: CorpusResult): string {
   const graphics = tally(st.filter((s) => s.outcome === 'graphic'), (s) => [s.command ?? '?']);
   if (graphics.length > 0) {
     out();
-    out('## Gráficos (Fase 4)');
+    out('## Gráficos');
     out();
     out('| Comando | Ocorrências | Worksheets |');
     out('|---|---:|---:|');

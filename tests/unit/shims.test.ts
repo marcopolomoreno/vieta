@@ -5,6 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SHIMS } from '../../src/compat/shims';
 import { Engine, type Output } from '../../src/kernel/engine';
+import { describePlot } from '../../src/plot/describe';
 import { loadGiacNode } from '../helpers/giac-node';
 
 let engine: Engine;
@@ -16,6 +17,7 @@ const lastText = (out: Output[]): string => {
   const last = out.at(-1);
   if (!last) return '';
   if (last.kind === 'error') return `ERRO: ${last.text}`;
+  if (last.kind === 'plot') return describePlot(last.plot);
   return last.text.replace(/^.*? := /, '');
 };
 

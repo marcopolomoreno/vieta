@@ -75,6 +75,14 @@ describe('giacToLatex', () => {
     expect(giacToLatex(big)).toContain('\\allowbreak');
   });
 
+  it('quebra floats longos a cada 10 caracteres e mostra 2.0 como 2.', () => {
+    expect(giacToLatex('3.14159265358979323846264338327950')).toBe(
+      '3.14159265\\allowbreak 3589793238\\allowbreak 4626433832\\allowbreak 7950',
+    );
+    expect(giacToLatex('3.141592654')).toBe('3.141592654');
+    expect(giacToLatex('2.0*a')).toBe('2.\\,a');
+  });
+
   it('rejeita o que não entende', () => {
     expect(() => giacToLatex('proc(x) x end')).toThrow();
     expect(() => giacToLatex('x +* ')).toThrow();

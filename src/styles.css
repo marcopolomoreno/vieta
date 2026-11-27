@@ -96,3 +96,18 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .ws-section-title { font: bold 17px/1.4 "Times New Roman", Times, serif; outline: none; flex: 1; padding: 1px 4px; }
 .ws-section .ws-section .ws-section-title { font-size: 15px; }
 .ws-section.collapsed > .ws-section-body { display: none; }
+
+/* gráficos */
+.out-plot { display: flex; justify-content: center; padding: 6px 0; }
+.plot { position: relative; display: inline-block; border: 1px solid #c8c8c8; background: #fff; }
+.plot canvas { display: block; }
+.plot-coords { position: absolute; right: 6px; top: 3px; font: 11px "Helvetica Neue", Helvetica, sans-serif; color: #555; pointer-events: none; }
+.plot-anim { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-top: 1px solid #ddd; font: 11px "Helvetica Neue", Helvetica, sans-serif; color: #444; }
+.plot-anim button { width: 28px; height: 20px; font-size: 11px; border: 1px solid #aaa; border-radius: 3px; background: linear-gradient(#fff, #e8e8e8); cursor: pointer; }
+.plot-anim input[type=range] { flex: 1; }
+.plot3d canvas { cursor: grab; }
+.plot3d canvas:active { cursor: grabbing; }
+.plot-menu { position: fixed; z-index: 50; display: flex; flex-direction: column; min-width: 190px; padding: 4px 0; background: #fff; border: 1px solid #bbb; border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font: 13px -apple-system, "Helvetica Neue", sans-serif; }
+.plot-menu button { text-align: left; padding: 4px 14px; border: 0; background: none; font: inherit; color: #222; cursor: default; }
+.plot-menu button:hover:not(:disabled) { background: #2f6fde; color: #fff; }
+.plot-menu button:disabled { color: #aaa; }

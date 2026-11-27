@@ -26,6 +26,19 @@ export async function writeText(path: string, contents: string): Promise<void> {
   await invoke('write_text_file', { path, contents });
 }
 
+export async function writeBytes(path: string, contents: Uint8Array): Promise<void> {
+  await invoke('write_file_bytes', { path, contents: Array.from(contents) });
+}
+
+/** Onde salvar uma imagem PNG; `null` se cancelado (ou fora do app). */
+export async function pickSaveImage(defaultPath: string): Promise<string | null> {
+  if (!inTauri) return null;
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  const r = await save({ defaultPath, filters: [{ name: 'Imagem PNG', extensions: ['png'] }] });
+  if (!r) return null;
+  return r.toLowerCase().endsWith('.png') ? r : `${r}.png`;
+}
+
 /** Pasta pessoal do usuário. */
 export async function homeDir(): Promise<string> {
   if (!inTauri) throw new Error('gravar arquivos só funciona no app');

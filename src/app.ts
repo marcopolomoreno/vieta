@@ -9,7 +9,7 @@ import { Kernel, type KernelStatus } from './kernel/client';
 import * as platform from './platform';
 import {
   type Group, type Worksheet, emptyWorksheet, group, groups, insertAfter, insertBefore, locate, nextGroup,
-  outdent, para, remove, wrapInSection,
+  outdent, para, remove, removeMany, wrapInSection, type Item,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
 
@@ -44,11 +44,23 @@ export class App {
   ) {
     this.view = new WorksheetView(sheet, {
       execute: (id) => void this.executeGroup(id, true),
-      changed: () => this.markDirty(),
+      changed: () => {
+        this.undoDelete = null;
+        this.markDirty();
+      },
       deleteEmpty: (id) => this.deleteItem(id),
+      deleteItems: (ids) => this.deleteItems(ids),
       toggleSection: (id) => this.toggleSection(id),
     });
     this.kernel.onStatus((s, info) => this.onKernelStatus(s, info));
+    window.addEventListener('keydown', (e) => {
+      // ⌘Z logo depois de uma exclusão traz os itens de volta (o editor não tem o que desfazer)
+      if (this.undoDelete && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.restoreDeleted();
+      }
+    }, true);
     this.view.render(this.ws);
     this.view.focus(this.ws.items[0].id);
     this.updateTitle();
@@ -192,14 +204,43 @@ export class App {
   }
 
   deleteCurrent(): void {
-    if (this.view.currentId) this.deleteItem(this.view.currentId);
+    const selected = this.view.selectedItems();
+    if (selected) this.deleteItems(selected);
+    else if (this.view.currentId) this.deleteItem(this.view.currentId);
   }
+
+  /** Estado antes da última exclusão, enquanto nada mais foi editado (⌘Z desfaz). */
+  private undoDelete: { items: Item[]; focus: string } | null = null;
 
   private deleteItem(id: string): void {
     const loc = locate(this.ws, id);
     if (!loc) return;
+    const before = this.snapshot(id);
     const neighbor = remove(this.ws, id);
     this.structureChanged(neighbor?.id ?? this.ws.items[0].id);
+    this.undoDelete = before;
+  }
+
+  deleteItems(ids: Set<string>): void {
+    const first = [...ids][0];
+    const before = this.snapshot(first);
+    const neighbor = removeMany(this.ws, ids);
+    if (!neighbor) return;
+    this.structureChanged(neighbor.id);
+    this.undoDelete = before;
+    const n = ids.size;
+    this.statusLeft.textContent = `${n} ${n === 1 ? 'item apagado' : 'itens apagados'} — ⌘Z desfaz`;
+  }
+
+  private snapshot(focus: string): { items: Item[]; focus: string } {
+    return { items: structuredClone(this.ws.items), focus };
+  }
+
+  private restoreDeleted(): void {
+    const u = this.undoDelete!;
+    this.ws.items = u.items;
+    this.structureChanged(u.focus);
+    this.statusLeft.textContent = 'Exclusão desfeita';
   }
 
   toggleSection(id: string): void {
@@ -210,6 +251,7 @@ export class App {
   }
 
   private structureChanged(focusId: string): void {
+    this.undoDelete = null;
     this.view.render(this.ws);
     this.view.focus(focusId);
     this.markDirty();
@@ -278,6 +320,7 @@ export class App {
     this.runToken++;
     this.kernel.restart(notice ?? 'Kernel reiniciado.');
     this.ws = ws;
+    this.undoDelete = null;
     this.path = path;
     this.importedFrom = importedFrom;
     this.dirty = importedFrom !== null; // importada: ainda não existe como .cws

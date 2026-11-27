@@ -3,12 +3,13 @@ import { CORE } from './core';
 import { DSOLVE } from './dsolve';
 import { IO } from './io';
 import { LINALG } from './linalg';
+import { PLOTS } from './plots';
 import { STUDENT } from './student';
 import { HELPER_PREFIX, type Shim } from './types';
 
 export type { Shim } from './types';
 
-export const SHIMS: readonly Shim[] = [...CORE, ...IO, ...DSOLVE, ...LINALG, ...STUDENT];
+export const SHIMS: readonly Shim[] = [...CORE, ...IO, ...DSOLVE, ...LINALG, ...STUDENT, ...PLOTS];
 
 export interface ShimIndex {
   /** Por nome do Maple. */

@@ -34,7 +34,12 @@ export const IO: Shim[] = [
     ],
   },
   { maple: 'lprint', call: emit('lprint'), examples: [['lprint(x^2+1, y);', 'x^2+1, y']] },
-  { maple: 'print', call: emit('print'), examples: [['for k to 2 do print(k^2) od;', '4']] },
+  {
+    maple: 'print',
+    // calc_simp (compat/history.ts): a+a sai 2*a, como os resultados comuns
+    call: (args) => emit('print')(args.map((a) => `${P}simp(${a})`)),
+    examples: [['for k to 2 do print(k^2) od;', '4'], ['print(a+a);', '2*a']],
+  },
 
   {
     maple: 'ExportMatrix',
@@ -74,7 +79,7 @@ export function fileText(rows: string[], delimiter: string): string {
 }
 
 export interface Emitted {
-  kind: 'printf' | 'lprint' | 'print' | 'file';
+  kind: 'printf' | 'lprint' | 'print' | 'file' | 'plot';
   args: { text: string; isString: boolean }[];
 }
 
@@ -107,7 +112,7 @@ export function parseEmitted(raw: string): Emitted[] {
       const str = v.length >= 2 && v.startsWith('"') && v.endsWith('"');
       return { text: str ? v.slice(1, -1).replace(/""/g, '"') : v, isString: str };
     });
-    if (kind && /^(printf|lprint|print|file)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
+    if (kind && /^(printf|lprint|print|file|plot)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
   }
   return out;
 }

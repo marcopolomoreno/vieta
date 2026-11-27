@@ -17,6 +17,10 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 - Fase 3 (compatibilidade) em andamento desde 2026-11-27: base, prioridades 1 e 2 feitas
   (ver `docs/ROADMAP.md`). Corpus do usuário em `tests/corpus/` (fora do git): 95% das
   instruções executam, nenhuma queda do kernel. Também: abrir `.mw` e aceitar instrução sem `;`.
+- Fase 4 (gráficos) em andamento desde 2026-11-27: plot, plot3d, display, animate, odeplot,
+  implicitplot, fieldplot, DEplot e afins; `dsolve(..., numeric)`. Código em `src/plot/`
+  (amostragem no worker, expressões compiladas para JS) e `render/plot2d.ts`/`plot3d.ts`.
+  `.app` e `.dmg` gerados por `npx tauri build --bundles app,dmg`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -61,7 +65,7 @@ src/
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
-               printf.ts ✓, history.ts
+               printf.ts ✓, history.ts ✓ (% e simplificação automática)
                shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
@@ -158,5 +162,13 @@ mexer no visual; configuração em `.claude/launch.json`.
   (lista, conjunto, sequência e matriz; conjunto tem `subtype` 2), `DOM_IDENT`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
+- **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro
+  de chamadas feitas a partir dele. Auxiliares que avaliam código do usuário prefixam os locais
+  (`prefixLocals` em `compat/shims/plots.ts`). Nomes terminados em `_l`, `_m`... podem ser
+  lidos como unidades: `calc_l := [x=1]` dá erro.
+- O Giac **não junta termos iguais** sozinho (`a+a` fica `a+a`); o Maple sim. Todo resultado passa
+  por `calc_simp` (`regroup` em expressões e listas), em `compat/history.ts`, junto com o histórico
+  do `%`. Chamar uma função com `[ans()]` quando o resultado é NULL derruba o Giac: guardar
+  `[ans()]` numa variável antes.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.

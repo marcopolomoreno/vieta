@@ -84,9 +84,20 @@ describe('Engine (Giac real em Node)', () => {
     expect(run('NULL;')).toEqual([]);
   });
 
-  it('plot não derruba o kernel e mostra o aviso de gráfico', () => {
-    expect(one('plot(sin(x), x=0..1);')).toEqual({ kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
+  it('plot devolve o gráfico amostrado; atribuído com : não mostra nada', () => {
+    expect(one('plot(sin(x), x=0..1);')).toMatchObject({ kind: 'plot', plot: { animated: false, frames: [{ dim: 2 }] } });
+    expect(run('p := plot(x, x=0..1):')).toEqual([]);
     expect(one('1+1;')).toMatchObject({ text: '2' });
+  });
+
+  it('erro ao montar um gráfico interrompe o grupo', () => {
+    expect(run('plot(x, x=a..b); 1+1;')).toEqual([{ kind: 'error', text: 'Error, (in plot) the range must be numeric' }]);
+  });
+
+  it('dsolve numérico: procedimento como no Maple, valores pelo RK45 do Giac', () => {
+    expect(one('sol := dsolve({diff(x(t),t)=-x(t), x(0)=1}, x(t), numeric);')).toEqual({ kind: 'code', text: 'sol := proc(rkf45_x) ... end proc' });
+    expect(one('rhs(sol(1)[2]);')).toMatchObject({ text: '0.3678794412' });
+    expect(one('sol(-1);')).toMatchObject({ kind: 'math' }); // sem o aviso "time reversal"
   });
 
   it('rastreia o desfecho de cada instrução', () => {

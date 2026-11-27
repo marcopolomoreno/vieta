@@ -29,6 +29,14 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// Grava bytes (imagem PNG de um gráfico) de forma atômica.
+#[tauri::command]
+fn write_file_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
+    let tmp = format!("{path}.tmp-calc");
+    fs::write(&tmp, contents).map_err(|e| format!("{tmp}: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))
+}
+
 /// Devolve (e esvazia) a lista de arquivos abertos pelo sistema.
 #[tauri::command]
 fn take_opened_files(state: tauri::State<OpenedFiles>) -> Vec<String> {
@@ -40,7 +48,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(OpenedFiles::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, take_opened_files])
+        .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, write_file_bytes, take_opened_files])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Calc")
         .run(|app, event| {

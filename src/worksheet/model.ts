@@ -103,6 +103,26 @@ export function remove(ws: Worksheet, id: string): Item | null {
   return remaining[Math.min(Math.max(pos - 1, 0), remaining.length - 1)] ?? null;
 }
 
+/**
+ * Remove vários itens de uma vez (seleção que atravessa grupos). Seções removidas levam os
+ * filhos. Devolve o item que fica no lugar, para foco; a worksheet nunca fica vazia.
+ */
+export function removeMany(ws: Worksheet, ids: ReadonlySet<string>): Item | null {
+  const all = flatten(ws.items);
+  const first = all.findIndex((x) => ids.has(x.id));
+  if (first < 0) return null;
+  const prune = (items: Item[]): Item[] =>
+    items.filter((it) => !ids.has(it.id)).map((it) => {
+      if (it.kind === 'section') it.children = prune(it.children);
+      return it;
+    });
+  ws.items = prune(ws.items);
+  if (ws.items.length === 0) ws.items.push(group());
+  const remaining = flatten(ws.items);
+  const before = all.slice(0, first).reverse().find((x) => remaining.some((r) => r.id === x.id));
+  return (before && remaining.find((r) => r.id === before.id)) ?? remaining[0] ?? null;
+}
+
 /** Recuar: coloca o item numa nova seção (no lugar dele). Devolve a seção. */
 export function wrapInSection(ws: Worksheet, id: string): Section | null {
   const loc = locate(ws, id);

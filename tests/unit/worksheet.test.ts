@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CwsError, parse, serialize } from '../../src/formats/cws';
 import {
-  type Worksheet, flatten, group, groups, insertAfter, locate, nextGroup, outdent, para, remove, section, wrapInSection,
+  type Worksheet, flatten, group, groups, insertAfter, locate, nextGroup, outdent, para, remove, removeMany, section, wrapInSection,
 } from '../../src/worksheet/model';
 
 const strip = (ws: Worksheet): unknown => JSON.parse(JSON.stringify(ws, (k, v) => (k === 'id' ? undefined : v)));
@@ -55,6 +55,25 @@ describe('modelo', () => {
 
   it('flatten inclui as seções', () => {
     expect(flatten(sample().items).map((i) => i.kind)).toEqual(['text', 'section', 'group', 'section', 'group', 'group']);
+  });
+});
+
+describe('removeMany (seleção através de vários grupos)', () => {
+  it('apaga os itens, inclusive dentro de seções, e devolve o anterior para foco', () => {
+    const a = group('1+1;'), b = group('a+a;'), c = group('q+q;'), d = group('x;');
+    const s = section('S', [c, d]);
+    const ws: Worksheet = { items: [a, b, s] };
+    expect(removeMany(ws, new Set([b.id, c.id]))?.id).toBe(a.id);
+    expect(flatten(ws.items).map((i) => i.id)).toEqual([a.id, s.id, d.id]);
+  });
+
+  it('seção apagada leva os filhos; a worksheet nunca fica vazia', () => {
+    const s = section('S', [group('x;')]);
+    const ws: Worksheet = { items: [s] };
+    const focus = removeMany(ws, new Set([s.id]));
+    expect(ws.items).toHaveLength(1);
+    expect(ws.items[0].kind).toBe('group');
+    expect(focus?.id).toBe(ws.items[0].id);
   });
 });
 
