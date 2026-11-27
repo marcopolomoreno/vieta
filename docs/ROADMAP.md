@@ -40,41 +40,51 @@ de comprimento de string. O relatório rodou nelas (567 instruções em ~2 s, se
    `reports/corpus.md` com os comandos que falham ou não existem, ordenados por frequência.
 4. Exportar .mws: depois.
 
-**Preciso de você**: algumas worksheets .mws suas para `tests/corpus/` (podem ficar fora do
-git se forem pessoais).
+Corpus do usuário recebido em 2026-11-27 (`tests/arquivos-mws/`, fora do git); relatório
+rodado; ver a Fase 3.
 
 ## Fase 3: camada de compatibilidade Maple
 
-A ordem dos itens 4 e 5 segue o relatório da Fase 2.
+Ordem definida pelo relatório do corpus do usuário (2026-11-27): 4 .mws do Maple 6, 5 .mw do
+Maple 2020 (entradas extraídas), o Apêndice D da tese (Maple 6, transcrito do PDF) e soluções
+dos problemas do pptx. 321 instruções; 75% executam, 15% dão erro, 7% chamam funções ausentes,
+e o kernel caiu em 3 das 5 worksheets .mw.
 
-1. Pré-processador com tokenizador próprio (respeita strings, comentários `#`, aspas `'...'`).
-2. `%`, `%%`, `%%%` com histórico próprio; `restart`; aspas de não-avaliação; `assume`/`about`.
-3. `with(pacote)`: imprime a lista de funções e ativa os shims do pacote.
-4. Tabela de shims em `compat/shims/`: `linalg`, `plots`, `student` primeiro.
-5. Pós-processador: nomes (atan→arctan…), `I`, matrizes, sequências, formato de erros.
-6. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) traduzidas para a
-   estrutura de dados que o renderizador da Fase 4 vai desenhar.
+Base (antes dos shims):
+1. Pré-processador com tokenizador próprio (respeita strings, comentários `#`, aspas `'...'`,
+   crases) e reescrita da saída (pós-processador); tabela declarativa de shims em `compat/shims/`.
 
-Diferenças já observadas na Fase 1 (entram aqui, na ordem que o relatório indicar):
+Prioridade 1: quebram as worksheets de pesquisa (equações de Bloch)
+2. **Nomes protegidos do Giac usados como símbolos**: `Gamma` (33 erros "gen [int]" ao fazer
+   `Gamma['12'] := …`), `Phi`, e outros. Renomear por baixo dos panos e desfazer na saída.
+3. **`Re`, `Im`, `conjugate`** → `re`, `im`, `conj`; `conjugate(x)` como incógnita no `solve`.
+4. **`seq(f, v in L)`** e `for v in L do` (sintaxe do Maple moderno; hoje devolve `[[]]`).
+5. **`solve`**: devolver conjunto `{…}` como o Maple e manter ponto flutuante quando a entrada
+   tem floats (o Giac converte para racionais com centenas de dígitos).
+6. **Robustez**: hoje entradas ruins abortam o WASM em vez de dar erro (ver decisão abaixo).
 
-- Erro de sintaxe em qualquer instrução deve impedir o grupo inteiro de rodar (o Maple faz o
-  parse de tudo antes de avaliar); hoje as instruções anteriores ao erro rodam.
-- Laços `for … od;` mostram só o último valor; o Maple mostra cada atribuição (printlevel).
-- `ifactor` deve sair como `(274177) (67280421310721)`; `Int`/`Diff` inertes viram
-  `integrate`/`diff` não avaliados; `printf` do giacjs não substitui `%d`; `print(x)` loga `x:x`.
-- `vector(...)` derruba o módulo WASM (acessa `window`): precisa de shim.
-- Ordem dos termos difere (`9 + x^3` vs. `x^3 + 9`).
+Prioridade 2: comandos frequentes
+7. `with(pacote)`: lista de funções e ativação; `student` (`trapezoid`, `simpson`, `leftsum`…),
+   `LinearAlgebra` (`Matrix`, `Vector`, de lista e de tabela), `linalg`, `VectorCalculus`
+   (`Gradient`).
+8. `printf`/`sprintf`/`lprint`/`print` com `%d %g %f %e %s`, inclusive dentro de laços e
+   procedimentos (hoje o que é impresso dentro de um laço some, e `printf` não substitui `%`).
+9. `dsolve` devolvendo `x(t) = …` (para `rhs` funcionar); `dsolve(…, numeric)` como
+   procedimento; `odeplot`.
+10. `unassign` → `purge`; `ExportMatrix`/`writedata` (gravar arquivo pelo backend Rust).
 
-Achados da Fase 2 (relatório sobre 16 worksheets de terceiros; refazer com o corpus do usuário):
+Prioridade 3: fidelidade da worksheet
+11. `%`, `%%`, `%%%`; aspas de não-avaliação; `assume`/`about`.
+12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
+13. Saída: `ifactor` como `(274177) (67280421310721)`; `Int`/`Diff` inertes; ordem dos termos;
+    aviso "using implicit multiplication" traduzido.
+14. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) para a Fase 4.
 
-- `with` não existe no Giac (aparece em todas as worksheets): prioridade.
-- Funções ausentes: `stackmatrix`, `interface`, `kernelopts`, `intparts` (student).
-- `diff(S, b$2)` falha; `Phi(…)` colide com a função de Euler do Giac (nomes protegidos do
-  Giac que o Maple usa como símbolos: Phi, …); `implicitplot` dá "variables must be free";
-  `animate` falha.
-- Texto com matemática em linha (XPPEDIT) aparece em forma linear (`x^2`); poderia ser 2D.
+Também observado: `diff(S, b$2)`, `implicitplot` ("variables must be free"), `animate`,
+`stackmatrix`, `interface`, `kernelopts`; texto com matemática em linha (XPPEDIT) em 1D.
 
-**Pronto quando**: o relatório do corpus não mostra falhas nos comandos mais frequentes.
+**Pronto quando**: o relatório do corpus não mostra falhas nos comandos mais frequentes e as
+worksheets de Bloch rodam até o fim sem queda do kernel.
 
 ## Fase 4: gráficos e empacotamento
 
