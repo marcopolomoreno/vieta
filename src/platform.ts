@@ -26,6 +26,13 @@ export async function writeText(path: string, contents: string): Promise<void> {
   await invoke('write_text_file', { path, contents });
 }
 
+/** Pasta pessoal do usuário. */
+export async function homeDir(): Promise<string> {
+  if (!inTauri) throw new Error('gravar arquivos só funciona no app');
+  const { homeDir } = await import('@tauri-apps/api/path');
+  return (await homeDir()).replace(/\/$/, '');
+}
+
 export async function pickOpen(): Promise<string | null> {
   if (!inTauri) return notAvailable();
   const { open } = await import('@tauri-apps/plugin-dialog');

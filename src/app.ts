@@ -23,6 +23,8 @@ export class App {
   private path: string | null = null;
   /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .cws. */
   private importedFrom: string | null = null;
+  /** Pasta do arquivo aberto (.cws ou importado): base dos caminhos relativos. */
+  private folder: string | null = null;
   private dirty = false;
   private untitled = 1;
   /** Muda a cada interrupção/restart para abortar um "executar tudo" em curso. */
@@ -75,6 +77,28 @@ export class App {
     }
   }
 
+  /**
+   * Grava um arquivo pedido pela worksheet (ExportMatrix, writedata). Caminho relativo é
+   * relativo à pasta da worksheet (ou da pasta pessoal, se ela ainda não foi salva).
+   * Devolve a mensagem de erro no formato do Maple, ou null.
+   */
+  private async writeDataFile(path: string, text: string): Promise<string | null> {
+    try {
+      await platform.writeText(await this.resolvePath(path), text);
+      return null;
+    } catch (err) {
+      return `Error, (in ExportMatrix) file or directory does not exist or cannot be written: ${path} (${String(err)})`;
+    }
+  }
+
+  private async resolvePath(p: string): Promise<string> {
+    if (p.startsWith('/')) return p;
+    const home = await platform.homeDir();
+    if (p.startsWith('~/')) return `${home}/${p.slice(2)}`;
+    const base = this.folder ?? home;
+    return `${base}/${p.replace(/^\.\//, '')}`;
+  }
+
   setStrictTerminator(on: boolean): void {
     this.strictTerminator = on;
     localStorage.setItem(STRICT_KEY, on ? '1' : '0');
@@ -102,6 +126,10 @@ export class App {
     this.view.setState(g.id, 'queued');
     const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.strictTerminator });
     g.outputs = res.outputs;
+    for (const f of res.files) {
+      const err = await this.writeDataFile(f.path, f.text);
+      if (err) g.outputs.push({ kind: 'error', text: err });
+    }
     this.view.setState(g.id, null);
     this.view.setOutputs(g);
     this.markDirty();
@@ -192,6 +220,7 @@ export class App {
   async newSheet(): Promise<void> {
     if (!(await this.confirmDiscard())) return;
     this.untitled++;
+    this.folder = null;
     this.load(emptyWorksheet(), null);
   }
 
@@ -201,6 +230,7 @@ export class App {
     if (!p) return;
     try {
       const r = openWorksheet(p, decodeText(await platform.readBytes(p)));
+      this.folder = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null;
       if (r.format === 'cws') this.load(r.worksheet, p);
       else this.load(r.worksheet, null, baseName(p), `Worksheet importada: ${r.summary}. As saídas não vêm junto: use !!! para executar.`);
     } catch (err) {
@@ -226,6 +256,7 @@ export class App {
     const p = await platform.pickSave(suggested);
     if (!p) return false;
     this.path = p;
+    this.folder = p.slice(0, p.lastIndexOf('/'));
     this.importedFrom = null;
     return this.save();
   }

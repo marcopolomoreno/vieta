@@ -3,11 +3,14 @@
  * O WASM não tem cancelamento, então interromper = encerrar o worker e subir outro
  * (~100 ms). As variáveis do usuário se perdem nesse caso.
  */
+import type { FileWrite } from '../compat/shims/io';
 import type { EngineOptions, Output } from './engine';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 export interface EvalResult {
   outputs: Output[];
+  /** Arquivos que a worksheet pediu para gravar (ExportMatrix, writedata). */
+  files: FileWrite[];
   ms: number;
   heapBytes: number;
 }
@@ -98,7 +101,7 @@ export class Kernel {
       case 'result': {
         const job = this.running;
         this.running = null;
-        if (job && job.id === m.id) job.resolve({ outputs: m.outputs, ms: m.ms, heapBytes: m.heapBytes });
+        if (job && job.id === m.id) job.resolve({ outputs: m.outputs, files: m.files, ms: m.ms, heapBytes: m.heapBytes });
         this.pump();
         if (!this.running) this.emit('ready');
         break;
@@ -117,6 +120,7 @@ export class Kernel {
     job?.resolve({
       outputs: [{ kind: 'error', text: `Error, (in kernel) internal failure: ${message}` }],
       ms: 0,
+      files: [],
       heapBytes: 0,
     });
     this.respawn('O kernel falhou e foi reiniciado; as variáveis foram apagadas.');
@@ -126,7 +130,7 @@ export class Kernel {
     const jobs = [...(this.running ? [this.running] : []), ...this.queue];
     this.running = null;
     this.queue = [];
-    for (const j of jobs) j.resolve({ outputs, ms: 0, heapBytes: 0 });
+    for (const j of jobs) j.resolve({ outputs, files: [], ms: 0, heapBytes: 0 });
   }
 
   /** Inicia o próximo da fila, se houver. Não anuncia "pronto" (quem chama decide). */

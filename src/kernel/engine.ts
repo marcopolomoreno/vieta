@@ -7,7 +7,7 @@ import { postprocess } from '../compat/postprocess';
 import { nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
-import { parseEmitted } from '../compat/shims/io';
+import { type FileWrite, fileText, parseEmitted } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { parseGiac } from '../render/giac-parse';
@@ -80,6 +80,15 @@ export class Engine {
 
   /** Texto de printf ainda sem `\n` (continua na mesma linha, como no Maple). */
   private printBuffer = '';
+  /** Arquivos pedidos por ExportMatrix/writedata desde a última `takeFiles()`. */
+  private files: FileWrite[] = [];
+
+  /** Devolve e esquece os arquivos a gravar (quem grava é o app, que tem acesso ao disco). */
+  takeFiles(): FileWrite[] {
+    const f = this.files;
+    this.files = [];
+    return f;
+  }
 
   private evaluateInto(src: string, outputs: Output[], trace: ((t: StatementTrace) => void) | undefined, options: EngineOptions): void {
     for (const stmt of splitStatements(src)) {
@@ -113,6 +122,15 @@ export class Engine {
         continue;
       }
       this.flushPrintf(outputs);
+      if (e.kind === 'file') {
+        const [path, delim, ...rows] = e.args;
+        const text = fileText(rows.map((r) => r.text), delim?.text ?? '\t');
+        // writedata(terminal, ...) mostra na tela em vez de gravar
+        if (path && !path.isString && path.text === 'terminal') {
+          for (const line of text.trimEnd().split('\n')) outputs.push({ kind: 'text', text: line });
+        } else if (path) this.files.push({ path: path.text, text });
+        continue;
+      }
       const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
       outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
     }

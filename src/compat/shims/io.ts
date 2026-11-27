@@ -5,6 +5,7 @@
  * a lista depois de cada instrução (`calc_take()`), o que funciona também dentro de laços e
  * procedimentos, e formata no TypeScript (`compat/printf.ts`).
  */
+import { listItems } from '../tokens';
 import { HELPER_PREFIX, type Shim } from './types';
 
 const P = HELPER_PREFIX;
@@ -25,10 +26,46 @@ export const IO: Shim[] = [
   },
   { maple: 'lprint', call: emit('lprint'), examples: [['lprint(x^2+1, y);', 'x^2+1, y']] },
   { maple: 'print', call: emit('print'), examples: [['for k to 2 do print(k^2) od;', '4']] },
+
+  {
+    maple: 'ExportMatrix',
+    // ExportMatrix(arquivo, M, delimiter="...", ...): separado por tabulação por padrão
+    call: (args) => {
+      if (args.length < 2) return null;
+      const delim = args.slice(2).map((a) => /^\s*delimiter\s*=\s*("(?:[^"]|"")*")\s*$/.exec(a)?.[1]).find(Boolean) ?? '"\t"';
+      return `${P}export(${args[0]},${args[1]},${delim})`;
+    },
+    // dentro de proc, seq(...) numa lista vira um elemento só: a lista é montada no laço
+    define: `${P}export := proc(f, m, d) local rows, i, L;
+      if type(m)==DOM_LIST and size(m)>0 and type(m[1])==DOM_LIST then rows := m
+      elif type(m)==DOM_LIST then rows := [seq([m[i]], i=1..size(m))]
+      else rows := [[m]] fi;
+      L := ["file", f, d];
+      for i from 1 to size(rows) do L := [op(L), evalf(rows[i])] od;
+      ${P}emit(L) end proc`,
+    examples: [['ExportMatrix(terminal, Matrix([[1,2],[3/4,4]]));', '0.75\t4.0']],
+    note: 'grava o arquivo pelo app (caminho relativo = pasta da worksheet); não devolve o número de bytes',
+  },
+  {
+    maple: 'writedata',
+    call: (args) => (args.length >= 2 ? `${P}export(${args[0]},${args[1]},"\t")` : null),
+    examples: [['writedata(terminal, [[1,2],[3,4]]);', '3.0\t4.0']],
+  },
 ];
 
+/** Arquivo pedido por ExportMatrix/writedata, para o app gravar. */
+export interface FileWrite {
+  path: string;
+  text: string;
+}
+
+/** Conteúdo do arquivo a partir das linhas emitidas (`[1.0,2.5]` cada). */
+export function fileText(rows: string[], delimiter: string): string {
+  return rows.map((r) => listItems(r).join(delimiter)).join('\n') + '\n';
+}
+
 export interface Emitted {
-  kind: 'printf' | 'lprint' | 'print';
+  kind: 'printf' | 'lprint' | 'print' | 'file';
   args: { text: string; isString: boolean }[];
 }
 
@@ -61,9 +98,7 @@ export function parseEmitted(raw: string): Emitted[] {
       const str = v.length >= 2 && v.startsWith('"') && v.endsWith('"');
       return { text: str ? v.slice(1, -1).replace(/""/g, '"') : v, isString: str };
     });
-    if (kind && (kind.text === 'printf' || kind.text === 'lprint' || kind.text === 'print')) {
-      out.push({ kind: kind.text, args: rest });
-    }
+    if (kind && /^(printf|lprint|print|file)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
   }
   return out;
 }

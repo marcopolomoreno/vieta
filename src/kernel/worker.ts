@@ -58,7 +58,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   try {
     const outputs = engine.evaluate(req.src, undefined, req.options);
     const heapBytes = (g.Module as GiacModule).HEAP8?.length ?? 0;
-    post({ type: 'result', id: req.id, outputs, ms: performance.now() - t0, heapBytes });
+    post({ type: 'result', id: req.id, outputs, files: engine.takeFiles(), ms: performance.now() - t0, heapBytes });
   } catch (err) {
     post({ type: 'fatal', message: err instanceof Error ? err.message : String(err) });
   }

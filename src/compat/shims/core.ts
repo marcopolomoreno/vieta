@@ -108,6 +108,13 @@ export const CORE: Shim[] = [
     note: 'numa tabela do Giac, entrada não atribuída vale 0 (no Maple fica indicada)',
   },
 
+  {
+    maple: 'value',
+    // sem formas inertes (Int, Sum…) ainda, value é a identidade
+    call: (a) => (a.length === 1 ? `(${a[0]})` : null),
+    examples: [['value(abs(-3));', '3']],
+  },
+
   { maple: 'seq', call: inForm('seq'), examples: [['seq(v^2, v in [1,2,3]);', '1,4,9']] },
   { maple: 'add', call: inForm('add'), examples: [['add(v, v in [1,2,3]);', '6']] },
   { maple: 'mul', call: inForm('mul'), examples: [['mul(v, v in [2,3]);', '6']] },
