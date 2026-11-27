@@ -125,3 +125,19 @@ describe('Engine: saída impressa', () => {
     expect(run('Gamma[1] := 2: lprint(Gamma[1]*x, epsilon, GAMMA(t));')).toEqual([{ kind: 'text', text: '2*x, epsilon, GAMMA(t)' }]);
   });
 });
+
+describe('Engine: avaliação completa no nível de cima', () => {
+  it('expressão guardada antes enxerga atribuição feita depois', () => {
+    engine.evaluate('restart;');
+    expect(run('a:=b+1: b:=5: a; c:=a+1: b:=10: c; a;').map((o) => (o as { text: string }).text)).toEqual(['6', '7', '11']);
+  });
+
+  it("x := 'x' desatribui", () => {
+    engine.evaluate('restart;');
+    expect(run("x:=3: x:='x': x;").map((o) => (o as { text: string }).text)).toEqual(['x']);
+  });
+
+  it('erro de sintaxe aponta o código do usuário', () => {
+    expect(one('x+;')).toEqual({ kind: 'error', text: 'Syntax error, `;` unexpected' });
+  });
+});

@@ -13,6 +13,37 @@ export function preprocess(code: string, index: ShimIndex = SHIM_INDEX): string 
 }
 
 /**
+ * Atribuição no nível de cima: o Maple avalia o lado direito por completo na hora
+ * (`c := a+1` guarda o número), e o caseval do Giac avalia um nível só. Vira
+ * `c := eval(a+1)`. Ficam de fora procedimentos, setas e aspas (`x := 'x'` desatribui).
+ */
+export function evalAssignedValue(code: string): string {
+  const tokens = tokenize(code);
+  let i = skipBlank(tokens, 0);
+  if (tokens[i]?.kind !== 'name') return code;
+  i = skipBlank(tokens, i + 1);
+  if (tokens[i]?.text === '[') {
+    const g = matchGroup(tokens, i);
+    if (!g) return code;
+    i = skipBlank(tokens, g.close + 1);
+  }
+  if (tokens[i]?.text !== ':=') return code;
+  const start = skipBlank(tokens, i + 1);
+  const first = tokens[start];
+  if (!first || first.text === "'" || first.text === 'proc' || first.text === 'module') return code;
+  // seta no nível de cima (x -> ...): função, não avaliar o corpo
+  let depth = 0;
+  for (let j = start; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (t.kind !== 'op') continue;
+    if ('([{'.includes(t.text)) depth++;
+    else if (')]}'.includes(t.text)) depth--;
+    else if (t.text === '->' && depth === 0) return code;
+  }
+  return `${detokenize(tokens.slice(0, start))}eval(${detokenize(tokens.slice(start)).trimEnd()})`;
+}
+
+/**
  * `'a,b'` é a sequência não avaliada `'a','b'` no Maple (comum em índices: `rho['11,dc']`);
  * o Giac lê como uma expressão só (`11+dc`). Reaspas cada elemento.
  */

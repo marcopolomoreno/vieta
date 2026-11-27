@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { postprocess } from '../../src/compat/postprocess';
-import { nativeCall, preprocess } from '../../src/compat/preprocess';
+import { evalAssignedValue, nativeCall, preprocess } from '../../src/compat/preprocess';
 
 describe('preprocess', () => {
   it('troca nomes protegidos e funções em toda parte, inclusive em laços', () => {
@@ -33,6 +33,19 @@ describe('preprocess', () => {
     expect(nativeCall('with(plots)')?.args).toEqual(['plots']);
     expect(nativeCall('with(plots) + 1')).toBeNull();
     expect(nativeCall('f(with)')).toBeNull();
+  });
+});
+
+describe('evalAssignedValue', () => {
+  it('avalia o lado direito das atribuições do nível de cima', () => {
+    expect(evalAssignedValue('c := a+1')).toBe('c := eval(a+1)');
+    expect(evalAssignedValue('T[i,j] := f(x)')).toBe('T[i,j] := eval(f(x))');
+  });
+
+  it('não mexe em procedimentos, setas, aspas e expressões', () => {
+    for (const s of ["x := 'x'", 'f := proc(x) x end proc', 'g := x -> x^2', 'g := (x,y) -> x+y', 'a + b', 'for i to 3 do a := i od']) {
+      expect(evalAssignedValue(s)).toBe(s);
+    }
   });
 });
 

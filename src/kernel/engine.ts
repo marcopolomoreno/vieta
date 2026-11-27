@@ -4,7 +4,7 @@
  * do app e em Node (testes e relatório headless).
  */
 import { postprocess } from '../compat/postprocess';
-import { nativeCall, preprocess } from '../compat/preprocess';
+import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
 import { type FileWrite, fileText, parseEmitted } from '../compat/shims/io';
@@ -168,11 +168,19 @@ export class Engine {
       return { code, outcome: 'ok', result: r.result };
     }
 
-    const giacCode = preprocess(code);
-    const raw = this.giac.caseval(giacCode);
-    const log = this.giac.takeLog();
+    // o caseval do giacjs avalia um nível só (como as locais de um proc no Maple): a := b+1;
+    // b := 5; a  daria b+1. No nível de cima o Maple avalia por completo, daí o eval(...)
+    const translated = evalAssignedValue(preprocess(code));
+    let raw = this.giac.caseval(`eval(${translated})`);
+    let log = this.giac.takeLog();
 
-    const detected = detectError(raw, log, terminator!);
+    let detected = detectError(raw, log, terminator!);
+    if (detected?.startsWith('Syntax error')) {
+      // a posição do erro tem de ser a do código do usuário, não a do eval(...) em volta
+      raw = this.giac.caseval(translated);
+      log = this.giac.takeLog();
+      detected = detectError(raw, log, terminator!) ?? detected;
+    }
     if (detected) {
       this.collectPrinted(outputs); // o que foi impresso antes do erro aparece antes dele
       const error = postprocess(detected);

@@ -48,18 +48,18 @@ function inForm(fn: 'seq' | 'add' | 'mul') {
 /**
  * `unassign('x', 'W[dc]')` → `purge`. No Giac a tabela continua existindo depois de apagar a
  * última entrada, e numa tabela toda entrada ausente vale 0 (no Maple fica `W[ab]`); por isso
- * a tabela vazia também é apagada.
+ * a tabela vazia também é apagada. Os nomes vão como strings para o auxiliar (`purge` precisa
+ * do nome sem avaliar, e a instrução inteira é avaliada com `eval`).
  */
 function unassign(args: string[]): string | null {
   if (args.length === 0) return null;
-  return args
+  const items = args
     .map((a) => a.trim().replace(/^'([\s\S]*)'$/, '$1').trim())
     .map((a) => {
-      const table = /^([A-Za-z_][A-Za-z0-9_]*)\s*\[/.exec(a)?.[1];
-      // "table(\n)" tem 8 caracteres: é a tabela vazia
-      return table ? `purge(${a}); if type(${table})==DOM_MAP and length(string(${table}))<=8 then purge(${table}) fi` : `purge(${a})`;
-    })
-    .join('; ');
+      const table = /^([A-Za-z_][A-Za-z0-9_]*)\s*\[/.exec(a)?.[1] ?? '';
+      return `[${JSON.stringify(a)},"${table}"]`;
+    });
+  return `${HELPER_PREFIX}unassign([${items.join(',')}])`;
 }
 
 const isSet = (s: string) => /^\s*\{[\s\S]*\}\s*$/.test(s);
@@ -100,6 +100,12 @@ export const CORE: Shim[] = [
   {
     maple: 'unassign',
     call: unassign,
+    // "table(\n)" tem 8 caracteres: é a tabela vazia
+    define: `${HELPER_PREFIX}unassign := proc(L) local k, t;
+      for k from 1 to size(L) do
+        expr(cat("purge(", L[k][1], ")")); t := L[k][2];
+        if t <> "" then if type(expr(t))==DOM_MAP and length(string(expr(t)))<=8 then expr(cat("purge(", t, ")")) fi fi
+      od; NULL end proc`,
     examples: [
       ["x:=3: unassign('x'): x;", 'x'],
       ["W[dc]:=5: unassign('W[dc]'): W[ab];", 'W[ab]'],
