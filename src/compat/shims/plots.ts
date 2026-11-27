@@ -148,6 +148,9 @@ function prefixLocals(code: string, names: string[]): string {
     .join('');
 }
 
+/** Locais dos auxiliares de amostragem (o Giac tem escopo dinâmico: `s(t)` do usuário veria um local `s`). */
+const SAMPLE_LOCALS = ['kind', 'L', 'R', 'i', 'e', 'v', 'u', 'r', 'k', 'f', 's'];
+
 const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e'];
 
 /**
@@ -240,7 +243,7 @@ export const PLOTS: Shim[] = [
     maple,
     pkg,
     call: plotCall(maple),
-    ...(i === 0 ? { define: `${DEFINE};\n  ${prefixLocals(ODE_DEFINE, ODE_LOCALS)}` } : {}),
+    ...(i === 0 ? { define: `${prefixLocals(DEFINE, SAMPLE_LOCALS)};\n  ${prefixLocals(ODE_DEFINE, ODE_LOCALS)}` } : {}),
     examples: EXAMPLES[maple] ?? [],
   })),
 ];

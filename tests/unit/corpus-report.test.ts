@@ -29,7 +29,7 @@ describe('renderReport', () => {
 
   it('lista falhas, gráficos, pacotes e problemas', () => {
     expect(md).toMatch(/\| `diff` \| 1 \| 1 \| Error, \(in diff\) bad Argument Value \|/);
-    expect(md).toContain('## Gráficos (Fase 4)');
+    expect(md).toContain('## Gráficos');
     expect(md).toMatch(/\| `linalg` \| 2 \|/);
     expect(md).toContain('tempo esgotado');
     expect(md).toContain('não foi possível ler');
