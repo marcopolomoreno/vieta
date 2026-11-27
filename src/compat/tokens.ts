@@ -102,3 +102,19 @@ export function matchGroup(tokens: readonly Token[], open: number): { close: num
   }
   return null;
 }
+
+/**
+ * Elementos de um conjunto ou lista em texto: `{a, f(b,c)}` → ['a', 'f(b,c)'].
+ * Texto que não é `{...}`/`[...]` vira um elemento só.
+ */
+export function listItems(text: string): string[] {
+  const tokens = tokenize(text);
+  const open = skipBlank(tokens, 0);
+  if (tokens[open]?.text === '{' || tokens[open]?.text === '[') {
+    const g = matchGroup(tokens, open);
+    if (g && skipBlank(tokens, g.close + 1) >= tokens.length) {
+      return g.args.map(([a, b]) => detokenize(tokens.slice(a, b)).trim()).filter((s) => s !== '');
+    }
+  }
+  return [text.trim()];
+}

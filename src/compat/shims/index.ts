@@ -1,12 +1,13 @@
 /** Tabela completa de shims e os índices que o pré e o pós-processador usam. */
 import { CORE } from './core';
+import { DSOLVE } from './dsolve';
 import { IO } from './io';
 import { STUDENT } from './student';
 import { HELPER_PREFIX, type Shim } from './types';
 
 export type { Shim } from './types';
 
-export const SHIMS: readonly Shim[] = [...CORE, ...IO, ...STUDENT];
+export const SHIMS: readonly Shim[] = [...CORE, ...IO, ...DSOLVE, ...STUDENT];
 
 export interface ShimIndex {
   /** Por nome do Maple. */
