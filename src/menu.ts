@@ -17,6 +17,13 @@ const FILE: Command[] = [
   { id: 'open', text: 'Abrir…', accel: 'CmdOrCtrl+O', run: (a) => void a.open() },
   { id: 'save', text: 'Salvar', accel: 'CmdOrCtrl+S', run: (a) => void a.save() },
   { id: 'saveas', text: 'Salvar como…', accel: 'CmdOrCtrl+Shift+S', run: (a) => void a.saveAs() },
+  { id: 'close-tab', text: 'Fechar aba', accel: 'CmdOrCtrl+W', run: (a) => void a.closeTab() },
+  { id: 'close-window', text: 'Fechar janela', accel: 'CmdOrCtrl+Shift+W', run: (a) => void a.quit() },
+];
+// ⌃Tab e ⌃⇧Tab também são tratados pelo App (keydown): aqui é para aparecer no menu
+const TABS: Command[] = [
+  { id: 'next-tab', text: 'Próxima aba', accel: 'Ctrl+Tab', run: (a) => a.cycleTab(1) },
+  { id: 'prev-tab', text: 'Aba anterior', accel: 'Ctrl+Shift+Tab', run: (a) => a.cycleTab(-1) },
 ];
 const INSERT: Command[] = [
   { id: 'group-after', text: 'Grupo de execução depois', accel: 'CmdOrCtrl+J', run: (a) => a.insertGroup('after') },
@@ -34,7 +41,7 @@ const EVAL: Command[] = [
   { id: 'interrupt', text: 'Interromper', accel: 'CmdOrCtrl+.', run: (a) => a.interrupt() },
   { id: 'restart', text: 'Reiniciar kernel (restart)', accel: 'CmdOrCtrl+Shift+R', run: (a) => a.restartKernel() },
 ];
-const ALL = [...FILE, ...INSERT, ...FORMAT, ...EVAL];
+const ALL = [...FILE, ...INSERT, ...FORMAT, ...EVAL, ...TABS];
 
 export async function installMenus(app: App): Promise<void> {
   if (inTauri) await installNativeMenu(app);
@@ -49,7 +56,7 @@ async function installNativeMenu(app: App): Promise<void> {
   const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'CloseWindow') =>
     PredefinedMenuItem.new({ item });
 
-  const [fileItems, insertItems, formatItems, evalItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL)]);
+  const [fileItems, insertItems, formatItems, evalItems, tabItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL), items(TABS)]);
   const strict: Awaited<ReturnType<typeof CheckMenuItem.new>> = await CheckMenuItem.new({
     id: 'strict-terminator',
     text: 'Exigir ; ou : no fim (como no Maple 6)',
@@ -67,7 +74,7 @@ async function installNativeMenu(app: App): Promise<void> {
           await MenuItem.new({ id: 'quit', text: 'Encerrar Vieta', accelerator: 'CmdOrCtrl+Q', action: () => void app.quit() }),
         ],
       }),
-      await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[2], fileItems[3], await sep(), await pre('CloseWindow')] }),
+      await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[4], fileItems[5], await sep(), fileItems[2], fileItems[3]] }),
       await Submenu.new({
         text: 'Editar',
         items: [await pre('Undo'), await pre('Redo'), await sep(), await pre('Cut'), await pre('Copy'), await pre('Paste'), await pre('SelectAll'), await sep(), formatItems[2]],
@@ -75,7 +82,7 @@ async function installNativeMenu(app: App): Promise<void> {
       await Submenu.new({ text: 'Inserir', items: insertItems }),
       await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1]] }),
       await Submenu.new({ text: 'Avaliar', items: [evalItems[0], evalItems[1], await sep(), evalItems[2], evalItems[3], await sep(), strict] }),
-      await Submenu.new({ text: 'Janela', items: [await pre('Minimize'), await pre('Fullscreen')] }),
+      await Submenu.new({ text: 'Janela', items: [await pre('Minimize'), await pre('Fullscreen'), await sep(), ...tabItems] }),
     ],
   });
   await menu.setAsAppMenu();
@@ -85,6 +92,7 @@ async function installNativeMenu(app: App): Promise<void> {
 function matches(e: KeyboardEvent, accel: string): boolean {
   const parts = accel.split('+');
   const key = parts.pop()!;
+  if (parts.includes('Ctrl')) return false; // ⌃Tab: tratado pelo App
   const want = { meta: parts.includes('CmdOrCtrl'), shift: parts.includes('Shift') };
   if ((e.metaKey || e.ctrlKey) !== want.meta || e.shiftKey !== want.shift) return false;
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;

@@ -24,9 +24,10 @@ export class WorksheetView {
   private readonly items = new Map<string, HTMLElement>();
   private readonly editors = new Map<string, Editable>();
   currentId: string | null = null;
+  private readonly listeners = new AbortController();
 
   constructor(
-    private readonly root: HTMLElement,
+    readonly root: HTMLElement,
     private readonly h: ViewHandlers,
   ) {
     // captura: a seleção pode começar numa saída e o foco ficar num editor de antes
@@ -38,7 +39,13 @@ export class WorksheetView {
       e.stopPropagation();
       window.getSelection()?.removeAllRanges();
       this.h.deleteItems(ids);
-    }, true);
+    }, { capture: true, signal: this.listeners.signal });
+  }
+
+  /** Aba fechada: solta os tratadores globais e o DOM. */
+  destroy(): void {
+    this.listeners.abort();
+    this.root.remove();
   }
 
   /**

@@ -1,0 +1,356 @@
+/**
+ * Uma worksheet aberta numa aba: modelo, view, kernel próprio, arquivo e alterações.
+ * O App (app.ts) cuida das abas e repassa a esta os comandos de menu, barra e teclado.
+ */
+import { serialize } from './formats/cws';
+import { IMPORTED } from './formats/import';
+import { Kernel, type KernelStatus } from './kernel/client';
+import * as platform from './platform';
+import {
+  type Group, type Item, type Worksheet, emptyWorksheet, group, groups, insertAfter, insertBefore, locate,
+  nextGroup, outdent, para, remove, removeMany, wrapInSection,
+} from './worksheet/model';
+import { WorksheetView } from './worksheet/view';
+import { baseName } from './tabs';
+
+export const APP_NAME = 'Vieta';
+export const APP_VERSION = '0.1.0';
+
+export interface SheetHost {
+  /** Exigir `;`/`:` no fim de cada instrução (preferência do app, vale para todas as abas). */
+  readonly strictTerminator: boolean;
+  /** Nome, alterações, estado do kernel ou status mudaram: redesenhar aba, título e rodapé. */
+  changed(sheet: Sheet): void;
+}
+
+export class Sheet {
+  private ws: Worksheet = emptyWorksheet();
+  path: string | null = null;
+  /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .cws. */
+  importedFrom: string | null = null;
+  /** Pasta do arquivo aberto (.cws ou importado): base dos caminhos relativos. */
+  private folder: string | null = null;
+  dirty = false;
+  /** Muda a cada interrupção/restart para abortar um "executar tudo" em curso. */
+  private runToken = 0;
+  readonly kernel: Kernel;
+  readonly view: WorksheetView;
+  /** Textos do rodapé desta aba. */
+  statusLeft = 'Pronto';
+  statusRight = '';
+  kernelBusy = false;
+  /** Rolagem guardada enquanto a aba está escondida. */
+  scrollTop = 0;
+  /** Estado antes da última exclusão, enquanto nada mais foi editado (⌘Z desfaz). */
+  private undoDelete: { items: Item[]; focus: string } | null = null;
+
+  constructor(
+    /** Número do "Sem título (n)". */
+    readonly untitled: number,
+    private readonly host: SheetHost,
+    opts: { eager?: boolean } = {},
+  ) {
+    const root = document.createElement('div');
+    root.className = 'sheet';
+    root.setAttribute('role', 'tabpanel');
+    root.setAttribute('aria-label', 'Worksheet');
+    this.view = new WorksheetView(root, {
+      execute: (id) => void this.executeGroup(id, true),
+      changed: () => {
+        this.undoDelete = null;
+        this.markDirty();
+      },
+      deleteEmpty: (id) => this.deleteItem(id),
+      deleteItems: (ids) => this.deleteItems(ids),
+      toggleSection: (id) => this.toggleSection(id),
+    });
+    this.kernel = new Kernel(opts);
+    if (opts.eager) this.statusLeft = 'Iniciando o kernel…';
+    this.kernel.onStatus((s, info) => this.onKernelStatus(s, info));
+    this.view.render(this.ws);
+  }
+
+  get root(): HTMLElement {
+    return this.view.root;
+  }
+
+  /** Aba nova que ninguém tocou: abrir um arquivo pode usá-la em vez de criar outra. */
+  get pristine(): boolean {
+    return !this.path && !this.importedFrom && !this.dirty;
+  }
+
+  focus(): void {
+    const id = this.view.currentId ?? groups(this.ws)[0]?.id ?? this.ws.items[0].id;
+    this.view.focus(id);
+  }
+
+  dispose(): void {
+    this.runToken++;
+    this.kernel.dispose();
+    this.view.destroy();
+  }
+
+  // ---------- execução ----------
+
+  async executeGroup(id: string, advance: boolean): Promise<void> {
+    const loc = locate(this.ws, id);
+    if (!loc || loc.item.kind !== 'group') return;
+    const g = loc.item;
+    if (advance) this.advanceFrom(g);
+    await this.run(g);
+  }
+
+  async executeCurrent(): Promise<void> {
+    const id = this.view.currentId;
+    if (id) await this.executeGroup(id, true);
+  }
+
+  async executeAll(): Promise<void> {
+    const token = this.runToken;
+    for (const g of groups(this.ws)) {
+      if (token !== this.runToken) return;
+      await this.run(g);
+    }
+  }
+
+  interrupt(): void {
+    this.runToken++;
+    this.kernel.interrupt();
+  }
+
+  restartKernel(): void {
+    this.runToken++;
+    this.kernel.restart();
+  }
+
+  /**
+   * Grava um arquivo pedido pela worksheet (ExportMatrix, writedata). Caminho relativo é
+   * relativo à pasta da worksheet (ou da pasta pessoal, se ela ainda não foi salva).
+   * Devolve a mensagem de erro no formato do Maple, ou null.
+   */
+  private async writeDataFile(path: string, text: string): Promise<string | null> {
+    try {
+      await platform.writeText(await this.resolvePath(path), text);
+      return null;
+    } catch (err) {
+      return `Error, (in ExportMatrix) file or directory does not exist or cannot be written: ${path} (${String(err)})`;
+    }
+  }
+
+  private async resolvePath(p: string): Promise<string> {
+    if (p.startsWith('/')) return p;
+    const home = await platform.homeDir();
+    if (p.startsWith('~/')) return `${home}/${p.slice(2)}`;
+    const base = this.folder ?? home;
+    return `${base}/${p.replace(/^\.\//, '')}`;
+  }
+
+  private async run(g: Group): Promise<void> {
+    if (g.input.trim() === '') {
+      if (g.outputs.length > 0) {
+        g.outputs = [];
+        this.view.setOutputs(g);
+        this.markDirty();
+      }
+      return;
+    }
+    this.view.setState(g.id, 'queued');
+    const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.host.strictTerminator });
+    g.outputs = res.outputs;
+    for (const f of res.files) {
+      const err = await this.writeDataFile(f.path, f.text);
+      if (err) g.outputs.push({ kind: 'error', text: err });
+    }
+    this.view.setState(g.id, null);
+    this.view.setOutputs(g);
+    this.markDirty();
+    if (res.heapBytes > 0) this.setStatus(undefined, `Tempo: ${(res.ms / 1000).toFixed(2)}s`);
+  }
+
+  /** Depois de Enter: vai para o próximo grupo, criando um se este for o último (como no Maple). */
+  private advanceFrom(g: Group): void {
+    let next = nextGroup(this.ws, g.id);
+    if (!next) {
+      next = group();
+      insertAfter(this.ws, g.id, next);
+      this.view.render(this.ws);
+    }
+    this.view.focus(next.id, 'end');
+  }
+
+  private onKernelStatus(s: KernelStatus, info?: string): void {
+    const label = { starting: 'Iniciando o kernel…', ready: 'Pronto', busy: 'Avaliando…' }[s];
+    this.kernelBusy = s === 'busy';
+    this.setStatus((info ? `${label} — ${info}` : label));
+  }
+
+  private setStatus(left?: string, right?: string): void {
+    if (left !== undefined) this.statusLeft = left;
+    if (right !== undefined) this.statusRight = right;
+    this.host.changed(this);
+  }
+
+  // ---------- edição ----------
+
+  insertGroup(where: 'after' | 'before'): void {
+    const g = group();
+    const cur = this.view.currentId;
+    if (where === 'before' && cur) insertBefore(this.ws, cur, g);
+    else insertAfter(this.ws, cur, g);
+    this.structureChanged(g.id);
+  }
+
+  insertText(): void {
+    const cur = this.view.currentId;
+    const curItem = cur ? locate(this.ws, cur)?.item : null;
+    // grupo vazio vira parágrafo de texto (como trocar o modo para texto no Maple)
+    if (curItem?.kind === 'group' && curItem.input === '' && curItem.outputs.length === 0) {
+      const loc = locate(this.ws, curItem.id)!;
+      const p = para();
+      loc.siblings.splice(loc.index, 1, p);
+      this.structureChanged(p.id);
+      return;
+    }
+    const p = para();
+    insertAfter(this.ws, cur, p);
+    this.structureChanged(p.id);
+  }
+
+  indent(): void {
+    const cur = this.view.currentId;
+    if (!cur) return;
+    const sec = wrapInSection(this.ws, cur);
+    if (sec) this.structureChanged(sec.id);
+  }
+
+  outdent(): void {
+    const cur = this.view.currentId;
+    if (cur && outdent(this.ws, cur)) this.structureChanged(cur);
+  }
+
+  deleteCurrent(): void {
+    const selected = this.view.selectedItems();
+    if (selected) this.deleteItems(selected);
+    else if (this.view.currentId) this.deleteItem(this.view.currentId);
+  }
+
+  private deleteItem(id: string): void {
+    const loc = locate(this.ws, id);
+    if (!loc) return;
+    const before = this.snapshot(id);
+    const neighbor = remove(this.ws, id);
+    this.structureChanged(neighbor?.id ?? this.ws.items[0].id);
+    this.undoDelete = before;
+  }
+
+  private deleteItems(ids: Set<string>): void {
+    const first = [...ids][0];
+    const before = this.snapshot(first);
+    const neighbor = removeMany(this.ws, ids);
+    if (!neighbor) return;
+    this.structureChanged(neighbor.id);
+    this.undoDelete = before;
+    const n = ids.size;
+    this.setStatus(`${n} ${n === 1 ? 'item apagado' : 'itens apagados'} — ⌘Z desfaz`);
+  }
+
+  private snapshot(focus: string): { items: Item[]; focus: string } {
+    return { items: structuredClone(this.ws.items), focus };
+  }
+
+  /** ⌘Z logo depois de uma exclusão traz os itens de volta. Falso se não havia o que desfazer. */
+  undoDeletion(): boolean {
+    const u = this.undoDelete;
+    if (!u) return false;
+    this.ws.items = u.items;
+    this.structureChanged(u.focus);
+    this.setStatus('Exclusão desfeita');
+    return true;
+  }
+
+  toggleSection(id: string): void {
+    const loc = locate(this.ws, id);
+    if (loc?.item.kind !== 'section') return;
+    loc.item.collapsed = !loc.item.collapsed;
+    this.structureChanged(id);
+  }
+
+  private structureChanged(focusId: string): void {
+    this.undoDelete = null;
+    this.view.render(this.ws);
+    this.view.focus(focusId);
+    this.markDirty();
+  }
+
+  // ---------- arquivos ----------
+
+  async save(): Promise<boolean> {
+    if (!this.path) return this.saveAs();
+    try {
+      await platform.writeText(this.path, serialize(this.ws, `${APP_NAME} ${APP_VERSION}`));
+      this.dirty = false;
+      this.host.changed(this);
+      return true;
+    } catch (err) {
+      await platform.showError(`Não foi possível salvar.\n${String(err)}`);
+      return false;
+    }
+  }
+
+  async saveAs(): Promise<boolean> {
+    const suggested = this.path ?? (this.importedFrom ? this.importedFrom.replace(IMPORTED, '.cws') : `Sem título ${this.untitled}.cws`);
+    const p = await platform.pickSave(suggested);
+    if (!p) return false;
+    this.path = p;
+    this.folder = p.slice(0, p.lastIndexOf('/'));
+    this.importedFrom = null;
+    return this.save();
+  }
+
+  /** Pode fechar/substituir esta worksheet? Pergunta se houver alterações. */
+  async confirmDiscard(): Promise<boolean> {
+    if (!this.dirty) return true;
+    const choice = await platform.askUnsaved(`Salvar as alterações em “${this.displayName()}”?`);
+    if (choice === 'save') return this.save();
+    return choice === 'discard';
+  }
+
+  /** Põe uma worksheet aberta do disco nesta aba (o kernel, se já subiu, recomeça do zero). */
+  load(ws: Worksheet, file: string, imported: boolean, notice?: string): void {
+    this.runToken++;
+    if (this.kernel.started) this.kernel.restart(notice ?? 'Kernel reiniciado.');
+    else if (notice) this.statusLeft = notice;
+    this.ws = ws;
+    this.undoDelete = null;
+    this.folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : null;
+    this.path = imported ? null : file;
+    this.importedFrom = imported ? baseName(file) : null;
+    this.dirty = imported; // importada: ainda não existe como .cws
+    this.view.render(ws);
+    const first = groups(ws)[0] ?? ws.items[0];
+    this.view.focus(first.id);
+    this.host.changed(this);
+  }
+
+  /** Caminho do arquivo de origem (o .cws, ou o .mws/.mw importado), para não abrir duas vezes. */
+  get source(): string | null {
+    if (this.path) return this.path;
+    return this.importedFrom && this.folder ? `${this.folder}/${this.importedFrom}` : null;
+  }
+
+  private markDirty(): void {
+    if (this.dirty) return;
+    this.dirty = true;
+    this.host.changed(this);
+  }
+
+  /** Nome sem o caminho (para quando não há arquivo, ou para diálogos). */
+  fallbackName(): string {
+    if (this.importedFrom) return `${this.importedFrom} (importada)`;
+    return `Sem título (${this.untitled})`;
+  }
+
+  displayName(): string {
+    return this.path ? baseName(this.path) : this.fallbackName();
+  }
+}

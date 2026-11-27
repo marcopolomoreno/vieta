@@ -6,8 +6,9 @@
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
+    <nav id="tabs" role="tablist" aria-label="Worksheets abertas"></nav>
     <header id="toolbar" role="toolbar" aria-label="Barra de ferramentas">
-      <button data-cmd="new" title="Nova worksheet (⌘N)">Novo</button>
+      <button data-cmd="new" title="Nova aba (⌘N)">Novo</button>
       <button data-cmd="open" title="Abrir (⌘O)">Abrir</button>
       <button data-cmd="save" title="Salvar (⌘S)">Salvar</button>
       <span class="sep"></span>
@@ -20,7 +21,7 @@
       <button data-cmd="interrupt" class="glyph stop" title="Interromper o cálculo (⌘.)">■</button>
       <button data-cmd="restart" title="Reiniciar o kernel (⇧⌘R)">restart</button>
     </header>
-    <main id="sheet" aria-label="Worksheet"></main>
+    <main id="sheets"></main>
     <footer id="status"><span id="status-left">Iniciando o kernel…</span><span id="status-right"></span></footer>
   </body>
 </html>
