@@ -2,6 +2,9 @@
  * Cliente do kernel na thread de UI: fila de execução, restart e interromper.
  * O WASM não tem cancelamento, então interromper = encerrar o worker e subir outro
  * (~100 ms). As variáveis do usuário se perdem nesse caso.
+ *
+ * Cada aba tem o seu Kernel. Ele só sobe na primeira execução (`eager` sobe logo), e o .wasm
+ * compilado pelo primeiro worker é reaproveitado pelos outros e pelos restarts.
  */
 import type { FileWrite } from '../compat/shims/io';
 import type { EngineOptions, Output } from './engine';
@@ -24,6 +27,9 @@ interface Job {
   resolve(r: EvalResult): void;
 }
 
+/** O .wasm compilado pelo primeiro worker que subiu (compartilhado entre abas e restarts). */
+let compiledGiac: WebAssembly.Module | null = null;
+
 export class Kernel {
   private worker: Worker | null = null;
   private ready = false;
@@ -36,8 +42,13 @@ export class Kernel {
   /** Aviso do último restart, repetido quando o novo worker fica pronto. */
   private notice: string | undefined;
 
-  constructor() {
-    this.spawn();
+  constructor(opts: { eager?: boolean } = {}) {
+    if (opts.eager) this.spawn();
+  }
+
+  /** O worker já subiu (ou está subindo)? */
+  get started(): boolean {
+    return this.worker !== null;
   }
 
   onStatus(cb: (s: KernelStatus, info?: string) => void): void {
@@ -51,6 +62,7 @@ export class Kernel {
   evaluate(src: string, options?: EngineOptions): Promise<EvalResult> {
     return new Promise((resolve) => {
       this.queue.push({ id: this.nextId++, src, options, resolve });
+      if (!this.worker) this.spawn();
       this.pump();
     });
   }
@@ -65,7 +77,16 @@ export class Kernel {
   /** Reinicia o kernel do zero (botão restart). `notice` aparece no status quando ele voltar. */
   restart(notice = 'Kernel reiniciado.'): void {
     this.finishAll([{ kind: 'warning', text: 'Warning, computation interrupted' }]);
-    this.respawn(notice);
+    if (this.worker) this.respawn(notice);
+    else this.emit('ready', notice); // nunca subiu: não há o que apagar
+  }
+
+  /** Aba fechada: encerra o worker e libera a memória dele. */
+  dispose(): void {
+    this.listeners = [];
+    this.finishAll([]);
+    this.worker?.terminate();
+    this.worker = null;
   }
 
   private emit(s: KernelStatus, info?: string): void {
@@ -78,6 +99,8 @@ export class Kernel {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<WorkerResponse>) => this.onMessage(w, e.data);
     w.onerror = (e) => this.onFatal(w, e.message || 'erro no worker');
+    const init: WorkerRequest = { type: 'init', module: compiledGiac };
+    w.postMessage(init);
     this.worker = w;
   }
 
@@ -94,6 +117,7 @@ export class Kernel {
       case 'ready':
         this.ready = true;
         this.bootMs = m.ms;
+        compiledGiac ??= m.module ?? null;
         this.emit(this.busy ? 'busy' : 'ready', this.notice);
         this.notice = undefined;
         this.pump();

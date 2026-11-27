@@ -17,11 +17,32 @@ const g = globalThis as unknown as { Module: Partial<GiacModule> & Record<string
 let log: string[] = [];
 let engine: Engine | null = null;
 
-async function boot(): Promise<void> {
+/** Compila o .wasm (por streaming, se o servidor mandar o tipo certo). */
+async function compileGiac(): Promise<WebAssembly.Module> {
+  try {
+    return await WebAssembly.compileStreaming(fetch('/giac/giac.wasm'));
+  } catch {
+    const r = await fetch('/giac/giac.wasm');
+    if (!r.ok) throw new Error(`giac.wasm: HTTP ${r.status}`);
+    return WebAssembly.compile(await r.arrayBuffer());
+  }
+}
+
+async function boot(shared: WebAssembly.Module | null): Promise<void> {
   const t0 = performance.now();
+  const glue = fetch('/giac/giac.js').then((r) => {
+    if (!r.ok) throw new Error(`giac.js: HTTP ${r.status}`);
+    return r.text();
+  });
+  // cada aba tem o seu kernel; o código compilado é o mesmo para todos (só a memória é de cada um)
+  const compiled = shared ?? (await compileGiac());
   await new Promise<void>((resolve, reject) => {
     g.Module = {
       locateFile: (p: string) => `/giac/${p}`,
+      instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) => {
+        WebAssembly.instantiate(compiled, imports).then(done, reject);
+        return {};
+      },
       print: (s: string) => log.push(s),
       printErr: (s: string) => log.push(s),
       onAbort: (r: unknown) => post({ type: 'fatal', message: String(r) }),
@@ -30,11 +51,7 @@ async function boot(): Promise<void> {
         resolve();
       },
     };
-    fetch('/giac/giac.js')
-      .then((r) => {
-        if (!r.ok) throw new Error(`giac.js: HTTP ${r.status}`);
-        return r.text();
-      })
+    glue
       .then((code) => (0, eval)(`${code}\n//# sourceURL=giac.js`))
       .catch(reject);
   });
@@ -48,11 +65,20 @@ async function boot(): Promise<void> {
       return l;
     },
   });
-  post({ type: 'ready', ms: performance.now() - t0 });
+  const ms = performance.now() - t0;
+  try {
+    post({ type: 'ready', ms, module: shared ? undefined : compiled });
+  } catch {
+    post({ type: 'ready', ms }); // motor JS que não passa WebAssembly.Module entre threads
+  }
 }
 
 self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
+  if (req.type === 'init') {
+    boot(req.module).catch((err) => post({ type: 'fatal', message: `falha ao carregar o Giac: ${String(err)}` }));
+    return;
+  }
   if (req.type !== 'eval' || !engine) return;
   const t0 = performance.now();
   try {
@@ -63,5 +89,3 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     post({ type: 'fatal', message: err instanceof Error ? err.message : String(err) });
   }
 };
-
-boot().catch((err) => post({ type: 'fatal', message: `falha ao carregar o Giac: ${String(err)}` }));
