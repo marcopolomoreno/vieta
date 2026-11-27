@@ -17,6 +17,10 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 - Fase 3 (compatibilidade) em andamento desde 2026-11-27: base, prioridades 1 e 2 feitas
   (ver `docs/ROADMAP.md`). Corpus do usuário em `tests/corpus/` (fora do git): 95% das
   instruções executam, nenhuma queda do kernel. Também: abrir `.mw` e aceitar instrução sem `;`.
+- Fase 4 (gráficos) em andamento desde 2026-11-27: plot, plot3d, display, animate, odeplot,
+  implicitplot, fieldplot, DEplot e afins; `dsolve(..., numeric)`. Código em `src/plot/`
+  (amostragem no worker, expressões compiladas para JS) e `render/plot2d.ts`/`plot3d.ts`.
+  `.app` e `.dmg` gerados por `npx tauri build --bundles app,dmg`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -158,5 +162,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   (lista, conjunto, sequência e matriz; conjunto tem `subtype` 2), `DOM_IDENT`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
+- **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro
+  de chamadas feitas a partir dele. Auxiliares que avaliam código do usuário prefixam os locais
+  (`prefixLocals` em `compat/shims/plots.ts`). Nomes terminados em `_l`, `_m`... podem ser
+  lidos como unidades: `calc_l := [x=1]` dá erro.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
