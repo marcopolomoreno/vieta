@@ -25,7 +25,7 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-PATCHES=1 # subir quando mudar algum patch abaixo
+PATCHES=2 # subir quando mudar algum patch abaixo
 STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
@@ -50,6 +50,12 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   # cima do Maple avalia por completo; eval_level é o nível do contexto (25 por padrão).
   sed -i '' 's/iprotecteval(g,1,&C)/iprotecteval(g,eval_level(\&C),\&C)/g' gen.cc
   grep -q 'iprotecteval(g,eval_level(&C),&C)' gen.cc || { echo "patch do caseval não aplicou" >&2; exit 1; }
+  # Recursão além de MAX_RECURSION_LEVEL: o Giac trocava para o nr_eval, que devolvia lixo
+  # (matrix[matrix[...]]) e, numa recursão infinita, rodava para sempre. Vira erro, como no Maple.
+  perl -0pi -e 's/>= MAX_RECURSION_LEVEL\+10\)\{/>= MAX_RECURSION_LEVEL){ \/\/ calc: sem nr_eval/' gen.cc
+  sed -i '' -e 's/"Too many recursions)"/"too many levels of recursion"/' gen.cc
+  sed -i '' -e 's/"Too many recursions"/"too many levels of recursion"/g' prog.cc
+  grep -q 'calc: sem nr_eval' gen.cc || { echo "patch da recursão não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure

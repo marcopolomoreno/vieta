@@ -47,6 +47,15 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('a1;')).toMatchObject({ text: '8' });
   });
 
+  it('recursão funda dá erro em vez de lixo ou de travar (patch em build-giac.sh)', () => {
+    run('rf := proc(n) if n=0 then 0 else rf(n-1)+1 fi end:');
+    expect(one('rf(50);')).toMatchObject({ text: '50' });
+    expect(one('rf(500);')).toEqual({ kind: 'error', text: 'Error, too many levels of recursion' });
+    run('rg := proc(n) rg(n+1) end:');
+    expect(one('rg(1);')).toEqual({ kind: 'error', text: 'Error, too many levels of recursion' });
+    expect(one('1+1;')).toMatchObject({ text: '2' });
+  });
+
   it('não mostra o valor aproximado que o caseval acrescenta', () => {
     expect(one('3/4;')).toMatchObject({ kind: 'math', text: '3/4', latex: '\\frac{3}{4}' });
   });
