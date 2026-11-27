@@ -25,7 +25,8 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-STAMP="$OPT $EH $GIAC_SHA"
+PATCHES=1 # subir quando mudar algum patch abaixo
+STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
   rm -rf "$SRC" && mkdir -p "$SRC"
@@ -45,6 +46,10 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   cd src
   # libc++ recente: std::inserter precisa de <iterator>
   grep -q '<iterator>' graphe.cc || sed -i '' '1,/^#include/s/^\(#include .*\)$/#include <iterator>\n\1/' graphe.cc
+  # O caseval avalia um nível só (iprotecteval(g,1,...)): a:=b+1; b:=5; a dava b+1. O nível de
+  # cima do Maple avalia por completo; eval_level é o nível do contexto (25 por padrão).
+  sed -i '' 's/iprotecteval(g,1,&C)/iprotecteval(g,eval_level(\&C),\&C)/g' gen.cc
+  grep -q 'iprotecteval(g,eval_level(&C),&C)' gen.cc || { echo "patch do caseval não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure
