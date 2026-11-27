@@ -143,7 +143,7 @@ export const CORE: Shim[] = [
     define: `${HELPER_PREFIX}solve := proc(e, v) local r;
       if subtype(v) <> 2 then r := solve(e, v); if string(exact(e)) <> string(e) then r := evalf(r) fi; return r fi;
       r := [solve(e, v)];
-      if r = [] or r = [[]] then return NULL fi;
+      if size(r) = 0 or (size(r) = 1 and type(r[1])==DOM_LIST and size(r[1]) = 0) then return NULL fi;
       if string(exact(e)) <> string(e) then r := evalf(r) fi;
       r := map(s -> {op(s)}, r); if nops(r) = 1 then r[1] else op(r) fi end proc`,
     examples: [

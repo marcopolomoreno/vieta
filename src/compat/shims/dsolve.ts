@@ -75,16 +75,16 @@ export const DSOLVE: Shim[] = [
     // recebe a solução geral g já calculada e impõe as condições iniciais
     define: `${P}dsolve := proc(g0, eq, t, ics) local g, e, k, conds, cs, s;
       g := g0;
-      if g = [] then error "unable to solve the ODE" fi;
-      if ics <> [] then
+      if type(g)==DOM_LIST and size(g) = 0 then error "unable to solve the ODE" fi;
+      if size(ics) > 0 then
         conds := [];
         for k from 1 to nops(ics) do
-          if ics[k][1] = 0 then e := g else e := diff(g, t, ics[k][1]) fi;
+          if ics[k][1] == 0 then e := g else e := diff(g, t, ics[k][1]) fi;
           conds := [op(conds), subs(t = ics[k][2], e) = ics[k][3]];
         od;
         cs := [op({op(lname(g))} minus {op(lname(eq)), t})];
         s := solve(conds, cs);
-        if s = [] then error "the initial conditions cannot be satisfied" fi;
+        if size(s) = 0 then error "the initial conditions cannot be satisfied" fi;
         if type(s[1], vector) then s := s[1] fi;
         g := subs(s, g);
         # com floats, normal junta os coeficientes (simplify deixa 49.0*t^2*0.1)

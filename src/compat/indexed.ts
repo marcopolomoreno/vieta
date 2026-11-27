@@ -24,7 +24,7 @@ const SYMBOL_NAME = `s := cat("\`", n, "[", string(k[1])); for i from 2 to size(
 export const INDEXED_DEFINE = `${P}at := proc(t, k) if size(k)=1 then t[k[1]] elif size(k)=2 then t[k[1],k[2]] else t[op(k)] fi end proc;
   ${P}symname := proc(n, k) local s, i; ${SYMBOL_NAME} end proc;
   ${P}ix := proc(t, n, k) local v;
-    if type(t)==DOM_MAP then v := ${P}at(t, k); if v <> 0 then return v fi
+    if type(t)==DOM_MAP then v := ${P}at(t, k); if type(v)<>DOM_INT or v<>0 then return v fi
     elif type(t)<>DOM_IDENT then return ${P}at(t, k) fi;
     expr(${P}symname(n, k)) end proc;
   ${P}set := proc(t, n, k, v) global ${P}val;
