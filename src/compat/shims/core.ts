@@ -57,7 +57,8 @@ function unassign(args: string[]): string | null {
     .map((a) => a.trim().replace(/^'([\s\S]*)'$/, '$1').trim())
     .map((a) => {
       const table = /^([A-Za-z_][A-Za-z0-9_]*)\s*\[/.exec(a)?.[1] ?? '';
-      return `[${JSON.stringify(a)},"${table}"]`;
+      // sem espaços, para bater com o símbolo `W[dc]` criado nas leituras
+      return `[${JSON.stringify(table ? a.replace(/\s+/g, '') : a)},"${table}"]`;
     });
   return `${HELPER_PREFIX}unassign([${items.join(',')}])`;
 }
@@ -104,7 +105,10 @@ export const CORE: Shim[] = [
     define: `${HELPER_PREFIX}unassign := proc(L) local k, t;
       for k from 1 to size(L) do
         expr(cat("purge(", L[k][1], ")")); t := L[k][2];
-        if t <> "" then if type(expr(t))==DOM_MAP and length(string(expr(t)))<=8 then expr(cat("purge(", t, ")")) fi fi
+        if t <> "" then
+          expr(cat("purge(\`", L[k][1], "\`)"));
+          if type(expr(t))==DOM_MAP and length(string(expr(t)))<=8 then expr(cat("purge(", t, ")")) fi
+        fi
       od; NULL end proc`,
     examples: [
       ["x:=3: unassign('x'): x;", 'x'],
@@ -127,15 +131,18 @@ export const CORE: Shim[] = [
 
   {
     maple: 'solve',
-    // com incógnitas num conjunto o Maple devolve conjuntos: {x = 1, y = 2}, um por solução
+    // com incógnitas num conjunto o Maple devolve conjuntos: {x = 1, y = 2}, um por solução.
+    // Se as incógnitas vêm numa variável (solve(sys, vars)), o auxiliar decide na hora.
     call: (args) => {
-      if (args.length === 2 && isSet(args[1])) return `${HELPER_PREFIX}solve(${args[0]},${args[1]})`;
+      if (args.length === 2) return `${HELPER_PREFIX}solve(${args[0]},${args[1]})`;
       if (args.length === 1 && isSet(args[0])) return `${HELPER_PREFIX}solve(${args[0]},{op(lname(${args[0]}))})`;
       return null;
     },
     // com floats na entrada o Giac resolve sistemas grandes em racionais exatos (centenas de
     // dígitos); o Maple mantém ponto flutuante, então o resultado volta por evalf
-    define: `${HELPER_PREFIX}solve := proc(e, v) local r; r := [solve(e, v)];
+    define: `${HELPER_PREFIX}solve := proc(e, v) local r;
+      if subtype(v) <> 2 then r := solve(e, v); if string(exact(e)) <> string(e) then r := evalf(r) fi; return r fi;
+      r := [solve(e, v)];
       if r = [] or r = [[]] then return NULL fi;
       if string(exact(e)) <> string(e) then r := evalf(r) fi;
       r := map(s -> {op(s)}, r); if nops(r) = 1 then r[1] else op(r) fi end proc`,
@@ -146,6 +153,7 @@ export const CORE: Shim[] = [
       ['solve({x=1, x=2}, {x});', ''],
       ['solve(x^2-2=0, x);', '-sqrt(2),sqrt(2)'],
       ['sol := solve({x+y=3, x-y=1}, {x,y}): rhs(sol[2]);', '1'],
+      ['sys := {x+y=3, x-y=1}: vars := {x,y}: sol := solve(sys, vars): rhs(sol[1]);', '2'],
     ],
   },
 ];

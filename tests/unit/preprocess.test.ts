@@ -26,7 +26,7 @@ describe('preprocess', () => {
     expect(preprocess('trapezoid(f, x=0..1)')).toBe('calc_trapezoid(f, x=0..1,4)');
     expect(preprocess('student[trapezoid](f, x=0..1, N)')).toBe('calc_trapezoid(f, x=0..1, N)');
     expect(preprocess('z:=solve({x11,x22},{a[11],b[12]})')).toBe('z:=calc_solve({x11,x22},{a[11],b[12]})');
-    expect(preprocess('solve(x^2=2, x)')).toBe('solve(x^2=2, x)');
+    expect(preprocess('solve(x^2=2, x)')).toBe('calc_solve(x^2=2, x)');
   });
 
   it('reconhece instruções nativas', () => {

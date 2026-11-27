@@ -4,6 +4,7 @@
  * do app e em Node (testes e relatório headless).
  */
 import { postprocess } from '../compat/postprocess';
+import { INDEXED_DEFINE, rewriteIndexed } from '../compat/indexed';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
@@ -59,7 +60,7 @@ export class Engine {
   private init(): void {
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
-    for (const d of SHIM_INDEX.defines) this.giac.caseval(d);
+    for (const d of [INDEXED_DEFINE, ...SHIM_INDEX.defines]) this.giac.caseval(d);
     this.giac.takeLog();
   }
 
@@ -170,7 +171,7 @@ export class Engine {
 
     // o caseval do giacjs avalia um nível só (como as locais de um proc no Maple): a := b+1;
     // b := 5; a  daria b+1. No nível de cima o Maple avalia por completo, daí o eval(...)
-    const translated = evalAssignedValue(preprocess(code));
+    const translated = evalAssignedValue(rewriteIndexed(preprocess(code)));
     let raw = this.giac.caseval(`eval(${translated})`);
     let log = this.giac.takeLog();
 
@@ -304,7 +305,8 @@ export function detectError(raw: string, log: string[], terminator: string): str
     }
   }
 
-  const call = /^([A-Za-z_][A-Za-z0-9_]*)\(/.exec(echo);
+  // a instrução vai como eval(...): o comando que falhou é o de dentro
+  const call = /^([A-Za-z_][A-Za-z0-9_]*)\(/.exec(echo.replace(/^eval\((?=[A-Za-z_][A-Za-z0-9_]*\()/, ''));
   if (call) return `Error, (in ${call[1]}) ${lowerFirst(detail || 'invalid input')}`;
   const clean = echo.replace(/,?\s*syntax compatibility mode \w+/, '').trim();
   return `Error, ${lowerFirst(clean || detail || 'unknown error')}`;
