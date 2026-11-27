@@ -20,6 +20,8 @@ export interface Curve {
   symbol: Symbol;
   symbolsize: number;
   legend?: string;
+  /** `filled=true`: área entre a curva e o eixo x preenchida. */
+  filled?: boolean;
   /** Polígono: contorno preto (padrão) ou só o preenchimento (densityplot). */
   outline?: boolean;
 }

@@ -4,6 +4,7 @@
  * (`compile.ts`) e amostra. O que o compilador não entende é calculado pelo Giac em lote.
  */
 import { HELPER_PREFIX } from '../compat/shims/types';
+import { tokenize } from '../compat/tokens';
 import { type Node, parseGiac } from '../render/giac-parse';
 import { type NumFn, compileNode } from './compile';
 import { numText, printNode, substitute } from './print';
@@ -229,6 +230,18 @@ class Evaluator {
     if (f) return (pts) => pts.map(([a, b]) => f(a, b));
     const text = printNode(n);
     return (pts) => giacList(this.host.giac(`${P}samp2(${text},${u},${v},[${pts.map(([a, b]) => `[${numText(a)},${numText(b)}]`).join(',')}])`), pts.length);
+  }
+
+  /**
+   * Expressão entre aspas (`plot('rhs(sol(t)[2])', t=0..1)`): chega como texto e é avaliada
+   * ponto a ponto, como no Maple, montando `(t -> expr)(valor)` no Giac.
+   */
+  quoted(text: string, v: string): (xs: number[]) => number[] {
+    // o parâmetro ganha outro nome: no Giac o valor de um parâmetro `t` vazaria para dentro
+    // de sol(t) (o sistema guardado também usa o nome t)
+    const body = tokenize(text).map((tk) => (tk.kind === 'name' && tk.text === v ? `${P}qv` : tk.text)).join('');
+    const lit = `"${body.replace(/"/g, '""')}"`;
+    return (xs) => giacList(this.host.giac(`${P}sampq(${lit},"${P}qv",[${xs.map(numText).join(',')}])`), xs.length);
   }
 
   /** Operador (nome de função, `x -> ...` ou texto de `proc`) aplicado a uma lista de valores. */
@@ -460,7 +473,13 @@ function buildPlot2D(pos: Arg[], opts: Options, ev: Evaluator, polar = false): P
         return sampleParam(fx, fy, pc.range[0], pc.range[1], Math.max(numpoints, 100), adaptive);
       }
       case 'fn': {
+        // procedimento de dsolve(..., numeric, output=listprocedure): a trajetória do RK45
+        const ode = odeComponent(pc.expr);
+        if (ode) return odeTrajectory(ode.id, range, ev).pts.flatMap(([t, y]) => [t, ode.k < 0 ? t : y[ode.k]]);
         const node = pc.expr.node;
+        if (node?.t === 'str' && pc.v) {
+          return sampleFn(ev.quoted(node.v, pc.v), range[0], range[1], numpoints, false, discont, logx);
+        }
         const isOp = pc.v === null || (node !== null && (arrowOf(node) !== null || (node.t === 'name' && node.v !== pc.v && !freeIn(node, pc.v))));
         const f = isOp ? ev.op1(pc.expr) : ev.fn1(node!, pc.v!);
         if (isPolar) {
@@ -471,6 +490,7 @@ function buildPlot2D(pos: Arg[], opts: Options, ev: Evaluator, polar = false): P
     }
   });
   p.curves = xy.map((pts, k) => makeCurve(pts, style, k, xy.length));
+  if (opts.bool('filled')) for (const c of p.curves) c.filled = true;
   if (!isPolar && v && pieces.some((pc) => pc.t === 'fn')) {
     p.labels = [v, yname ?? ''];
     if (!pieces.some((pc) => pc.t !== 'fn') && !p.view.x) p.view.x = range;
@@ -749,6 +769,15 @@ function buildField(pos: Arg[], opts: Options, ev: Evaluator, gradient: boolean)
 const unquoteGiac = (s: string) => (s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1).replace(/""/g, '"') : s);
 
 // ---------------------------------------------------------------- EDO numérica
+
+/**
+ * Procedimento de output=listprocedure (`(calc_arg)->rhs(calc_odeval(n,calc_arg)[p])`, com
+ * ou sem o corpo do auxiliar embutido): sistema n e índice no estado (p = 2 é x(t)).
+ */
+function odeComponent(a: Arg): { id: number; k: number } | null {
+  const m = /odeval\((\d+),calc_arg\)\[(\d+)\]\)\s*$/.exec(a.text) ?? /\((\d+),calc_arg\)\)*\[(\d+)\]\)*\s*;?\s*$/.exec(a.text);
+  return m ? { id: Number(m[1]), k: Number(m[2]) - 2 } : null;
+}
 
 /** Número do sistema guardado por dsolve(..., numeric), achado no texto do procedimento. */
 function odeId(a: Arg): number | null {

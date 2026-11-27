@@ -38,6 +38,9 @@ const DEFINE = `${P}np := 0;
     r := []; for k from 1 to size(L) do r := [op(r), evalf(subs(v = L[k], e))] od; r end proc;
   ${P}samp2 := proc(e, u, v, L) local r, k;
     r := []; for k from 1 to size(L) do r := [op(r), evalf(subs([u = L[k][1], v = L[k][2]], e))] od; r end proc;
+  ${P}sampq := proc(s, v, L) local r, k, f;
+    f := expr(cat("(", v, ")->", s));
+    r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k]))] od; r end proc;
   ${P}sampf := proc(f, L) local r, k;
     r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k]))] od; r end proc;
   ${P}sampf2 := proc(f, L) local r, k;
@@ -167,8 +170,14 @@ function quoteWords(arg: string): string {
 const DE_COMMANDS = new Set(['DEplot', 'phaseportrait', 'dfieldplot']);
 const quoteInits = (a: string, i: number) => (i >= 3 && /^\s*\[/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
 
+/** `'expr'` (avaliação adiada, como no Maple) vai como texto; o gráfico avalia ponto a ponto. */
+function quoteDelayed(a: string): string {
+  const m = /^\s*'(.*)'\s*$/s.exec(a);
+  return m && !m[1].includes("'") ? `"${m[1].replace(/"/g, '""')}"` : a;
+}
+
 const plotCall = (kind: string) => (args: string[]) =>
-  `${P}plot("${kind}",[${args.map(quoteWords).map((a, i) => (DE_COMMANDS.has(kind) ? quoteInits(a, i) : a)).join(',')}])`;
+  `${P}plot("${kind}",[${args.map(quoteWords).map((a, i) => (DE_COMMANDS.has(kind) ? quoteInits(a, i) : quoteDelayed(a))).join(',')}])`;
 
 /** Testes de ouro: o gráfico resumido por `plot/describe.ts`. */
 const EXAMPLES: Record<string, [string, string][]> = {
@@ -179,6 +188,8 @@ const EXAMPLES: Record<string, [string, string][]> = {
     ['f := x -> x^2: plot(f, 0..2);', 'plot2d[line #FF0000 (0,0)..(2,4)]'],
     ['g := proc(x) if x < 0 then 0 else x fi end: plot(g, -1..1);', 'plot2d[line #FF0000 (-1,0)..(1,1)]'],
     ['plot([[0,1],[2,3]], style=point, color=COLOR(RGB,0,0,1));', 'plot2d[point #0000ff (0,1)..(2,3)]'],
+    ['L := dsolve({diff(x(t),t)=-x(t), x(0)=1}, x(t), numeric, output=listprocedure): X := subs(L, x(t)): plot(X, 0..1);', 'plot2d[line #FF0000 (0,1)..(1,0.368)]'],
+    ["s := dsolve({diff(x(t),t)=-x(t), x(0)=1}, x(t), numeric): plot('rhs(s(t)[2])', t=0..1);", 'plot2d[line #FF0000 (0,1)..(1,0.368)]'],
     ['plot(1/x, x=0..1);', 'plot2d[line #FF0000 (0.000156,6400)..(1,1)]'],
   ],
   plot3d: [['plot3d(x*y, x=0..1, y=0..1);', 'plot3d[surface 25x25 z=0..1]'], ['plot3d(x, x=0..1, y=0..x, grid=[5,5]);', 'plot3d[surface 5x5 z=0..1]']],

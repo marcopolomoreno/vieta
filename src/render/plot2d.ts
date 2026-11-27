@@ -342,6 +342,7 @@ function drawCurve(ctx: CanvasRenderingContext2D, c: Curve, px: (x: number) => n
     }
     return;
   }
+  if (c.filled) fillUnder(ctx, xy, px, py);
   ctx.setLineDash(DASHES[c.linestyle].map((d) => d * Math.max(1, width * 0.8)));
   ctx.beginPath();
   let pen = false;
@@ -375,6 +376,27 @@ function drawCurve(ctx: CanvasRenderingContext2D, c: Curve, px: (x: number) => n
   }
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** filled=true: cada trecho contínuo vira um polígono fechado no eixo y = 0. */
+function fillUnder(ctx: CanvasRenderingContext2D, xy: number[], px: (x: number) => number, py: (y: number) => number): void {
+  const y0 = clampPx(py(0));
+  ctx.beginPath();
+  let start: number | null = null;
+  let lastX = 0;
+  const close = () => {
+    if (start !== null) { ctx.lineTo(lastX, y0); ctx.lineTo(start, y0); ctx.closePath(); }
+    start = null;
+  };
+  for (let i = 0; i + 1 < xy.length; i += 2) {
+    if (!Number.isFinite(xy[i]) || !Number.isFinite(xy[i + 1])) { close(); continue; }
+    const X = clampPx(px(xy[i])), Y = clampPx(py(xy[i + 1]));
+    if (start === null) { start = X; ctx.moveTo(X, y0); }
+    ctx.lineTo(X, Y);
+    lastX = X;
+  }
+  close();
+  ctx.fill();
 }
 
 const clampPx = (v: number) => Math.max(-1e5, Math.min(1e5, v));
