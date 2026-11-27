@@ -1,6 +1,6 @@
-import type { Output } from './engine';
+import type { EngineOptions, Output } from './engine';
 
-export type WorkerRequest = { type: 'eval'; id: number; src: string };
+export type WorkerRequest = { type: 'eval'; id: number; src: string; options?: EngineOptions };
 
 export type WorkerResponse =
   | { type: 'ready'; ms: number }

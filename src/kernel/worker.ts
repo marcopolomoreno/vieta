@@ -56,7 +56,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   if (req.type !== 'eval' || !engine) return;
   const t0 = performance.now();
   try {
-    const outputs = engine.evaluate(req.src);
+    const outputs = engine.evaluate(req.src, undefined, req.options);
     const heapBytes = (g.Module as GiacModule).HEAP8?.length ?? 0;
     post({ type: 'result', id: req.id, outputs, ms: performance.now() - t0, heapBytes });
   } catch (err) {

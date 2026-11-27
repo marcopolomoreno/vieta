@@ -2,10 +2,9 @@
  * Controlador: liga modelo, view, kernel e arquivos. Todas as ações de menu,
  * barra de ferramentas e teclado passam por aqui.
  */
-import { CwsError, parse, serialize } from './formats/cws';
+import { serialize } from './formats/cws';
 import { decodeText } from './formats/decode';
-import { importMws } from './formats/mws/convert';
-import { MwsSyntaxError } from './formats/mws/tree';
+import { IMPORTED, isFormatError, openWorksheet } from './formats/import';
 import { Kernel, type KernelStatus } from './kernel/client';
 import * as platform from './platform';
 import {
@@ -17,6 +16,8 @@ import { WorksheetView } from './worksheet/view';
 const APP_NAME = 'Calc';
 const APP_VERSION = '0.1.0';
 
+
+const STRICT_KEY = 'calc.strictTerminator';
 export class App {
   private ws: Worksheet = emptyWorksheet();
   private path: string | null = null;
@@ -27,6 +28,11 @@ export class App {
   /** Muda a cada interrupção/restart para abortar um "executar tudo" em curso. */
   private runToken = 0;
   private readonly kernel = new Kernel();
+  /**
+   * Exigir `;`/`:` no fim de cada instrução, como no Maple 6 ("premature end of input").
+   * Desligado por padrão: a última instrução sem terminador vale como `;` (Maple moderno).
+   */
+  strictTerminator = localStorage.getItem(STRICT_KEY) === '1';
   private readonly view: WorksheetView;
 
   constructor(
@@ -69,6 +75,11 @@ export class App {
     }
   }
 
+  setStrictTerminator(on: boolean): void {
+    this.strictTerminator = on;
+    localStorage.setItem(STRICT_KEY, on ? '1' : '0');
+  }
+
   interrupt(): void {
     this.runToken++;
     this.kernel.interrupt();
@@ -89,7 +100,7 @@ export class App {
       return;
     }
     this.view.setState(g.id, 'queued');
-    const res = await this.kernel.evaluate(g.input);
+    const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.strictTerminator });
     g.outputs = res.outputs;
     this.view.setState(g.id, null);
     this.view.setOutputs(g);
@@ -189,17 +200,11 @@ export class App {
     const p = path ?? (await platform.pickOpen());
     if (!p) return;
     try {
-      const text = decodeText(await platform.readBytes(p));
-      if (/\.mws$/i.test(p)) {
-        const r = importMws(text);
-        this.load(r.worksheet, null, baseName(p),
-          `Worksheet importada: ${r.stats.groups} grupos, ${r.stats.sections} seções. As saídas não vêm junto: use !!! para executar.`);
-      } else {
-        this.load(parse(text), p);
-      }
+      const r = openWorksheet(p, decodeText(await platform.readBytes(p)));
+      if (r.format === 'cws') this.load(r.worksheet, p);
+      else this.load(r.worksheet, null, baseName(p), `Worksheet importada: ${r.summary}. As saídas não vêm junto: use !!! para executar.`);
     } catch (err) {
-      const known = err instanceof CwsError || err instanceof MwsSyntaxError;
-      await platform.showError(known ? `Não foi possível abrir ${baseName(p)}: ${err.message}` : `Não foi possível abrir ${p}.\n${String(err)}`);
+      await platform.showError(isFormatError(err) ? `Não foi possível abrir ${baseName(p)}: ${err.message}` : `Não foi possível abrir ${p}.\n${String(err)}`);
     }
   }
 
@@ -217,7 +222,7 @@ export class App {
   }
 
   async saveAs(): Promise<boolean> {
-    const suggested = this.path ?? (this.importedFrom ? this.importedFrom.replace(/\.mws$/i, '.cws') : `Sem título ${this.untitled}.cws`);
+    const suggested = this.path ?? (this.importedFrom ? this.importedFrom.replace(IMPORTED, '.cws') : `Sem título ${this.untitled}.cws`);
     const p = await platform.pickSave(suggested);
     if (!p) return false;
     this.path = p;

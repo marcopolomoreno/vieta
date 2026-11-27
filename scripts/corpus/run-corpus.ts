@@ -1,5 +1,5 @@
 /**
- * Executor headless do corpus: roda todas as worksheets (.mws e .cws) de uma pasta com o
+ * Executor headless do corpus: roda todas as worksheets (.mws, .mw e .cws) de uma pasta com o
  * Giac WASM em Node e gera reports/corpus.md (e .json) com os comandos que falham ou não
  * existem, ordenados por frequência. Esse relatório decide a ordem dos shims da Fase 3.
  *
@@ -15,9 +15,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { assignedNames, calledFunctions, errorFunction, headCall, implicitMultiplicationNames, loadedPackages } from '../../src/compat/calls';
 import { MAPLE_FUNCTIONS } from '../../src/compat/maple-names';
 import { SHIM_INDEX } from '../../src/compat/shims';
-import { parse as parseCws } from '../../src/formats/cws';
 import { decodeText } from '../../src/formats/decode';
-import { importMws } from '../../src/formats/mws/convert';
+import { WORKSHEET_FILE, openWorksheet } from '../../src/formats/import';
 import { Engine, type StatementTrace } from '../../src/kernel/engine';
 import { type Worksheet, groups } from '../../src/worksheet/model';
 import { loadGiacNode } from '../../tests/helpers/giac-node';
@@ -40,12 +39,9 @@ async function workerMain(file: string, label: string, startGroup: number): Prom
   let ws: Worksheet;
   let version: string | undefined;
   try {
-    const text = decodeText(new Uint8Array(readFileSync(file)));
-    if (/\.mws$/i.test(file)) {
-      const r = importMws(text);
-      ws = r.worksheet;
-      version = r.version;
-    } else ws = parseCws(text);
+    const r = openWorksheet(file, decodeText(new Uint8Array(readFileSync(file))));
+    ws = r.worksheet;
+    version = r.version;
   } catch (err) {
     post({ type: 'error', message: `não foi possível ler: ${String(err)}` });
     return;
@@ -117,7 +113,7 @@ function findWorksheets(dir: string): string[] {
   for (const name of readdirSync(dir).sort()) {
     const p = path.join(dir, name);
     if (statSync(p).isDirectory()) out.push(...findWorksheets(p));
-    else if (/\.(mws|cws)$/i.test(name)) out.push(p);
+    else if (WORKSHEET_FILE.test(name)) out.push(p);
   }
   return out;
 }
@@ -213,7 +209,7 @@ async function main(): Promise<void> {
   const dir = path.resolve(args[0] ?? path.join(ROOT, 'tests/corpus'));
   const files = findWorksheets(dir);
   if (files.length === 0) {
-    console.error(`Nenhuma worksheet (.mws/.cws) em ${dir}`);
+    console.error(`Nenhuma worksheet (.mws/.mw/.cws) em ${dir}`);
     process.exit(1);
   }
 

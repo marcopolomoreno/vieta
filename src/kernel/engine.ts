@@ -67,11 +67,11 @@ export class Engine {
    * Avalia um grupo de execução. `trace`, se passado, recebe o desfecho de cada instrução
    * (usado pelo relatório headless do corpus).
    */
-  evaluate(src: string, trace?: (t: StatementTrace) => void): Output[] {
+  evaluate(src: string, trace?: (t: StatementTrace) => void, options?: EngineOptions): Output[] {
     const outputs: Output[] = [];
     this.printBuffer = '';
     try {
-      this.evaluateInto(src, outputs, trace);
+      this.evaluateInto(src, outputs, trace, { ...this.options, ...options });
     } finally {
       this.flushPrintf(outputs);
     }
@@ -81,9 +81,9 @@ export class Engine {
   /** Texto de printf ainda sem `\n` (continua na mesma linha, como no Maple). */
   private printBuffer = '';
 
-  private evaluateInto(src: string, outputs: Output[], trace?: (t: StatementTrace) => void): void {
+  private evaluateInto(src: string, outputs: Output[], trace: ((t: StatementTrace) => void) | undefined, options: EngineOptions): void {
     for (const stmt of splitStatements(src)) {
-      if (stmt.terminator === null && this.options.implicitTerminator) stmt.terminator = ';';
+      if (stmt.terminator === null && options.implicitTerminator) stmt.terminator = ';';
       if (stmt.terminator === null) {
         this.push(outputs, { kind: 'warning', text: 'Warning, premature end of input' });
         trace?.({ code: stmt.code, outcome: 'incomplete' });

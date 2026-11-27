@@ -42,7 +42,7 @@ export async function installMenus(app: App): Promise<void> {
 }
 
 async function installNativeMenu(app: App): Promise<void> {
-  const { Menu, MenuItem, PredefinedMenuItem, Submenu } = await import('@tauri-apps/api/menu');
+  const { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } = await import('@tauri-apps/api/menu');
   const items = (cmds: Command[]) =>
     Promise.all(cmds.map((c) => MenuItem.new({ id: c.id, text: c.text, accelerator: c.accel, action: () => c.run(app) })));
   const sep = () => PredefinedMenuItem.new({ item: 'Separator' });
@@ -50,6 +50,12 @@ async function installNativeMenu(app: App): Promise<void> {
     PredefinedMenuItem.new({ item });
 
   const [fileItems, insertItems, formatItems, evalItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL)]);
+  const strict: Awaited<ReturnType<typeof CheckMenuItem.new>> = await CheckMenuItem.new({
+    id: 'strict-terminator',
+    text: 'Exigir ; ou : no fim (como no Maple 6)',
+    checked: app.strictTerminator,
+    action: () => void strict.isChecked().then((on) => app.setStrictTerminator(on)),
+  });
   const menu = await Menu.new({
     items: [
       await Submenu.new({
@@ -68,7 +74,7 @@ async function installNativeMenu(app: App): Promise<void> {
       }),
       await Submenu.new({ text: 'Inserir', items: insertItems }),
       await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1]] }),
-      await Submenu.new({ text: 'Avaliar', items: [evalItems[0], evalItems[1], await sep(), evalItems[2], evalItems[3]] }),
+      await Submenu.new({ text: 'Avaliar', items: [evalItems[0], evalItems[1], await sep(), evalItems[2], evalItems[3], await sep(), strict] }),
       await Submenu.new({ text: 'Janela', items: [await pre('Minimize'), await pre('Fullscreen')] }),
     ],
   });

@@ -8,9 +8,10 @@ export const inTauri = isTauri();
 
 const SAVE_FILTERS = [{ name: 'Calc Worksheet', extensions: ['cws'] }];
 const OPEN_FILTERS = [
-  { name: 'Worksheets (.cws, .mws)', extensions: ['cws', 'mws'] },
+  { name: 'Worksheets (.cws, .mws, .mw)', extensions: ['cws', 'mws', 'mw'] },
   { name: 'Calc Worksheet', extensions: ['cws'] },
-  { name: 'Worksheet clássica', extensions: ['mws'] },
+  { name: 'Worksheet clássica (.mws)', extensions: ['mws'] },
+  { name: 'Worksheet XML (.mw)', extensions: ['mw'] },
 ];
 
 export async function readText(path: string): Promise<string> {

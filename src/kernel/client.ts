@@ -3,7 +3,7 @@
  * O WASM não tem cancelamento, então interromper = encerrar o worker e subir outro
  * (~100 ms). As variáveis do usuário se perdem nesse caso.
  */
-import type { Output } from './engine';
+import type { EngineOptions, Output } from './engine';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 export interface EvalResult {
@@ -17,6 +17,7 @@ export type KernelStatus = 'starting' | 'ready' | 'busy';
 interface Job {
   id: number;
   src: string;
+  options?: EngineOptions;
   resolve(r: EvalResult): void;
 }
 
@@ -44,9 +45,9 @@ export class Kernel {
     return this.running !== null || this.queue.length > 0;
   }
 
-  evaluate(src: string): Promise<EvalResult> {
+  evaluate(src: string, options?: EngineOptions): Promise<EvalResult> {
     return new Promise((resolve) => {
-      this.queue.push({ id: this.nextId++, src, resolve });
+      this.queue.push({ id: this.nextId++, src, options, resolve });
       this.pump();
     });
   }
@@ -133,7 +134,7 @@ export class Kernel {
     if (!this.ready || this.running || this.queue.length === 0 || !this.worker) return;
     this.running = this.queue.shift()!;
     this.emit('busy');
-    const req: WorkerRequest = { type: 'eval', id: this.running.id, src: this.running.src };
+    const req: WorkerRequest = { type: 'eval', id: this.running.id, src: this.running.src, options: this.running.options };
     this.worker.postMessage(req);
   }
 }

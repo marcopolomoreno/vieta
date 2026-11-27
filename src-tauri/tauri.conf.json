@@ -22,7 +22,8 @@
     "category": "Education",
     "fileAssociations": [
       { "ext": ["cws"], "name": "Calc Worksheet", "role": "Editor", "mimeType": "application/x-calc-worksheet" },
-      { "ext": ["mws"], "name": "Classic Worksheet", "role": "Viewer", "rank": "Alternate" }
+      { "ext": ["mws"], "name": "Classic Worksheet", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["mw"], "name": "XML Worksheet", "role": "Viewer", "rank": "Alternate" }
     ],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
