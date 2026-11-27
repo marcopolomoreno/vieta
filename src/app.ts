@@ -3,6 +3,9 @@
  * barra de ferramentas e teclado passam por aqui.
  */
 import { CwsError, parse, serialize } from './formats/cws';
+import { decodeText } from './formats/decode';
+import { importMws } from './formats/mws/convert';
+import { MwsSyntaxError } from './formats/mws/tree';
 import { Kernel, type KernelStatus } from './kernel/client';
 import * as platform from './platform';
 import {
@@ -17,6 +20,8 @@ const APP_VERSION = '0.1.0';
 export class App {
   private ws: Worksheet = emptyWorksheet();
   private path: string | null = null;
+  /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .cws. */
+  private importedFrom: string | null = null;
   private dirty = false;
   private untitled = 1;
   /** Muda a cada interrupção/restart para abortar um "executar tudo" em curso. */
@@ -184,9 +189,17 @@ export class App {
     const p = path ?? (await platform.pickOpen());
     if (!p) return;
     try {
-      this.load(parse(await platform.readText(p)), p);
+      const text = decodeText(await platform.readBytes(p));
+      if (/\.mws$/i.test(p)) {
+        const r = importMws(text);
+        this.load(r.worksheet, null, baseName(p),
+          `Worksheet importada: ${r.stats.groups} grupos, ${r.stats.sections} seções. As saídas não vêm junto: use !!! para executar.`);
+      } else {
+        this.load(parse(text), p);
+      }
     } catch (err) {
-      await platform.showError(err instanceof CwsError ? err.message : `Não foi possível abrir ${p}.\n${String(err)}`);
+      const known = err instanceof CwsError || err instanceof MwsSyntaxError;
+      await platform.showError(known ? `Não foi possível abrir ${baseName(p)}: ${err.message}` : `Não foi possível abrir ${p}.\n${String(err)}`);
     }
   }
 
@@ -204,9 +217,11 @@ export class App {
   }
 
   async saveAs(): Promise<boolean> {
-    const p = await platform.pickSave(this.path ?? `Sem título ${this.untitled}.cws`);
+    const suggested = this.path ?? (this.importedFrom ? this.importedFrom.replace(/\.mws$/i, '.cws') : `Sem título ${this.untitled}.cws`);
+    const p = await platform.pickSave(suggested);
     if (!p) return false;
     this.path = p;
+    this.importedFrom = null;
     return this.save();
   }
 
@@ -223,12 +238,13 @@ export class App {
     return choice === 'discard';
   }
 
-  private load(ws: Worksheet, path: string | null): void {
+  private load(ws: Worksheet, path: string | null, importedFrom: string | null = null, notice?: string): void {
     this.runToken++;
-    this.kernel.restart();
+    this.kernel.restart(notice ?? 'Kernel reiniciado.');
     this.ws = ws;
     this.path = path;
-    this.dirty = false;
+    this.importedFrom = importedFrom;
+    this.dirty = importedFrom !== null; // importada: ainda não existe como .cws
     this.view.render(ws);
     const first = groups(ws)[0] ?? ws.items[0];
     this.view.focus(first.id);
@@ -242,10 +258,14 @@ export class App {
   }
 
   private displayName(): string {
-    return this.path ? this.path.split('/').pop()! : `Sem título (${this.untitled})`;
+    if (this.path) return baseName(this.path);
+    if (this.importedFrom) return `${this.importedFrom} (importada)`;
+    return `Sem título (${this.untitled})`;
   }
 
   private updateTitle(): void {
     void platform.setTitle(`${APP_NAME} - [${this.displayName()}${this.dirty ? ' *' : ''}]`);
   }
 }
+
+const baseName = (p: string): string => p.split('/').pop() ?? p;

@@ -6,10 +6,19 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export const inTauri = isTauri();
 
-const FILTERS = [{ name: 'Calc Worksheet', extensions: ['cws'] }];
+const SAVE_FILTERS = [{ name: 'Calc Worksheet', extensions: ['cws'] }];
+const OPEN_FILTERS = [
+  { name: 'Worksheets (.cws, .mws)', extensions: ['cws', 'mws'] },
+  { name: 'Calc Worksheet', extensions: ['cws'] },
+  { name: 'Worksheet clássica', extensions: ['mws'] },
+];
 
 export async function readText(path: string): Promise<string> {
   return invoke<string>('read_text_file', { path });
+}
+
+export async function readBytes(path: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>('read_file_bytes', { path }));
 }
 
 export async function writeText(path: string, contents: string): Promise<void> {
@@ -19,14 +28,14 @@ export async function writeText(path: string, contents: string): Promise<void> {
 export async function pickOpen(): Promise<string | null> {
   if (!inTauri) return notAvailable();
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const r = await open({ multiple: false, directory: false, filters: FILTERS });
+  const r = await open({ multiple: false, directory: false, filters: OPEN_FILTERS });
   return typeof r === 'string' ? r : null;
 }
 
 export async function pickSave(defaultPath: string): Promise<string | null> {
   if (!inTauri) return notAvailable();
   const { save } = await import('@tauri-apps/plugin-dialog');
-  const r = await save({ defaultPath, filters: FILTERS });
+  const r = await save({ defaultPath, filters: SAVE_FILTERS });
   if (!r) return null;
   return r.toLowerCase().endsWith('.cws') ? r : `${r}.cws`;
 }

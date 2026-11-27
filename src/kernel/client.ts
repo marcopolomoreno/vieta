@@ -58,10 +58,10 @@ export class Kernel {
     this.respawn('Cálculo interrompido; o kernel foi reiniciado e as variáveis foram apagadas.');
   }
 
-  /** Reinicia o kernel do zero (botão restart). */
-  restart(): void {
+  /** Reinicia o kernel do zero (botão restart). `notice` aparece no status quando ele voltar. */
+  restart(notice = 'Kernel reiniciado.'): void {
     this.finishAll([{ kind: 'warning', text: 'Warning, computation interrupted' }]);
-    this.respawn('Kernel reiniciado.');
+    this.respawn(notice);
   }
 
   private emit(s: KernelStatus, info?: string): void {

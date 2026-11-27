@@ -15,6 +15,12 @@ fn read_text_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// Lê um arquivo como bytes (a interface decodifica: .mws antigos são Windows-1252).
+#[tauri::command]
+fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, String> {
+    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("{path}: {e}"))
+}
+
 /// Grava um arquivo de texto de forma atômica (arquivo temporário + rename).
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
@@ -34,7 +40,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(OpenedFiles::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, write_text_file, take_opened_files])
+        .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, take_opened_files])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Calc")
         .run(|app, event| {
