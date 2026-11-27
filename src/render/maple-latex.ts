@@ -75,15 +75,29 @@ function funcName(f: Node): string {
   return nameLatex(f.v);
 }
 
-/** Números: inteiros longos podem quebrar linha; floats no estilo do Maple 6 (.333, .15 10^(-9)). */
+/** Números: longos podem quebrar linha; floats no estilo do Maple 6 (.333, .15 10^(-9)). */
 function numLatex(v: string): string {
-  if (/^[0-9]+$/.test(v)) return v.length > 60 ? v.replace(/(\d{50})(?=\d)/g, '$1\\allowbreak ') : v;
+  return breakable(numText(v));
+}
+
+/**
+ * Número com mais de 30 caracteres ganha um ponto de quebra a cada 10 (`evalf(Pi, 200)`,
+ * `100!`): a linha quebra na largura da janela em vez de criar barra de rolagem.
+ */
+function breakable(s: string): string {
+  if (s.length <= 30 || !/^[0-9.]+$/.test(s)) return s;
+  return s.replace(/.{10}(?=.)/g, '$&\\allowbreak ');
+}
+
+function numText(v: string): string {
+  if (/^[0-9]+$/.test(v)) return v;
   const m = /^([0-9]*)\.?([0-9]*)(?:[eE]([+-]?[0-9]+))?$/.exec(v);
   if (!m) return v;
   const [, intPart, fracPart, exp] = m;
   if (exp === undefined) {
     const ip = intPart.replace(/^0+(?=.)/, '');
-    return ip === '0' || ip === '' ? `.${fracPart || '0'}` : `${ip}.${fracPart}`;
+    if (ip === '0' || ip === '') return `.${fracPart || '0'}`;
+    return /^0*$/.test(fracPart) ? `${ip}.` : `${ip}.${fracPart}`; // 2.0 → 2. (Maple 6)
   }
   // normaliza para .ddd 10^e, como o Maple: valor = 0.<digits> × 10^(pointPos + exp)
   const all = intPart + fracPart;
