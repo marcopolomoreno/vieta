@@ -13,3 +13,4 @@ tests/corpus/*
 
 # arquivos pessoais do usuário (worksheets, slides, tese)
 tests/arquivos-mws/
+scripts/_*

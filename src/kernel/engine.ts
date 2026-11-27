@@ -13,6 +13,8 @@ import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { parseGiac } from '../render/giac-parse';
 import { giacToLatex } from '../render/maple-latex';
+import { PlotError, buildPlot } from '../plot/build';
+import type { PlotData } from '../plot/types';
 
 export type Output =
   /** Resultado em 2D; `text` é a forma linear (para copiar e para depuração). */
@@ -23,6 +25,8 @@ export type Output =
   | { kind: 'print'; latex?: string; text: string }
   /** Texto de printf/lprint: monoespaçado, à esquerda. */
   | { kind: 'text'; text: string }
+  /** Gráfico já amostrado (desenhado por `render/plot2d` ou `render/plot3d`). */
+  | { kind: 'plot'; plot: PlotData }
   | { kind: 'warning'; text: string }
   | { kind: 'error'; text: string };
 
@@ -35,8 +39,11 @@ export interface GiacBinding {
 /** Mensagens do Giac que o Maple não mostraria. */
 const NOISE = [
   /^\/\/ Success/, /^\/\/ End defining/, /declared as global variable/, /recursive definition$/,
-  /^No checks were made/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^\s*$/,
+  /^No checks were made/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^Warning time reversal/, /^\s*$/,
 ];
+
+/** Resultado que é um gráfico montado (`calc_PLOT(n)`, ver `compat/shims/plots.ts`). */
+const PLOT_RESULT = new RegExp(`^${HELPER_PREFIX}PLOT\\((\\d+)\\)$`);
 
 const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\s*:=/;
 
@@ -81,6 +88,8 @@ export class Engine {
 
   /** Texto de printf ainda sem `\n` (continua na mesma linha, como no Maple). */
   private printBuffer = '';
+  /** Gráficos montados nesta sessão do kernel, pelo número do marcador `calc_PLOT(n)`. */
+  private plots = new Map<number, PlotData>();
   /** Arquivos pedidos por ExportMatrix/writedata desde a última `takeFiles()`. */
   private files: FileWrite[] = [];
 
@@ -106,12 +115,27 @@ export class Engine {
     }
   }
 
-  /** Recolhe o que printf/lprint/print guardaram durante a instrução (`calc_take`). */
-  private collectPrinted(outputs: Output[]): void {
+  /**
+   * Recolhe o que printf/lprint/print/gráficos guardaram durante a instrução (`calc_take`).
+   * Devolve a mensagem de erro se um gráfico não pôde ser montado.
+   */
+  private collectPrinted(outputs: Output[]): string | null {
     const raw = this.giac.caseval(`${HELPER_PREFIX}take()`);
     this.giac.takeLog();
-    if (raw === '[]' || !raw.startsWith('[')) return;
+    if (raw === '[]' || !raw.startsWith('[')) return null;
+    let error: string | null = null;
     for (const e of parseEmitted(raw)) {
+      if (e.kind === 'plot') {
+        // ["plot", n, tipo, args...]
+        const [id, kind, ...args] = e.args;
+        try {
+          this.storePlot(Number(id.text), buildPlot(kind.text, args, this.plotHost));
+        } catch (err) {
+          if (!(err instanceof PlotError)) throw err;
+          error ??= `Error, (in ${postprocess(kind.text)}) ${postprocess(err.message)}`;
+        }
+        continue;
+      }
       if (e.kind === 'printf') {
         // ["printf", fmt, n, a1..an, evalf(a1)..evalf(an)]
         const [fmt, count, ...rest] = e.args;
@@ -137,6 +161,22 @@ export class Engine {
       const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
       outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
     }
+    return error;
+  }
+
+  private readonly plotHost = {
+    giac: (cmd: string) => {
+      const r = this.giac.caseval(cmd);
+      this.giac.takeLog();
+      return r;
+    },
+    stored: (id: number) => this.plots.get(id),
+  };
+
+  /** Guarda o gráfico n; mantém só os mais recentes (cada um pode ter muitos pontos). */
+  private storePlot(id: number, plot: PlotData): void {
+    this.plots.set(id, plot);
+    if (this.plots.size > 200) this.plots.delete(this.plots.keys().next().value!);
   }
 
   private flushPrintf(outputs: Output[]): void {
@@ -156,6 +196,7 @@ export class Engine {
 
     if (/^restart$/.test(code)) {
       this.giac.caseval('restart');
+      this.plots.clear();
       this.init();
       return { code, outcome: 'ok' };
     }
@@ -196,12 +237,22 @@ export class Engine {
     // ans() precisa ser lido antes do calc_take(), que também muda o ans()
     const text = show || tracing ? postprocess(unquote(this.giac.caseval('string(ans())'))) : '';
     this.giac.takeLog();
-    this.collectPrinted(outputs);
+    const plotError = this.collectPrinted(outputs);
+    if (plotError) {
+      this.push(outputs, { kind: 'error', text: plotError });
+      return { code, outcome: 'error', message: plotError };
+    }
     for (const w of warned) this.push(outputs, { kind: 'warning', text: w });
     if (!show || text === 'NULL' || text === '') return text ? { ...base, result: text } : base;
 
+    const plotId = PLOT_RESULT.exec(text);
+    if (plotId) {
+      const plot = this.plots.get(Number(plotId[1]));
+      if (plot) this.push(outputs, { kind: 'plot', plot });
+      return { ...base, result: 'PLOT(...)', graphic: true };
+    }
     if (isGraphic(raw, text)) {
-      this.push(outputs, { kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
+      this.push(outputs, { kind: 'code', text: '[gráfico do Giac sem tradução]' });
       return { ...base, result: text, graphic: true };
     }
     const lhs = ASSIGNMENT.exec(code)?.[1];

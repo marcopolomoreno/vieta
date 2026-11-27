@@ -74,7 +74,7 @@ export function fileText(rows: string[], delimiter: string): string {
 }
 
 export interface Emitted {
-  kind: 'printf' | 'lprint' | 'print' | 'file';
+  kind: 'printf' | 'lprint' | 'print' | 'file' | 'plot';
   args: { text: string; isString: boolean }[];
 }
 
@@ -107,7 +107,7 @@ export function parseEmitted(raw: string): Emitted[] {
       const str = v.length >= 2 && v.startsWith('"') && v.endsWith('"');
       return { text: str ? v.slice(1, -1).replace(/""/g, '"') : v, isString: str };
     });
-    if (kind && /^(printf|lprint|print|file)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
+    if (kind && /^(printf|lprint|print|file|plot)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
   }
   return out;
 }

@@ -1,0 +1,92 @@
+/**
+ * Estrutura de um gráfico já amostrado, independente de quem desenha. É montada no worker
+ * (`plot/build.ts`), viaja pelo postMessage e é gravada no `.cws` junto com as saídas; por
+ * isso é só dado (números e strings), sem funções nem typed arrays.
+ */
+
+export type LineStyle = 'solid' | 'dot' | 'dash' | 'dashdot';
+export type Symbol = 'point' | 'box' | 'cross' | 'circle' | 'diamond' | 'solidcircle' | 'solidbox' | 'soliddiamond' | 'asterisk';
+export type Axes = 'normal' | 'boxed' | 'frame' | 'none';
+
+/** Um traço: linha ligando os pontos, pontos soltos ou polígono preenchido. */
+export interface Curve {
+  style: 'line' | 'point' | 'polygon';
+  /** x0, y0, x1, y1, ...; NaN separa trechos (descontinuidades, valores não reais). */
+  xy: number[];
+  color: string;
+  /** Espessura no sentido do Maple 6 (0 = mais fina). */
+  thickness: number;
+  linestyle: LineStyle;
+  symbol: Symbol;
+  symbolsize: number;
+  legend?: string;
+}
+
+export interface Text2D {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  /** Alinhamento horizontal em relação ao ponto. */
+  align: 'left' | 'center' | 'right';
+  valign: 'above' | 'center' | 'below';
+}
+
+export type Range = [number, number];
+
+export interface Plot2D {
+  dim: 2;
+  curves: Curve[];
+  texts: Text2D[];
+  /** Janela visível; ausente = ajustada aos dados. */
+  view: { x?: Range; y?: Range };
+  labels: [string, string];
+  title?: string;
+  axes: Axes;
+  constrained: boolean;
+  gridlines: boolean;
+  /** Eixo em escala logarítmica (logplot, loglogplot). */
+  log: { x: boolean; y: boolean };
+}
+
+/** Superfície amostrada numa grade nu × nv (pontos em ordem de linha). */
+export interface Surface {
+  nu: number;
+  nv: number;
+  /** x, y, z de cada nó; NaN = buraco. */
+  xyz: number[];
+  /** Cor fixa; ausente = cor pela altura (sombreamento padrão). */
+  color?: string;
+}
+
+export interface Line3D {
+  xyz: number[];
+  color: string;
+  thickness: number;
+  style: 'line' | 'point';
+}
+
+export type Style3D = 'patch' | 'patchnogrid' | 'wireframe' | 'hidden' | 'point' | 'contour' | 'patchcontour';
+
+export interface Plot3D {
+  dim: 3;
+  surfaces: Surface[];
+  lines: Line3D[];
+  style: Style3D;
+  axes: Axes;
+  labels: [string, string, string];
+  title?: string;
+  /** Ângulos [theta, phi] em graus, como a opção `orientation` do Maple. */
+  orientation: [number, number];
+  constrained: boolean;
+  view: { x?: Range; y?: Range; z?: Range };
+}
+
+export type PlotFrame = Plot2D | Plot3D;
+
+/** Gráfico exibido: um quadro só, ou vários em sequência (animação). */
+export interface PlotData {
+  frames: PlotFrame[];
+  /** Animação (`animate`, `display(..., insequence=true)`). */
+  animated: boolean;
+}
