@@ -57,6 +57,13 @@ export interface EngineOptions {
 }
 
 export class Engine {
+  /**
+   * O caseval do giacjs 1.9 avalia um nível só (a := b+1; b := 5; a dava b+1); o nosso build
+   * (scripts/giac-wasm/build-giac.sh) avalia por completo, como o nível de cima do Maple.
+   * Com o 1.9 (`setup-giac.sh --giacjs`), cada instrução vai como eval(...).
+   */
+  private oneLevel = false;
+
   constructor(
     private readonly giac: GiacBinding,
     private readonly options: EngineOptions = {},
@@ -69,6 +76,11 @@ export class Engine {
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
     for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines]) this.giac.caseval(d);
+    const [a, b] = [`${HELPER_PREFIX}lv1`, `${HELPER_PREFIX}lv2`];
+    this.giac.caseval(`${a} := ${b}`);
+    this.giac.caseval(`${b} := 1`);
+    this.oneLevel = this.giac.caseval(a).trim() !== '1';
+    this.giac.caseval(`purge(${a}, ${b})`);
     this.giac.takeLog();
   }
 
@@ -213,16 +225,16 @@ export class Engine {
       return { code, outcome: 'ok', result: r.result };
     }
 
-    // o caseval do giacjs avalia um nível só (como as locais de um proc no Maple): a := b+1;
-    // b := 5; a  daria b+1. No nível de cima o Maple avalia por completo, daí o eval(...)
-    const translated = evalAssignedValue(rewriteIndexed(preprocess(rewriteDitto(code))));
-    let raw = this.giac.caseval(`eval(${translated})`);
+    const translated = rewriteIndexed(preprocess(rewriteDitto(code)));
+    // Giac 1.9: o caseval avalia um nível só; eval(...) em volta e no lado direito (ver oneLevel)
+    const inner = this.oneLevel ? evalAssignedValue(translated) : translated;
+    let raw = this.giac.caseval(this.oneLevel ? `eval(${inner})` : inner);
     let log = this.giac.takeLog();
 
     let detected = detectError(raw, log, terminator!);
-    if (detected?.startsWith('Syntax error')) {
+    if (this.oneLevel && detected?.startsWith('Syntax error')) {
       // a posição do erro tem de ser a do código do usuário, não a do eval(...) em volta
-      raw = this.giac.caseval(translated);
+      raw = this.giac.caseval(inner);
       log = this.giac.takeLog();
       detected = detectError(raw, log, terminator!) ?? detected;
     }
@@ -363,7 +375,7 @@ export function detectError(raw: string, log: string[], terminator: string): str
     }
   }
 
-  // a instrução vai como eval(...): o comando que falhou é o de dentro
+  // com o Giac 1.9 a instrução vai como eval(...): o comando que falhou é o de dentro
   const call = /^([A-Za-z_][A-Za-z0-9_]*)\(/.exec(echo.replace(/^eval\((?=[A-Za-z_][A-Za-z0-9_]*\()/, ''));
   if (call) return `Error, (in ${call[1]}) ${lowerFirst(detail || 'invalid input')}`;
   const clean = echo.replace(/,?\s*syntax compatibility mode \w+/, '').trim();

@@ -29,6 +29,24 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('1+1;')).toMatchObject({ text: '2' });
   });
 
+  it('o caseval do build próprio avalia por completo (patch em build-giac.sh)', async () => {
+    const g = await loadGiacNode();
+    g.caseval('calc_tlv1 := calc_tlv2');
+    g.caseval('calc_tlv2 := 4');
+    expect(g.caseval('calc_tlv1')).toBe('4'); // o giacjs 1.9 dava calc_tlv2
+    g.caseval('purge(calc_tlv1, calc_tlv2)');
+    g.takeLog();
+  });
+
+  it('avaliação completa no nível de cima, como o Maple', () => {
+    expect(one('a1 := b1+1;')).toMatchObject({ text: 'a1 := b1+1' });
+    run('b1 := 5:');
+    expect(one('a1;')).toMatchObject({ text: '6' });
+    run('c1 := a1+1: b1 := 7:');
+    expect(one('c1;')).toMatchObject({ text: '7' }); // o lado direito foi avaliado na atribuição
+    expect(one('a1;')).toMatchObject({ text: '8' });
+  });
+
   it('não mostra o valor aproximado que o caseval acrescenta', () => {
     expect(one('3/4;')).toMatchObject({ kind: 'math', text: '3/4', latex: '\\frac{3}{4}' });
   });

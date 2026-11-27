@@ -79,7 +79,7 @@ vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 
 Fluxo de uma execução: `view` (Enter) → `app.executeGroup` → `kernel/client` (fila) →
 worker → `engine.evaluate`: `split` em instruções → por instrução: `preprocess` (shims) →
-`rewriteIndexed` → `evalAssignedValue` → `caseval("eval(...)")` → erros traduzidos →
+`rewriteIndexed` → `caseval` (com o giacjs 1.9: `evalAssignedValue` e `eval(...)` em volta) → erros traduzidos →
 `string(ans())` → `postprocess` → `giacToLatex` → `Output[]`; depois `calc_take()` recolhe o que
 printf/print/ExportMatrix emitiram → `render/outputs` (KaTeX). Arquivos a gravar voltam ao
 app (`EvalResult.files`), que grava pelo Rust.
@@ -155,8 +155,14 @@ mexer no visual; configuração em `.claude/launch.json`.
   digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
 - Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
   quem trata é o menu.
-- **O `caseval` do Giac (1.9 e 2.1) avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`). Toda instrução vai
-  como `eval(...)` e o lado direito das atribuições do nível de cima como `eval(rhs)`.
+- **O `caseval` original do Giac (1.9 e 2.1) avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`):
+  `iprotecteval(g,1,…)` em `gen.cc`. O nosso build troca o 1 por `eval_level` (patch em
+  `scripts/giac-wasm/build-giac.sh`). O `Engine.init` testa isso e, se o Giac avaliar um nível
+  (giacjs 1.9, `--giacjs`), manda cada instrução como `eval(...)` e o lado direito das atribuições
+  como `eval(rhs)`. Esse `eval` em volta de um laço inteiro congelava valores dentro dele
+  (`A[k,2] := abs(sigma)` com `fr` mudando a cada volta dava a mesma linha 401 vezes). O
+  `calc_simp` faz `regroup(eval(...))`: sem a segunda passada, quocientes aninhados ficam
+  `6*1/10*Pi/sqrt(3)`.
 - **Tabelas do Giac**: entrada ausente vale 0 e guardar 0 apaga a entrada. Por isso as
   leituras/escritas `N[i]` passam por `calc_ix`/`calc_set` (`compat/indexed.ts`), que usam o
   identificador entre crases `` `N[i]` `` (o Giac imprime como `N[i]`).
