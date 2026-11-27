@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignedNames, calledFunctions, errorFunction, headCall, loadedPackages } from '../../src/compat/calls';
+import { assignedNames, calledFunctions, errorFunction, headCall, implicitMultiplicationNames, loadedPackages } from '../../src/compat/calls';
 
 describe('análise de instruções', () => {
   it('lista as funções chamadas, ignorando strings, crases e palavras-chave', () => {
@@ -27,5 +27,9 @@ describe('análise de instruções', () => {
   it('função citada na mensagem de erro', () => {
     expect(errorFunction('Error, (in diff) bad Argument Value')).toBe('diff');
     expect(errorFunction('Syntax error, `;` unexpected')).toBeNull();
+  });
+
+  it('nomes tratados como multiplicação implícita pelo Giac', () => {
+    expect(implicitMultiplicationNames(['Warning : using implicit multiplication for (trapezoid)(x^2,x=(0 .. 1),4)', 'Warning, outro'])).toEqual(['trapezoid']);
   });
 });

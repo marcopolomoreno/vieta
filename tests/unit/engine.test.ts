@@ -98,4 +98,9 @@ describe('Engine (Giac real em Node)', () => {
       { code: 'x+', outcome: 'error', message: 'Syntax error, `;` unexpected' },
     ]);
   });
+
+  it('opção implicitTerminator aceita instrução sem terminador (Maple moderno)', async () => {
+    const lenient = new Engine(await loadGiacNode(), { implicitTerminator: true });
+    expect(lenient.evaluate('w1:=5: w1+1')).toEqual([{ kind: 'math', latex: '6', text: '6' }]);
+  });
 });

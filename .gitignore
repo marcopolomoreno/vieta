@@ -10,3 +10,6 @@ reports/
 # worksheets pessoais do corpus
 tests/corpus/*
 !tests/corpus/README.md
+
+# arquivos pessoais do usuário (worksheets, slides, tese)
+tests/arquivos-mws/

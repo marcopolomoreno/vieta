@@ -32,8 +32,19 @@ const NOISE = [
 const PRINT_CALL = /^(print|lprint|printf)\s*\(/;
 const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\s*:=/;
 
+export interface EngineOptions {
+  /**
+   * Aceita a última instrução sem `;`/`:` como se terminasse com `;` (comportamento do Maple
+   * moderno). Desligado = Maple 6: "Warning, premature end of input".
+   */
+  implicitTerminator?: boolean;
+}
+
 export class Engine {
-  constructor(private readonly giac: GiacBinding) {
+  constructor(
+    private readonly giac: GiacBinding,
+    private readonly options: EngineOptions = {},
+  ) {
     this.init();
   }
 
@@ -51,6 +62,7 @@ export class Engine {
   evaluate(src: string, trace?: (t: StatementTrace) => void): Output[] {
     const outputs: Output[] = [];
     for (const stmt of splitStatements(src)) {
+      if (stmt.terminator === null && this.options.implicitTerminator) stmt.terminator = ';';
       if (stmt.terminator === null) {
         outputs.push({ kind: 'warning', text: 'Warning, premature end of input' });
         trace?.({ code: stmt.code, outcome: 'incomplete' });
@@ -83,25 +95,27 @@ export class Engine {
       return { code, outcome: 'error', message: error };
     }
 
-    for (const w of warnings(log)) outputs.push({ kind: 'warning', text: w });
+    const warned = warnings(log);
+    for (const w of warned) outputs.push({ kind: 'warning', text: w });
+    const base = { code, outcome: 'ok' as const, ...(warned.length > 0 ? { warnings: warned } : {}) };
 
     if (PRINT_CALL.test(code)) {
       for (const line of printedLines(log)) outputs.push(printOutput(line));
-      return { code, outcome: 'ok' };
+      return base;
     }
-    if (!show && !tracing) return { code, outcome: 'ok' };
+    if (!show && !tracing) return base;
 
     const text = unquote(this.giac.caseval('string(ans())'));
     this.giac.takeLog();
-    if (!show || text === 'NULL' || text === '') return { code, outcome: 'ok', result: text };
+    if (!show || text === 'NULL' || text === '') return { ...base, result: text };
 
     if (isGraphic(raw, text)) {
       outputs.push({ kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
-      return { code, outcome: 'ok', result: text, graphic: true };
+      return { ...base, result: text, graphic: true };
     }
     const lhs = ASSIGNMENT.exec(code)?.[1];
     outputs.push(resultOutput(text, lhs));
-    return { code, outcome: 'ok', result: text };
+    return { ...base, result: text };
   }
 }
 
@@ -112,6 +126,8 @@ export interface StatementTrace {
   /** Forma linear do resultado (quando calculada). */
   result?: string;
   graphic?: boolean;
+  /** Avisos do Giac (ex.: "using implicit multiplication for (f)": f não existe). */
+  warnings?: string[];
 }
 
 /** Resultado gráfico do Giac: SVG no caseval, ou objetos pnt(...)/gl3d na forma linear. */

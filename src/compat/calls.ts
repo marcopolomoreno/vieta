@@ -72,3 +72,11 @@ export function loadedPackages(code: string): string[] {
 export function errorFunction(message: string): string | null {
   return /^Error, \(in ([^)]+)\)/.exec(message)?.[1] ?? null;
 }
+
+/**
+ * Nomes que o Giac tratou como multiplicação por não conhecer a função:
+ * "Warning : using implicit multiplication for (trapezoid)(x^2,...)" → trapezoid.
+ */
+export function implicitMultiplicationNames(warnings: string[]): string[] {
+  return warnings.flatMap((w) => [...w.matchAll(/implicit multiplication for \(([A-Za-z_][A-Za-z0-9_]*)\)/g)].map((m) => m[1]));
+}

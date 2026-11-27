@@ -12,7 +12,8 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { assignedNames, calledFunctions, errorFunction, headCall, loadedPackages } from '../../src/compat/calls';
+import { assignedNames, calledFunctions, errorFunction, headCall, implicitMultiplicationNames, loadedPackages } from '../../src/compat/calls';
+import { MAPLE_FUNCTIONS } from '../../src/compat/maple-names';
 import { parse as parseCws } from '../../src/formats/cws';
 import { decodeText } from '../../src/formats/decode';
 import { importMws } from '../../src/formats/mws/convert';
@@ -33,7 +34,7 @@ type Msg =
 
 // ---------------------------------------------------------------- thread de trabalho
 
-async function workerMain(file: string, label: string): Promise<void> {
+async function workerMain(file: string, label: string, startGroup: number): Promise<void> {
   const post = (m: Msg) => parentPort!.postMessage(m);
   let ws: Worksheet;
   let version: string | undefined;
@@ -52,7 +53,8 @@ async function workerMain(file: string, label: string): Promise<void> {
   post({ type: 'meta', version, groups: all.length });
 
   const giac = await loadGiacNode();
-  const engine = new Engine(giac);
+  // o corpus mistura Maple 6 e Maple moderno (que dispensa o ; final): aceita os dois
+  const engine = new Engine(giac, { implicitTerminator: true });
   // nomes definidos pela própria worksheet não contam como "desconhecidos"
   const defined = new Set(all.flatMap((g) => assignedNames(g.input)));
   const known = new Map<string, boolean>();
@@ -61,13 +63,15 @@ async function workerMain(file: string, label: string): Promise<void> {
     if (!known.has(fn)) {
       const t = giac.caseval(`type(${fn})`);
       giac.takeLog();
-      known.set(fn, t !== 'symbol');
+      // só 'func' é função; 'symbol' é nome solto e 'integer' etc. são constantes/opções do Giac
+      known.set(fn, t === 'func');
     }
     return known.get(fn)!;
   };
   const packages = new Set<string>();
 
   for (const [i, g] of all.entries()) {
+    if (i + 1 < startGroup) continue;
     post({ type: 'begin', group: i + 1, input: g.input });
     loadedPackages(g.input).forEach((p) => packages.add(p));
     const traces: StatementTrace[] = [];
@@ -76,7 +80,13 @@ async function workerMain(file: string, label: string): Promise<void> {
       const calls = calledFunctions(t.code);
       const head = headCall(t.code);
       // só o comando principal conta: chamadas aninhadas costumam ser funções simbólicas (y(x))
-      const unknown = head && !isKnown(head.func) ? [head.name] : [];
+      // ...exceto quando o Giac avisa que tratou f(...) como multiplicação (f não existe)
+      const unknown = [...new Set([
+        ...(head && !isKnown(head.func) ? [head.name] : []),
+        ...implicitMultiplicationNames(t.warnings ?? []).filter((n) => !defined.has(n)),
+        // chamadas aninhadas a funções do Maple que o Giac não tem (Re(...), trapezoid(...))
+        ...calls.filter((c) => MAPLE_FUNCTIONS.has(c.func) && !isKnown(c.func)).map((c) => c.name),
+      ])];
       const record: StatementRecord = { file: label, group: i + 1, code: t.code, outcome: 'ok' };
       if (t.outcome === 'incomplete') record.outcome = 'incomplete';
       else if (t.outcome === 'error') {
@@ -111,9 +121,42 @@ function findWorksheets(dir: string): string[] {
   return out;
 }
 
-function runFile(file: string, label: string, timeoutMs: number): Promise<{ meta: FileRecord; records: StatementRecord[] }> {
+interface Attempt {
+  meta: FileRecord;
+  records: StatementRecord[];
+  /** Grupo em que o kernel caiu (para recomeçar no seguinte), se caiu. */
+  crashedAt?: number;
+}
+
+/** Roda uma worksheet; se o kernel cair, recomeça no grupo seguinte com estado limpo. */
+async function runFile(file: string, label: string, timeoutMs: number): Promise<{ meta: FileRecord; records: StatementRecord[] }> {
+  const t0 = performance.now();
+  const meta: FileRecord = { file: label, groups: 0, statements: 0, ms: 0, packages: [] };
+  const records: StatementRecord[] = [];
+  const restarts: number[] = [];
+  let start = 1;
+  for (;;) {
+    const a = await runAttempt(file, label, timeoutMs, start);
+    meta.version = a.meta.version ?? meta.version;
+    meta.groups = Math.max(meta.groups, a.meta.groups);
+    meta.packages = [...new Set([...meta.packages, ...a.meta.packages])];
+    if (a.meta.problem) meta.problem = a.meta.problem;
+    records.push(...a.records);
+    if (a.crashedAt === undefined || a.crashedAt >= meta.groups) break;
+    restarts.push(a.crashedAt);
+    start = a.crashedAt + 1;
+  }
+  if (restarts.length > 0) {
+    const note = `kernel caiu nos grupos ${restarts.join(', ')}; recomeçou no seguinte com as variáveis apagadas (erros depois disso podem ser consequência)`;
+    meta.problem = meta.problem ? `${meta.problem}; ${note}` : note;
+  }
+  meta.statements = records.length;
+  meta.ms = performance.now() - t0;
+  return { meta, records };
+}
+
+function runAttempt(file: string, label: string, timeoutMs: number, startGroup: number): Promise<Attempt> {
   return new Promise((resolve) => {
-    const t0 = performance.now();
     const meta: FileRecord = { file: label, groups: 0, statements: 0, ms: 0, packages: [] };
     const records: StatementRecord[] = [];
     let current: { group: number; input: string } | null = null;
@@ -121,17 +164,15 @@ function runFile(file: string, label: string, timeoutMs: number): Promise<{ meta
     let finished = false;
     // a thread não herda o carregador de TypeScript do tsx: registra pela API e importa este arquivo
     const boot = `import('tsx/esm/api').then((m) => { m.register(); return import(${JSON.stringify(import.meta.url)}); })`;
-    const worker = new Worker(boot, { eval: true, workerData: { file, label } });
+    const worker = new Worker(boot, { eval: true, workerData: { file, label, startGroup } });
 
-    const finish = (extra?: StatementRecord) => {
+    const finish = (extra?: StatementRecord, crashedAt?: number) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
       if (extra) records.push(extra);
-      meta.statements = records.length;
-      meta.ms = performance.now() - t0;
       void worker.terminate();
-      resolve({ meta, records });
+      resolve({ meta, records, crashedAt });
     };
     const arm = () => {
       clearTimeout(timer);
@@ -153,8 +194,12 @@ function runFile(file: string, label: string, timeoutMs: number): Promise<{ meta
     });
     worker.on('error', (err) => {
       const c = current;
-      finish(c ? { file: label, group: c.group, code: c.input, outcome: 'crash', message: String(err.message ?? err) } : undefined);
-      if (!c) meta.problem = String(err);
+      if (!c) {
+        meta.problem = String(err);
+        finish();
+        return;
+      }
+      finish({ file: label, group: c.group, code: c.input, outcome: 'crash', message: String(err.message ?? err) }, c.group);
     });
     worker.on('exit', () => finish());
   });
@@ -190,4 +235,7 @@ async function main(): Promise<void> {
 }
 
 if (isMainThread) await main();
-else await workerMain((workerData as { file: string }).file, (workerData as { label: string }).label);
+else {
+  const wd = workerData as { file: string; label: string; startGroup: number };
+  await workerMain(wd.file, wd.label, wd.startGroup);
+}
