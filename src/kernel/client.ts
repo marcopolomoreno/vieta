@@ -99,6 +99,7 @@ export class Kernel {
         this.running = null;
         if (job && job.id === m.id) job.resolve({ outputs: m.outputs, ms: m.ms, heapBytes: m.heapBytes });
         this.pump();
+        if (!this.running) this.emit('ready');
         break;
       }
       case 'fatal':
@@ -127,11 +128,9 @@ export class Kernel {
     for (const j of jobs) j.resolve({ outputs, ms: 0, heapBytes: 0 });
   }
 
+  /** Inicia o próximo da fila, se houver. Não anuncia "pronto" (quem chama decide). */
   private pump(): void {
-    if (!this.ready || this.running || this.queue.length === 0 || !this.worker) {
-      if (this.ready && !this.running && this.queue.length === 0) this.emit('ready');
-      return;
-    }
+    if (!this.ready || this.running || this.queue.length === 0 || !this.worker) return;
     this.running = this.queue.shift()!;
     this.emit('busy');
     const req: WorkerRequest = { type: 'eval', id: this.running.id, src: this.running.src };
