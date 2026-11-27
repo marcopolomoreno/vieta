@@ -77,9 +77,41 @@ nova em `tests/helpers/giac-node.ts`; sem ela, continua `public/giac`).
 - Recursão infinita continua travando o worker. O caminho é o interromper que já existe (D4:
   `terminate` + novo worker).
 
+## 6. Medição no app (2026-11-27, depois da spike)
+
+Mesmo `Calc.app` (código do main de hoje), trocando só `public/giac`. Cada app abre, mede a
+carga do kernel (`bootMs` do worker) e roda seis comandos na primeira vez (int/diff, `expand`
+de `(x+y+z)^30`, `factor(x^60-1)`, `evalf(Pi,2000)`, `dsolve` de 2ª ordem, `plot`). Memória =
+`footprint` do processo WebContent (onde rodam a página e o worker). Médias de 3 a 5 aberturas.
+
+| Giac | `.wasm` | Carga | WebContent | App inteiro | `expand` | `dsolve` | Exceção C++ |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 1.9 (giacjs) | 14,0 MB | ~105 ms | ~170 MB | ~290 MB | 23 ms | 6 ms | **aborta** o kernel |
+| 2.1, exceções WASM legadas (spike) | 18,7 MB | ~95 ms | **~350–410 MB** | ~480 MB | 35–45 ms | 12 ms | capturada |
+| 2.1, idem, memória fixa 256 MB | 18,7 MB | ~99 ms | ~400 MB | — | 40 ms | 11 ms | capturada |
+| 2.1 sem exceções | 17,2 MB | ~85 ms | ~155 MB | ~280 MB | 22 ms | 7 ms | aborta |
+| 2.1, exceções emuladas em JS (`-fexceptions`) | 27,4 MB | ~115 ms | ~215 MB | ~345 MB | 57 ms | 10 ms | capturada |
+| **2.1, exceções WASM exnref** (`-fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0`) | 20,1 MB | ~100 ms | ~218 MB | ~345 MB | 27–35 ms | 10 ms | capturada |
+
+- O custo de memória e velocidade no WebKit vem das **exceções**, não do Giac 2.1 nem da
+  memória que cresce (sem exceções o 2.1 fica igual ou melhor que o 1.9). As exceções WASM
+  legadas são o pior formato no JavaScriptCore; em Node (V8) isso não aparecia.
+- exnref é o melhor meio-termo: +50 MB na página, comandos simples na mesma faixa de ms.
+  O app inteiro fica perto do teto de 350 MB do projeto (1.9: ~290 MB).
+- exnref exige WebKit recente (funciona no macOS deste Mac) e, no Node 22 dos testes, a
+  opção `--experimental-wasm-exnref`: `npx vitest run --execArgv=--experimental-wasm-exnref`.
+- Com exnref: 350/350 testes; `linsolve([seq(add((i+j)^2*x[j],j=1..8)=i,i=1..8)],[seq(x[j],j=1..8)])`,
+  que **derruba o 1.9**, responde (solução com parâmetros); `int(exp(-x^2)*sin(x)^x,x=0..infinity)`
+  volta sem avaliar. Corpus (build legado) com os mesmos desfechos do 1.9; o texto difere em 3
+  worksheets só na ordem dos termos de somas (efeito do `regroup`).
+- Builds em `~/spike-giac/out-{weh,fixed,noeh,jseh,exnref}`; as variantes recompilam o
+  `libgiac.a` com outro `EH` (~1 min) e religam (~12 s).
+
 ## Recomendação
 
-Vale adotar o build próprio (mudar a D2, **com aprovação do usuário**):
+Atualizada depois da seção 6: adotar o build próprio **com exceções exnref** (mudar a D2,
+**com aprovação do usuário**), não o das exceções legadas, que dobra a memória no WebKit.
+Texto original da spike:
 - acaba com os aborts por exceção e com o teto de 256 MB;
 - é o Giac 2.1.0;
 - carrega mais rápido em Node e começa com menos heap;
