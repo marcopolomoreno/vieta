@@ -48,10 +48,13 @@ export class Sheet {
     /** Número do "Sem título (n)". */
     readonly untitled: number,
     private readonly host: SheetHost,
+    /** Onde a worksheet entra na página (antes de desenhar, para as entradas terem altura). */
+    parent: HTMLElement,
     opts: { eager?: boolean } = {},
   ) {
     const root = document.createElement('div');
     root.className = 'sheet';
+    parent.append(root);
     root.setAttribute('role', 'tabpanel');
     root.setAttribute('aria-label', 'Worksheet');
     this.view = new WorksheetView(root, {

@@ -86,8 +86,7 @@ export class App implements SheetHost {
   }
 
   private addTab(eager: boolean): Sheet {
-    const s = new Sheet(++this.untitled, this, { eager });
-    this.sheets.append(s.root);
+    const s = new Sheet(++this.untitled, this, this.sheets, { eager });
     this.saveScroll();
     this.tabs.add(s);
     this.activate();
@@ -127,10 +126,11 @@ export class App implements SheetHost {
   private activate(): void {
     const s = this.sheet;
     for (const t of this.tabs.items) t.root.hidden = t !== s;
+    s.view.relayout();
     s.root.scrollTop = s.scrollTop;
-    s.focus();
     this.renderTabs();
     this.renderChrome();
+    s.focus();
   }
 
   /** Guarda a rolagem antes de esconder a aba (com display: none ela pode se perder). */

@@ -120,7 +120,18 @@ export class WorksheetView {
     this.items.clear();
     this.editors.clear();
     this.root.replaceChildren(...ws.items.map((it) => this.renderItem(it)));
-    for (const ed of this.editors.values()) if (ed instanceof HTMLTextAreaElement) autosize(ed);
+    this.relayout();
+  }
+
+  /** Recalcula a altura das entradas (depois de a worksheet aparecer: escondida, não dá para medir). */
+  relayout(): void {
+    // em lote (escreve tudo, mede tudo, escreve tudo): um layout só, mesmo com centenas de entradas
+    const tas = [...this.editors.values()].filter((ed): ed is HTMLTextAreaElement => ed instanceof HTMLTextAreaElement);
+    for (const ta of tas) ta.style.height = 'auto';
+    const heights = tas.map((ta) => ta.scrollHeight);
+    tas.forEach((ta, i) => {
+      if (heights[i] > 0) ta.style.height = `${heights[i]}px`;
+    });
   }
 
   setOutputs(g: Group): void {
@@ -300,7 +311,9 @@ function div(cls: string): HTMLDivElement {
 
 function autosize(ta: HTMLTextAreaElement): void {
   ta.style.height = 'auto';
-  ta.style.height = `${ta.scrollHeight}px`;
+  // fora da página ou escondida, scrollHeight é 0: a entrada ficava com altura zero (sem cursor
+  // visível) até a primeira tecla. Fica com a altura natural (rows = 1) até poder medir.
+  if (ta.scrollHeight > 0) ta.style.height = `${ta.scrollHeight}px`;
 }
 
 /** Posição do cursor (em caracteres) dentro de um contenteditable. */

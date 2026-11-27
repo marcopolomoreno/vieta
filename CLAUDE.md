@@ -162,6 +162,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
 - Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
   quem trata é o menu.
+- Entrada (`textarea`) medida fora da página ou dentro de aba escondida tem `scrollHeight` 0: o
+  autosize deixava altura zero e o cursor não aparecia (digitar funcionava). A worksheet de uma
+  aba entra na página antes de ser desenhada, e `view.relayout()` mede de novo ao trocar de aba.
 - No app nativo o `keydown` chega à página **antes** do atalho do menu; `preventDefault` ali
   impede o menu (o ⌘Z de desfazer exclusão e o ⌃Tab das abas usam isso: o item de menu só
   mostra o atalho).
