@@ -12,7 +12,8 @@ let cached: Promise<GiacBinding> | null = null;
 
 export function loadGiacNode(): Promise<GiacBinding> {
   cached ??= new Promise((resolve, reject) => {
-    const dir = path.resolve(import.meta.dirname, '../../public/giac');
+    // CALC_GIAC_DIR: outro build do Giac (spike do build próprio, docs/spike-giac-wasm.md)
+    const dir = path.resolve(process.env.CALC_GIAC_DIR ?? path.join(import.meta.dirname, '../../public/giac'));
     const g = globalThis as Record<string, unknown>;
     let log: string[] = [];
     g.Module = {

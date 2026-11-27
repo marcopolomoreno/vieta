@@ -1,0 +1,8 @@
+int(exp(-x^2)*sin(x)^x,x=0..infinity)
+f:=proc(n) if n=0 then 0 else f(n-1)+1 fi end ;; f(100) ;; f(1000) ;; 1+1
+n:=0 ;; for k from 1 to 2000 do L:=[seq(j^2+k, j=1..2000)]: n:=n+nops(L) od ;; n
+L:=[seq(j, j=1..30000000)]: ;; nops(L)
+p:=expand((x+y+z+1)^60): ;; nops(p)
+M:=matrix(150,150,(i,j)->1/(i+j+1)): ;; d:=det(M): ;; evalf(d)
+ifactor(2^256-1)
+g:=proc(n) g(n+1) end ;; g(1) ;; 1+1
