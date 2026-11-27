@@ -27,7 +27,11 @@ abertura após o build), kernel pronto em ~100 ms, ~300 MB de memória (app + We
 **Pronto quando**: abro o app, digito os comandos do dia a dia, salvo e reabro, e a
 experiência lembra o Maple 6; janela utilizável em < 500 ms.
 
-## Fase 2: arquivos .mws e relatório do corpus
+## Fase 2: arquivos .mws e relatório do corpus ✅
+
+Concluída em 2026-11-26 sem o corpus do usuário. O leitor foi conferido em 16 worksheets
+reais (Maple 6/7; Mac, Windows, Solaris; com seções, entradas 2D e gráficos): zero divergências
+de comprimento de string. O relatório rodou nelas (567 instruções em ~2 s, sem quedas).
 
 1. Lexer/parser do .mws (texto com chaves aninhadas): seções, texto, entradas;
    ignora as saídas armazenadas. Testes com trechos reais.
@@ -60,6 +64,15 @@ Diferenças já observadas na Fase 1 (entram aqui, na ordem que o relatório ind
   `integrate`/`diff` não avaliados; `printf` do giacjs não substitui `%d`; `print(x)` loga `x:x`.
 - `vector(...)` derruba o módulo WASM (acessa `window`): precisa de shim.
 - Ordem dos termos difere (`9 + x^3` vs. `x^3 + 9`).
+
+Achados da Fase 2 (relatório sobre 16 worksheets de terceiros; refazer com o corpus do usuário):
+
+- `with` não existe no Giac (aparece em todas as worksheets): prioridade.
+- Funções ausentes: `stackmatrix`, `interface`, `kernelopts`, `intparts` (student).
+- `diff(S, b$2)` falha; `Phi(…)` colide com a função de Euler do Giac (nomes protegidos do
+  Giac que o Maple usa como símbolos: Phi, …); `implicitplot` dá "variables must be free";
+  `animate` falha.
+- Texto com matemática em linha (XPPEDIT) aparece em forma linear (`x^2`); poderia ser 2D.
 
 **Pronto quando**: o relatório do corpus não mostra falhas nos comandos mais frequentes.
 

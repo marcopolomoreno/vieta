@@ -12,8 +12,10 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 ## Estado
 
 - Fase 0 concluída (ver `docs/fase0-spike.md`).
-- Fase 1 (worksheet) concluída em 2026-11-26. Próxima: Fase 2 (.mws e relatório do corpus),
-  que depende de worksheets .mws do usuário em `tests/corpus/`.
+- Fase 1 (worksheet) concluída em 2026-11-26.
+- Fase 2 (.mws e relatório do corpus) concluída em 2026-11-26, ainda sem o corpus do usuário:
+  validada com 16 worksheets reais de terceiros (fora do git). Rodar `npm run corpus` quando as
+  worksheets do usuário chegarem em `tests/corpus/`; o relatório define a ordem da Fase 3.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -56,13 +58,14 @@ src/
   main.ts ✓  app.ts ✓ (controlador)  menu.ts ✓  platform.ts ✓ (ponte Tauri)  styles.css ✓
   worksheet/   model.ts ✓, view.ts ✓
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
-  compat/      split.ts ✓ (separa instruções), preprocess.ts, postprocess.ts, history.ts
+  compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
+               preprocess.ts, postprocess.ts, history.ts
                shims/ core.ts, linalg.ts, plots.ts, student.ts   ← tabela Maple → Giac
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
-  formats/     cws.ts ✓, mws/ (lexer.ts, parser.ts)
+  formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓
 src-tauri/     read/write atômico, arquivos abertos pelo Finder ✓
-scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, run-corpus.ts
-tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), corpus/
+scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓
+tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), fixtures/mws/ ✓, corpus/ (do usuário, fora do git)
 vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 ```
 
@@ -92,7 +95,8 @@ traduzidos → `string(ans())` → `giacToLatex` → `Output[]` → `render/outp
 npm install
 npx tauri dev                     # desenvolvimento
 npx tauri build --bundles app,dmg # .app/.dmg sem assinatura
-npx vitest                        # testes
+npm test                          # testes
+npm run corpus                    # relatório de tests/corpus/ → reports/corpus.md
 ```
 
 `npx vite` sozinho abre a interface no navegador (sem arquivos nem menu nativo), útil para
@@ -110,8 +114,20 @@ mexer no visual; configuração em `.claude/launch.json`.
   saída exibida vem de `string(ans())`, nunca do retorno do `caseval`.
 - O worker é módulo ES; o `giac.js` é carregado por `fetch` + eval indireto (equivale a
   `importScripts`). Em Node, passar `Module.wasmBinary` (o `fetch` do Node não lê caminho local).
-- Alguns comandos derrubam o módulo WASM (ex.: `vector([1,2])` acessa `window`). O cliente
-  detecta (`fatal`), devolve erro ao grupo e sobe outro worker; as variáveis se perdem.
+- O glue do giacjs lê `window.navigator`/`window.innerWidth` ao gerar gráficos (`plot`,
+  `vector`); sem `window` o módulo abortava. `installWindowStub` (no `onRuntimeInitialized`, nunca
+  antes, senão o Emscripten se acha no navegador) resolve. Com isso o `plot` devolve SVG no
+  `caseval` e os pontos amostrados em `string(ans())`. Se algo ainda abortar, o cliente detecta
+  (`fatal`), devolve erro ao grupo e sobe outro worker.
+- `.mws`: as linhas são quebradas a cada ~70 colunas em qualquer ponto (até no meio de strings);
+  descartar todas as quebras literais e tratar `\+` (continuação) e `\n` (quebra real). Os
+  arquivos do Maple 6 no Windows são Windows-1252.
+- `TextDecoder('windows-1252')` do Node 22 decodifica como Latin-1 (perde “aspas” e —);
+  por isso `decode.ts` faz o Windows-1252 à mão.
+- Worker threads do relatório não herdam o carregador do `tsx`: o bootstrap registra
+  `tsx/esm/api` e importa o script (`new Worker(código, { eval: true })`).
+- No .mws, `{SECT 1` foi interpretado como seção recolhida e `{SECT 0` como aberta (a seção raiz
+  é sempre 0); não confirmado com o Maple.
 - No WebKit, `::before` posicionado (os colchetes) fica por cima de botões vizinhos: usar
   `pointer-events: none` nesses pseudo-elementos.
 - Testar digitação com `osascript keystroke` engana no teclado ABNT2: teclas mortas (`^`, `~`)
