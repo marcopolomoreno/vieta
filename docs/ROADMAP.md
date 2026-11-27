@@ -43,7 +43,14 @@ de comprimento de string. O relatório rodou nelas (567 instruções em ~2 s, se
 Corpus do usuário recebido em 2026-11-27 (`tests/arquivos-mws/`, fora do git); relatório
 rodado; ver a Fase 3.
 
-## Fase 3: camada de compatibilidade Maple
+## Fase 3: camada de compatibilidade Maple (em andamento)
+
+Situação em 2026-11-27: base e prioridades 1 e 2 feitas. No corpus do usuário, de 75% para
+95% das instruções executando, sem quedas do kernel e sem funções desconhecidas. O que sobra:
+`dsolve(..., numeric)`/`odeplot` (vai com a Fase 4) e atribuição a chamada
+(`conjugate(x) := ...`). Feitos também: abrir `.mw`; instrução sem `;` aceita por padrão
+(menu Avaliar → "Exigir ; ou : no fim" para o comportamento do Maple 6); avaliação completa
+no nível de cima (o Giac avaliava um nível só); `W[ab]` simbólico mesmo com `W` tabela.
 
 Ordem definida pelo relatório do corpus do usuário (2026-11-27): 4 .mws do Maple 6, 5 .mw do
 Maple 2020 (entradas extraídas), o Apêndice D da tese (Maple 6, transcrito do PDF) e soluções
@@ -51,27 +58,27 @@ dos problemas do pptx. 321 instruções; 75% executam, 15% dão erro, 7% chamam 
 e o kernel caiu em 3 das 5 worksheets .mw.
 
 Base (antes dos shims):
-1. Pré-processador com tokenizador próprio (respeita strings, comentários `#`, aspas `'...'`,
+1. ✅ Pré-processador com tokenizador próprio (respeita strings, comentários `#`, aspas `'...'`,
    crases) e reescrita da saída (pós-processador); tabela declarativa de shims em `compat/shims/`.
 
 Prioridade 1: quebram as worksheets de pesquisa (equações de Bloch)
-2. **Nomes protegidos do Giac usados como símbolos**: `Gamma` (33 erros "gen [int]" ao fazer
+2. ✅ **Nomes protegidos do Giac usados como símbolos**: `Gamma` (33 erros "gen [int]" ao fazer
    `Gamma['12'] := …`), `Phi`, e outros. Renomear por baixo dos panos e desfazer na saída.
-3. **`Re`, `Im`, `conjugate`** → `re`, `im`, `conj`; `conjugate(x)` como incógnita no `solve`.
-4. **`seq(f, v in L)`** e `for v in L do` (sintaxe do Maple moderno; hoje devolve `[[]]`).
-5. **`solve`**: devolver conjunto `{…}` como o Maple e manter ponto flutuante quando a entrada
+3. ✅ **`Re`, `Im`, `conjugate`** → `re`, `im`, `conj`; `conjugate(x)` como incógnita no `solve`.
+4. ✅ **`seq(f, v in L)`** e `for v in L do` (sintaxe do Maple moderno; hoje devolve `[[]]`).
+5. ✅ **`solve`**: devolver conjunto `{…}` como o Maple e manter ponto flutuante quando a entrada
    tem floats (o Giac converte para racionais com centenas de dígitos).
-6. **Robustez**: hoje entradas ruins abortam o WASM em vez de dar erro (ver decisão abaixo).
+6. ✅ **Robustez** (as quedas eram efeito cascata; sumiram com os shims): hoje entradas ruins abortam o WASM em vez de dar erro (ver decisão abaixo).
 
 Prioridade 2: comandos frequentes
-7. `with(pacote)`: lista de funções e ativação; `student` (`trapezoid`, `simpson`, `leftsum`…),
+7. ✅ `with(pacote)`: lista de funções e ativação; `student` (`trapezoid`, `simpson`, `leftsum`…),
    `LinearAlgebra` (`Matrix`, `Vector`, de lista e de tabela), `linalg`, `VectorCalculus`
    (`Gradient`).
-8. `printf`/`sprintf`/`lprint`/`print` com `%d %g %f %e %s`, inclusive dentro de laços e
+8. ✅ (falta `sprintf`) `printf`/`sprintf`/`lprint`/`print` com `%d %g %f %e %s`, inclusive dentro de laços e
    procedimentos (hoje o que é impresso dentro de um laço some, e `printf` não substitui `%`).
-9. `dsolve` devolvendo `x(t) = …` (para `rhs` funcionar); `dsolve(…, numeric)` como
+9. ✅ (falta `numeric` e `odeplot`) `dsolve` devolvendo `x(t) = …` (para `rhs` funcionar); `dsolve(…, numeric)` como
    procedimento; `odeplot`.
-10. `unassign` → `purge`; `ExportMatrix`/`writedata` (gravar arquivo pelo backend Rust).
+10. ✅ `unassign` → `purge`; `ExportMatrix`/`writedata` (gravar arquivo pelo backend Rust).
 
 Prioridade 3: fidelidade da worksheet
 11. `%`, `%%`, `%%%`; aspas de não-avaliação; `assume`/`about`.
@@ -96,4 +103,7 @@ worksheets de Bloch rodam até o fim sem queda do kernel.
 ## Depois
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
-- Avaliar Giac stable (2026) compilado para WASM, se a 1.9.0 ficar limitada.
+- Avaliar Giac stable (2026) compilado para WASM, se a 1.9.0 ficar limitada. Adiado em
+  2026-11-27: as quedas do corpus eram consequência de erros que os shims resolveram.
+  Motivos que ainda valem: captura de exceções (entrada ruim derruba o worker em vez de dar
+  erro), memória limitada a ~256 MB (OOM num laço grande) e `odesolve` com sistemas.

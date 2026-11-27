@@ -13,9 +13,10 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 
 - Fase 0 concluída (ver `docs/fase0-spike.md`).
 - Fase 1 (worksheet) concluída em 2026-11-26.
-- Fase 2 (.mws e relatório do corpus) concluída em 2026-11-26, ainda sem o corpus do usuário:
-  validada com 16 worksheets reais de terceiros (fora do git). Rodar `npm run corpus` quando as
-  worksheets do usuário chegarem em `tests/corpus/`; o relatório define a ordem da Fase 3.
+- Fase 2 (.mws e relatório do corpus) concluída em 2026-11-26.
+- Fase 3 (compatibilidade) em andamento desde 2026-11-27: base, prioridades 1 e 2 feitas
+  (ver `docs/ROADMAP.md`). Corpus do usuário em `tests/corpus/` (fora do git): 95% das
+  instruções executam, nenhuma queda do kernel. Também: abrir `.mw` e aceitar instrução sem `;`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -59,19 +60,29 @@ src/
   worksheet/   model.ts ✓, view.ts ✓
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
-               preprocess.ts, postprocess.ts, history.ts
-               shims/ core.ts, linalg.ts, plots.ts, student.ts   ← tabela Maple → Giac
+               tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
+               printf.ts ✓, history.ts
+               shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
-  formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓
+  formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
+               mw/xml.ts ✓ + mw/convert.ts ✓ (.mw XML), import.ts ✓ (abre qualquer formato)
 src-tauri/     read/write atômico, arquivos abertos pelo Finder ✓
-scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓
+scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓,
+               run-sheet.mts ✓ (roda uma worksheet instrução a instrução), probe.mts ✓ (Giac cru)
 tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), fixtures/mws/ ✓, corpus/ (do usuário, fora do git)
 vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 ```
 
 Fluxo de uma execução: `view` (Enter) → `app.executeGroup` → `kernel/client` (fila) →
-worker → `engine.evaluate`: `split` em instruções → `caseval` por instrução → erros
-traduzidos → `string(ans())` → `giacToLatex` → `Output[]` → `render/outputs` (KaTeX).
+worker → `engine.evaluate`: `split` em instruções → por instrução: `preprocess` (shims) →
+`rewriteIndexed` → `evalAssignedValue` → `caseval("eval(...)")` → erros traduzidos →
+`string(ans())` → `postprocess` → `giacToLatex` → `Output[]`; depois `calc_take()` recolhe o que
+printf/print/ExportMatrix emitiram → `render/outputs` (KaTeX). Arquivos a gravar voltam ao
+app (`EvalResult.files`), que grava pelo Rust.
+
+Um shim novo = uma entrada em `compat/shims/*.ts` com `examples` (viram testes de ouro em
+`tests/unit/shims.test.ts`). Auxiliares em linguagem Giac usam o prefixo `calc_`; nomes
+protegidos ganham o sufixo `__`; o pós-processador desfaz os dois na saída.
 
 ## Convenções
 
@@ -134,3 +145,18 @@ mexer no visual; configuração em `.claude/launch.json`.
   digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
 - Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
   quem trata é o menu.
+- **O `caseval` do giacjs avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`). Toda instrução vai
+  como `eval(...)` e o lado direito das atribuições do nível de cima como `eval(rhs)`.
+- **Tabelas do Giac**: entrada ausente vale 0 e guardar 0 apaga a entrada. Por isso as
+  leituras/escritas `N[i]` passam por `calc_ix`/`calc_set` (`compat/indexed.ts`), que usam o
+  identificador entre crases `` `N[i]` `` (o Giac imprime como `N[i]`).
+- Dentro de `proc` no Giac, `seq(...)` dentro de uma lista com outros elementos vira um
+  elemento só; montar listas em laço. Comparar lista ou expressão com `[]`/`0` (`r = []`) gera
+  o aviso "the test a==b is performed by checking..."; usar `size(r) = 0` e `type(v)==DOM_INT`.
+- Nomes reservados no Giac e livres no Maple (`Gamma`, `Phi`, `epsilon`, `pi`, `step`…):
+  `compat/shims/core.ts` (sufixo `__`). `type(x)` do Giac: `DOM_MAP` (tabela), `DOM_LIST`
+  (lista, conjunto, sequência e matriz; conjunto tem `subtype` 2), `DOM_IDENT`.
+- O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
+  `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
+- O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
+  ver `compat/shims/dsolve.ts`.
