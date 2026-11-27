@@ -84,6 +84,7 @@ describe('Engine (Giac real em Node)', () => {
   it('erro de sintaxe no formato do Maple', () => {
     expect(one('x+;')).toEqual({ kind: 'error', text: 'Syntax error, `;` unexpected' });
     expect(one('(x+1));')).toEqual({ kind: 'error', text: 'Syntax error, `)` unexpected' });
+    expect(one('[1,2]];')).toEqual({ kind: 'error', text: 'Syntax error, `]` unexpected' });
   });
 
   it('error do usuário com %1', () => {

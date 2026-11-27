@@ -344,10 +344,11 @@ function warnings(log: string[]): string[] {
 /** Traduz os erros do Giac para o formato do Maple; `null` se não houve erro. */
 export function detectError(raw: string, log: string[], terminator: string): string | null {
   const syntax = log.find((l) => /syntax error/.test(l));
-  const unbalanced = log.some((l) => /^Too many/.test(l)); // o Giac avalia mesmo assim; o Maple não
+  // "Too many )" do lexer: o Giac avalia mesmo assim; o Maple não ("Too many recursions" é outro erro)
+  const unbalanced = log.map((l) => /^Too many ([)\]])\s*$/.exec(l)?.[1]).find(Boolean);
   if ((raw === 'undef' && syntax) || unbalanced) {
     const at = syntax ? /syntax error.*? at (.+?)(?: in .*)?$/.exec(syntax)?.[1]?.trim() : undefined;
-    const token = !at || at === 'end of input' ? (unbalanced ? ')' : terminator) : at;
+    const token = !at || at === 'end of input' ? (unbalanced ?? terminator) : at;
     return `Syntax error, \`${token}\` unexpected`;
   }
 
