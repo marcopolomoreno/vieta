@@ -83,4 +83,19 @@ describe('Engine (Giac real em Node)', () => {
   it('NULL não gera saída', () => {
     expect(run('NULL;')).toEqual([]);
   });
+
+  it('plot não derruba o kernel e mostra o aviso de gráfico', () => {
+    expect(one('plot(sin(x), x=0..1);')).toEqual({ kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
+    expect(one('1+1;')).toMatchObject({ text: '2' });
+  });
+
+  it('rastreia o desfecho de cada instrução', () => {
+    const traces: unknown[] = [];
+    engine.evaluate('t1:=2: t1+1; x+; nunca;', (t) => traces.push(t));
+    expect(traces).toEqual([
+      { code: 't1:=2', outcome: 'ok', result: '2' },
+      { code: 't1+1', outcome: 'ok', result: '3' },
+      { code: 'x+', outcome: 'error', message: 'Syntax error, `;` unexpected' },
+    ]);
+  });
 });

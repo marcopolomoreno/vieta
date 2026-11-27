@@ -3,7 +3,7 @@
  * O giac.js é um script clássico cheio de globais; como este worker é um módulo ES,
  * ele é carregado por eval indireto (escopo global), que equivale a importScripts.
  */
-import { Engine } from './engine';
+import { Engine, installWindowStub } from './engine';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 interface GiacModule {
@@ -25,7 +25,10 @@ async function boot(): Promise<void> {
       print: (s: string) => log.push(s),
       printErr: (s: string) => log.push(s),
       onAbort: (r: unknown) => post({ type: 'fatal', message: String(r) }),
-      onRuntimeInitialized: () => resolve(),
+      onRuntimeInitialized: () => {
+        installWindowStub(g);
+        resolve();
+      },
     };
     fetch('/giac/giac.js')
       .then((r) => {

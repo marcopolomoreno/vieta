@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
-import type { GiacBinding } from '../../src/kernel/engine';
+import { type GiacBinding, installWindowStub } from '../../src/kernel/engine';
 
 let cached: Promise<GiacBinding> | null = null;
 
@@ -21,6 +21,7 @@ export function loadGiacNode(): Promise<GiacBinding> {
       printErr: (s: string) => log.push(s),
       onAbort: (r: unknown) => reject(new Error(`Giac abortou: ${String(r)}`)),
       onRuntimeInitialized() {
+        installWindowStub(g);
         const mod = g.Module as { cwrap: (n: string, r: string, a: string[]) => (s: string) => string };
         const caseval = mod.cwrap('caseval', 'string', ['string']);
         resolve({

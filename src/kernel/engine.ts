@@ -44,29 +44,34 @@ export class Engine {
     this.giac.takeLog();
   }
 
-  evaluate(src: string): Output[] {
+  /**
+   * Avalia um grupo de execução. `trace`, se passado, recebe o desfecho de cada instrução
+   * (usado pelo relatório headless do corpus).
+   */
+  evaluate(src: string, trace?: (t: StatementTrace) => void): Output[] {
     const outputs: Output[] = [];
     for (const stmt of splitStatements(src)) {
       if (stmt.terminator === null) {
         outputs.push({ kind: 'warning', text: 'Warning, premature end of input' });
+        trace?.({ code: stmt.code, outcome: 'incomplete' });
         break;
       }
       if (stmt.code === '') continue;
-      const errored = this.runStatement(stmt, outputs);
-      if (errored) break; // como no Maple: um erro interrompe o resto do grupo
+      const t = this.runStatement(stmt, outputs, trace !== undefined);
+      trace?.(t);
+      if (t.outcome === 'error') break; // como no Maple: um erro interrompe o resto do grupo
     }
     return outputs;
   }
 
-  /** Executa uma instrução; devolve true se deu erro. */
-  private runStatement(stmt: Statement, outputs: Output[]): boolean {
+  private runStatement(stmt: Statement, outputs: Output[], tracing: boolean): StatementTrace {
     const { code, terminator } = stmt;
     const show = terminator === ';';
 
     if (/^restart$/.test(code)) {
       this.giac.caseval('restart');
       this.init();
-      return false;
+      return { code, outcome: 'ok' };
     }
 
     const raw = this.giac.caseval(code);
@@ -75,25 +80,43 @@ export class Engine {
     const error = detectError(raw, log, terminator!);
     if (error) {
       outputs.push({ kind: 'error', text: error });
-      return true;
+      return { code, outcome: 'error', message: error };
     }
 
     for (const w of warnings(log)) outputs.push({ kind: 'warning', text: w });
 
     if (PRINT_CALL.test(code)) {
       for (const line of printedLines(log)) outputs.push(printOutput(line));
-      return false;
+      return { code, outcome: 'ok' };
     }
-    if (!show) return false;
+    if (!show && !tracing) return { code, outcome: 'ok' };
 
     const text = unquote(this.giac.caseval('string(ans())'));
     this.giac.takeLog();
-    if (text === 'NULL' || text === '') return false;
+    if (!show || text === 'NULL' || text === '') return { code, outcome: 'ok', result: text };
 
+    if (isGraphic(raw, text)) {
+      outputs.push({ kind: 'code', text: '[gráfico: a exibição de gráficos chega na Fase 4]' });
+      return { code, outcome: 'ok', result: text, graphic: true };
+    }
     const lhs = ASSIGNMENT.exec(code)?.[1];
     outputs.push(resultOutput(text, lhs));
-    return false;
+    return { code, outcome: 'ok', result: text };
   }
+}
+
+export interface StatementTrace {
+  code: string;
+  outcome: 'ok' | 'error' | 'incomplete';
+  message?: string;
+  /** Forma linear do resultado (quando calculada). */
+  result?: string;
+  graphic?: boolean;
+}
+
+/** Resultado gráfico do Giac: SVG no caseval, ou objetos pnt(...)/gl3d na forma linear. */
+function isGraphic(raw: string, text: string): boolean {
+  return raw.startsWith('"<svg') || /^(pnt\(|gl3d|group\[pnt)/.test(text) || raw.startsWith('gl3d_');
 }
 
 /** Monta a saída de um resultado, com `nome :=` à esquerda nas atribuições. */
@@ -193,4 +216,15 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + 
 function stringify(n: ReturnType<typeof parseGiac>): string {
   if (n.t === 'num' || n.t === 'name') return n.v;
   return '…';
+}
+
+/**
+ * O glue do giacjs consulta `window.navigator` e `window.innerWidth` ao gerar gráficos (plot,
+ * vector…); num worker ou no Node isso derrubava o módulo. Chamar no onRuntimeInitialized
+ * (antes, `window` mudaria a detecção de ambiente do Emscripten).
+ */
+export function installWindowStub(g: object): void {
+  const gl = g as Record<string, unknown> & { Module?: Record<string, unknown> };
+  if (!('window' in gl)) gl.window = { navigator: { userAgent: '' }, innerWidth: 800, innerHeight: 600 };
+  if (gl.Module) gl.Module.worker = true;
 }
