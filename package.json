@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "corpus": "tsx scripts/corpus/run-corpus.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

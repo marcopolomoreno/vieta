@@ -6,3 +6,7 @@ vendor/
 *.log
 public/giac/
 reports/
+
+# worksheets pessoais do corpus
+tests/corpus/*
+!tests/corpus/README.md
