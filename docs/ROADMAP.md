@@ -95,10 +95,25 @@ worksheets de Bloch rodam até o fim sem queda do kernel.
 
 ## Fase 4: gráficos e empacotamento
 
-1. Renderizador 2D próprio em Canvas (eixos, ticks, legendas, estilos do Maple 6).
-2. `plot` → `plot3d` (three.js, carregado sob demanda) → `implicitplot` → `display` →
-   `animate`, nessa ordem. Os pontos vêm do Giac; o front só desenha.
-3. `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
+Em andamento desde 2026-11-27.
+
+1. ✅ Renderizador 2D próprio em Canvas (`render/plot2d.ts`): eixos normal/boxed/frame/none,
+   marcas 1-2-5, grade, legenda, título, símbolos, tracejados, escala log, `filled`,
+   coordenadas ao passar o mouse, menu para copiar ou salvar a imagem (PNG).
+2. ✅ Amostragem no worker (`plot/build.ts`): o Giac avalia os argumentos e o TypeScript
+   compila as expressões para JavaScript (`plot/compile.ts`), com refinamento adaptativo; o
+   que não compila vai ao Giac em lote. Comandos: `plot`, `plot3d`, `display`, `animate`,
+   `animate3d`, `pointplot`, `listplot`, `polarplot`, `implicitplot`, `contourplot`,
+   `densityplot`, `fieldplot`, `gradplot`, `textplot`, `polygonplot`, `logplot` e afins,
+   `spacecurve`, `pointplot3d`, `complexplot`, `arrow`, `odeplot`, `DEplot`,
+   `phaseportrait`, `dfieldplot`.
+3. ✅ `dsolve(..., numeric)` (também `output=listprocedure`) com o RK45 nativo do Giac.
+4. ✅ 3D com three.js carregado sob demanda (`render/plot3d.ts`), um WebGLRenderer só.
+5. ✅ `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
+
+Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
+no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; redimensionar o gráfico na worksheet;
+eventos no `dsolve` numérico.
 
 ## Depois
 

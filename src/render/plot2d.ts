@@ -3,6 +3,7 @@
  * branco, eixos cruzando na origem, marcas e números pequenos, curva vermelha por padrão.
  * Animações ganham botões de tocar/pausar e um controle de quadro.
  */
+import { attachPlotMenu } from './plot-menu';
 import type { Curve, Plot2D, PlotData, Range } from '../plot/types';
 
 const WIDTH = 440;
@@ -38,6 +39,7 @@ export function renderPlot2D(host: HTMLElement, data: PlotData): void {
   coords.className = 'plot-coords';
   wrap.append(canvas, coords);
   host.append(wrap);
+  attachPlotMenu(canvas);
 
   // a janela fica fixa durante a animação: união dos quadros
   const bounds = frameBounds(frames);

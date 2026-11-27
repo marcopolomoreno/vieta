@@ -8,6 +8,7 @@
  * ângulo a partir do eixo z. Arrastar com o mouse muda a orientação.
  */
 import * as THREE from 'three';
+import { attachPlotMenu } from './plot-menu';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
@@ -47,6 +48,7 @@ export function renderPlot3D(host: HTMLElement, data: PlotData): void {
   info.className = 'plot-coords';
   wrap.append(canvas, info);
   host.append(wrap);
+  attachPlotMenu(canvas);
 
   const box = dataBox(frames);
   let orientation: [number, number] = [...frames[0].orientation];
