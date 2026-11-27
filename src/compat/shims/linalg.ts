@@ -81,18 +81,18 @@ export const LINALG: Shim[] = [
   rename('ColumnDimension', 'coldim'),
   { maple: 'MatrixInverse', pkg: 'LinearAlgebra', call: mat('inverse'), examples: [['MatrixInverse(Matrix([[2,0],[0,4]]));', 'matrix[[1/2,0],[0,1/4]]']] },
   { maple: 'DiagonalMatrix', pkg: 'LinearAlgebra', call: mat('diag'), examples: [['DiagonalMatrix([1,2]);', 'matrix[[1,0],[0,2]]']] },
-  { maple: 'ReducedRowEchelonForm', pkg: 'LinearAlgebra', call: mat('rref'), examples: [] },
+  { maple: 'ReducedRowEchelonForm', pkg: 'LinearAlgebra', call: mat('rref'), examples: [['ReducedRowEchelonForm(Matrix([[1,2],[2,4]]));', 'matrix[[1,2],[0,0]]']] },
   { maple: 'ZeroMatrix', pkg: 'LinearAlgebra', call: (a) => (a.length === 1 ? `matrix(${a[0]},${a[0]})` : `matrix(${a.join(',')})`), examples: [['ZeroMatrix(2);', 'matrix[[0,0],[0,0]]']] },
   { maple: 'Eigenvalues', pkg: 'LinearAlgebra', call: (a) => `[eigenvals(${a.join(',')})]`, examples: [['Eigenvalues(Matrix([[2,0],[0,3]]));', '[2,3]']] },
   rename('Eigenvectors', 'eigenvects'),
 
   // linalg (Maple 6)
   { maple: 'inverse', pkg: 'linalg', call: mat('inverse'), examples: [['inverse(matrix(2,2,[2,0,0,4]));', 'matrix[[1/2,0],[0,1/4]]']] },
-  { maple: 'augment', pkg: 'linalg', call: mat('augment'), examples: [] },
-  { maple: 'concat', pkg: 'linalg', call: mat('augment'), examples: [] },
-  { maple: 'submatrix', pkg: 'linalg', call: mat('submatrix'), examples: [] },
-  { maple: 'gaussjord', pkg: 'linalg', call: mat('rref'), examples: [] },
-  { maple: 'rref', pkg: 'linalg', call: mat('rref'), examples: [] },
+  { maple: 'augment', pkg: 'linalg', call: mat('augment'), examples: [['augment(matrix(2,1,[1,2]), matrix(2,1,[3,4]));', 'matrix[[1,3],[2,4]]']] },
+  { maple: 'concat', pkg: 'linalg', call: mat('augment'), examples: [['concat(matrix(1,1,[1]), matrix(1,1,[2]));', 'matrix[[1,2]]']] },
+  { maple: 'submatrix', pkg: 'linalg', call: mat('submatrix'), examples: [['submatrix(matrix(2,2,[1,2,3,4]), 1..2, 2..2);', 'matrix[[2],[4]]']] },
+  { maple: 'gaussjord', pkg: 'linalg', call: mat('rref'), examples: [['gaussjord(matrix(2,2,[2,0,0,4]));', 'matrix[[1,0],[0,1]]']] },
+  { maple: 'rref', pkg: 'linalg', call: mat('rref'), examples: [['rref(matrix(2,2,[1,2,2,4]));', 'matrix[[1,2],[0,0]]']] },
   {
     maple: 'stackmatrix',
     pkg: 'linalg',
@@ -110,5 +110,5 @@ export const LINALG: Shim[] = [
   rename('Divergence', 'divergence', [], 'VectorCalculus'),
   rename('Curl', 'curl', [], 'VectorCalculus'),
   rename('Laplacian', 'laplacian', [], 'VectorCalculus'),
-  { maple: 'Jacobian', pkg: 'VectorCalculus', giac: `${P}jacobian`, examples: [] },
+  { maple: 'Jacobian', pkg: 'VectorCalculus', giac: `${P}jacobian`, examples: [['Jacobian([x^2, y], [x, y]);', 'matrix[[2*x,0],[0,1]]']] },
 ];

@@ -19,7 +19,12 @@ const lastText = (out: Output[]): string => {
   return last.text.replace(/^.*? := /, '');
 };
 
-describe.each(SHIMS.map((s) => [s.maple, s] as const))('shim %s', (_name, shim) => {
+it('todo shim que reescreve, define ou executa tem teste de ouro', () => {
+  const missing = SHIMS.filter((s) => (s.call || s.define || s.native) && s.examples.length === 0).map((s) => s.maple);
+  expect(missing).toEqual([]);
+});
+
+describe.each(SHIMS.filter((s) => s.examples.length > 0).map((s) => [s.maple, s] as const))('shim %s', (_name, shim) => {
   it.each(shim.examples)('%s → %s', (input, expected) => {
     engine.evaluate('restart;');
     expect(lastText(engine.evaluate(input))).toBe(expected);
