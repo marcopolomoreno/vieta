@@ -110,6 +110,65 @@ de `(x+y+z)^30`, `factor(x^60-1)`, `evalf(Pi,2000)`, `dsolve` de 2ª ordem, `plo
 - Builds em `~/spike-giac/out-{weh,fixed,noeh,jseh,exnref}`; as variantes recompilam o
   `libgiac.a` com outro `EH` (~1 min) e religam (~12 s).
 
+## 7. Depois da adoção (2026-11-27): patches, `-Oz` e recursão
+
+Itens 2 e 3 dos próximos passos abaixo, e a recursão da seção 5.
+
+**`caseval` avaliando por completo.** O patch está em `build-giac.sh`: `iprotecteval(g,1,&C)`
+vira `iprotecteval(g,eval_level(&C),&C)`, nível 25. O `Engine.init` testa o Giac carregado e só
+embrulha em `eval(...)` quando ele avalia um nível (giacjs 1.9, `--giacjs`). Efeito no corpus
+(350 instruções): nenhum desfecho mudou e o texto mudou em três worksheets.
+- `fig4_analitico.mws`: corrigido um erro. O laço `for k … A[k+K+1,2] := value(abs(sigma))`
+  com `fr` mudando a cada volta saía com a mesma linha 401 vezes. O `eval` em volta do laço
+  congelava o `sigma`. Agora sai |σ(fr)| certo (0,02852; 0,02867; …).
+- `dois-niveis-fwm.mw`: somas de floats se juntam, como no Maple
+  (`-delta+7.5-7.5` → `-delta`, `delta-7.5+15.0` → `delta+7.5`).
+- `pptx-…cws`: um `diff` sai em outra forma, mais curta.
+- Sem a segunda passada do `eval`, quocientes aninhados ficavam `6*1/10*Pi/sqrt(3)`. O
+  `calc_simp` passou a fazer `regroup(eval(...))` (sai `3/5*Pi/sqrt(3)`, como antes).
+
+**Otimização.** Build completo com cada opção. O tempo é a mediana de 5 execuções pelo `Engine`,
+em Node (`scripts/giac-wasm/speed.mts`), com a mediana de 3 rodadas.
+
+| | `-O2` | `-O3` | `-Os` | **`-Oz`** |
+|---|---:|---:|---:|---:|
+| `giac.wasm` | 20,2 MB | 19,7 MB | 12,0 MB | **9,9 MB** |
+| carga (Node) | 58 ms | 59 ms | 49 ms | 42 ms |
+| `expand((x+y+z)^30)` | 15,2 ms | 20,2 ms | 14,6 ms | 15,5 ms |
+| `det` de Hilbert 40×40 | 10,1 ms | 10,0 ms | 10,5 ms | 8,1 ms |
+| laço de 20 000 somas | 4,8 ms | 3,9 ms | 4,0 ms | 4,6 ms |
+| int/diff, factor, evalf(Pi,2000), dsolve, plot | ≤ 1,1 ms | igual | igual | igual |
+
+`wasm-opt -Oz` aplicado depois sobre o `-O2` só tira 3% (19,6 MB); o ganho vem de compilar o Giac
+com `-Oz`. No app (`Calc.app` deste branch, `footprint` 5 s depois de abrir, 3 aberturas):
+
+| | `-O2` | `-Oz` |
+|---|---:|---:|
+| WebContent | ~156 MB | **~124 MB** |
+| processo do app | ~54 MB | ~45 MB |
+| `Calc.app` | 9,1 MiB | 7,8 MiB |
+
+Com `-Oz`, testes, corpus e o texto das saídas das 11 worksheets ficam iguais aos do `-O2`.
+Agora `-Oz` é o padrão do `build-giac.sh`. Não medi a velocidade dos comandos no WebKit, só em
+Node.
+
+**Recursão.**
+- **Antes:** passando de `MAX_RECURSION_LEVEL` (100), o Giac trocava para o `nr_eval`, nos três
+  builds (1.9, 2.1 e 2.1 com patch). Resultado:
+  - `h(500)` com `h := proc(n) if n=0 then 0 else 1+h(n-1) fi end` saía `matrix[matrix[…`;
+  - a recursão infinita (`g := proc(n) g(n+1) end`) rodava para sempre.
+- **Patch:** o `nr_eval` virou erro, com a mensagem do Maple: "too many levels of recursion".
+  A recursão infinita para em 1 ms e o kernel continua vivo.
+- **Por que não subir o limite (pelo `cas_setup`):** a pilha nativa do motor JS acaba antes.
+  No Node, `f(250)` passa, mas um `proc` com local e `sin` já dá `RangeError` em 250 níveis. O
+  `RangeError` deixa o Giac inconsistente; o worker trata como queda e sobe outro.
+- **Limite de tempo:** o Giac tem `timeout`/`ckevery` por `caseval` (desligado de fábrica). Ele
+  interrompe, mas deixa o mesmo `RangeError` ao desempilhar. E o Maple não tem limite de tempo.
+  Fica com o interromper (D4).
+
+**Também:** só "Too many )" e "Too many ]" contam como parêntese sobrando. Antes, qualquer
+"Too many …" do log virava erro de sintaxe com `` `)` ``.
+
 ## Recomendação
 
 Atualizada depois da seção 6: adotar o build próprio **com exceções exnref** (mudar a D2,
@@ -127,7 +186,7 @@ Custos:
 - manter três patches pequenos e os stubs.
 
 Próximos passos, se aprovado:
-1. medir no app;
-2. tentar `-Os` e `wasm-opt`;
-3. pôr o patch do `eval_level` no script e simplificar o `engine.ts`;
-4. publicar o artefato com SHA-256 no `setup-giac.sh`.
+1. ✅ medir no app (seção 6);
+2. ✅ tentar `-Os` e `wasm-opt`: `-Oz` adotado (seção 7);
+3. ✅ pôr o patch do `eval_level` no script e simplificar o `engine.ts` (seção 7);
+4. publicar o artefato com SHA-256 no `setup-giac.sh` (hoje cada máquina compila, ~5 min).

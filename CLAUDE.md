@@ -28,7 +28,7 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 | # | Decisão | Por quê | Alternativa guardada |
 |---|---|---|---|
 | D1 | **Tauri 2** + TypeScript/Vite, sem framework de UI | `.app` de ~9 MB, abre rápido, WebKit do sistema | — |
-| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. No app: carga ~100 ms, página ~218 MB (1.9: ~170 MB). Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
+| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB, `-Oz`, patches no `caseval` e na recursão) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. `.wasm` de 9,9 MB; no app, WebContent ~124 MB depois da carga. Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
 | D3 | `.wasm` separado do JS e carregado por streaming (o build próprio já sai assim; `scripts/extract-wasm.mjs` só para o giacjs 1.9) | Cola de ~70 KB; menos memória e parse | — |
 | D4 | Reiniciar e interromper = `worker.terminate()` + novo worker | WASM não tem cancelamento; o restart sai barato | — |
 | D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
@@ -163,6 +163,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   (`A[k,2] := abs(sigma)` com `fr` mudando a cada volta dava a mesma linha 401 vezes). O
   `calc_simp` faz `regroup(eval(...))`: sem a segunda passada, quocientes aninhados ficam
   `6*1/10*Pi/sqrt(3)`.
+- **Recursão**: passando de 100 níveis (`MAX_RECURSION_LEVEL`), o Giac original trocava para o
+  `nr_eval`, que devolve lixo (`matrix[matrix[...]]`) ou roda para sempre. O nosso build dá
+  "too many levels of recursion". Não subir o limite: a pilha nativa do motor JS acaba entre 250 e
+  400 níveis. O `RangeError` que sai daí deixa o Giac inconsistente, e o worker sobe outro.
 - **Tabelas do Giac**: entrada ausente vale 0 e guardar 0 apaga a entrada. Por isso as
   leituras/escritas `N[i]` passam por `calc_ix`/`calc_set` (`compat/indexed.ts`), que usam o
   identificador entre crases `` `N[i]` `` (o Giac imprime como `N[i]`).

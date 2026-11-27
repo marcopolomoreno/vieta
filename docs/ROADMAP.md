@@ -119,7 +119,13 @@ eventos no `dsolve` numérico.
 ## Depois
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
-- Avaliar Giac stable (2026) compilado para WASM, se a 1.9.0 ficar limitada. Adiado em
-  2026-11-27: as quedas do corpus eram consequência de erros que os shims resolveram.
-  Motivos que ainda valem: captura de exceções (entrada ruim derruba o worker em vez de dar
-  erro), memória limitada a ~256 MB (OOM num laço grande) e `odesolve` com sistemas.
+- ✅ Giac stable 2.1.0 compilado para WASM (D2, 2026-11-27; `docs/spike-giac-wasm.md`):
+  - exceções capturadas e memória que cresce;
+  - `caseval` avaliando por completo;
+  - recursão funda dá erro;
+  - `-Oz` (9,9 MB).
+
+  Falta:
+  - publicar o binário com SHA-256, para não compilar em cada máquina;
+  - sistemas de EDO na forma do Maple (`{x'=…, y'=…}`): o Giac só resolve a forma matricial
+    `y' = A*y`; é trabalho de shim.
