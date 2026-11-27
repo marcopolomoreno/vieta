@@ -1,5 +1,5 @@
 /**
- * Converte um .mw (worksheet XML do Maple moderno) numa worksheet do Calc: seções, texto e
+ * Converte um .mw (worksheet XML do Maple moderno) numa worksheet do Vieta: seções, texto e
  * entradas 1D. As saídas guardadas são ignoradas, porque a worksheet é reexecutada.
  *
  * Estrutura relevante:

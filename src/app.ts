@@ -13,11 +13,11 @@ import {
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
 
-const APP_NAME = 'Calc';
+const APP_NAME = 'Vieta';
 const APP_VERSION = '0.1.0';
 
 
-const STRICT_KEY = 'calc.strictTerminator';
+const STRICT_KEY = 'vieta.strictTerminator';
 export class App {
   private ws: Worksheet = emptyWorksheet();
   private path: string | null = null;

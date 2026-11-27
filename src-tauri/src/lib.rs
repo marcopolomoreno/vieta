@@ -24,7 +24,7 @@ fn read_file_bytes(path: String) -> Result<tauri::ipc::Response, String> {
 /// Grava um arquivo de texto de forma atômica (arquivo temporário + rename).
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    let tmp = format!("{path}.tmp-calc");
+    let tmp = format!("{path}.tmp-vieta");
     fs::write(&tmp, contents).map_err(|e| format!("{tmp}: {e}"))?;
     fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))
 }
@@ -32,7 +32,7 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 /// Grava bytes (imagem PNG de um gráfico) de forma atômica.
 #[tauri::command]
 fn write_file_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
-    let tmp = format!("{path}.tmp-calc");
+    let tmp = format!("{path}.tmp-vieta");
     fs::write(&tmp, contents).map_err(|e| format!("{tmp}: {e}"))?;
     fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))
 }
@@ -50,7 +50,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, write_file_bytes, take_opened_files])
         .build(tauri::generate_context!())
-        .expect("erro ao iniciar o Calc")
+        .expect("erro ao iniciar o Vieta")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = event {

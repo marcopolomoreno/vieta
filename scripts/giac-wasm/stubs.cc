@@ -1,5 +1,5 @@
 // Símbolos que o giacjs oficial tira de opengl.cc (render WebGL do Xcas), que não usamos:
-// o Calc desenha os gráficos no front. Sem eles o módulo aborta no init (gettext).
+// o Vieta desenha os gráficos no front. Sem eles o módulo aborta no init (gettext).
 #include <signal.h>
 
 const char * gettext(const char * s) { return s; }

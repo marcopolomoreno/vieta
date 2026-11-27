@@ -59,12 +59,12 @@ async function installNativeMenu(app: App): Promise<void> {
   const menu = await Menu.new({
     items: [
       await Submenu.new({
-        text: 'Calc',
+        text: 'Vieta',
         items: [
-          await PredefinedMenuItem.new({ item: { About: { name: 'Calc', version: '0.1.0', comments: 'Motor simbólico: Giac (GPL-3.0), de B. Parisse e R. De Graeve.' } } }),
+          await PredefinedMenuItem.new({ item: { About: { name: 'Vieta', version: '0.1.0', comments: 'Motor simbólico: Giac (GPL-3.0), de B. Parisse e R. De Graeve.' } } }),
           await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(),
           // item próprio (não o predefinido) para perguntar sobre alterações não salvas
-          await MenuItem.new({ id: 'quit', text: 'Encerrar Calc', accelerator: 'CmdOrCtrl+Q', action: () => void app.quit() }),
+          await MenuItem.new({ id: 'quit', text: 'Encerrar Vieta', accelerator: 'CmdOrCtrl+Q', action: () => void app.quit() }),
         ],
       }),
       await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[2], fileItems[3], await sep(), await pre('CloseWindow')] }),

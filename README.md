@@ -1,4 +1,4 @@
-# Calc
+# Vieta
 
 Worksheet de álgebra simbólica para macOS (Apple Silicon) no estilo das worksheets clássicas:
 prompt `>`, entrada em vermelho, saída 2D centralizada, seções recolhíveis. Funciona offline.
@@ -9,7 +9,7 @@ O motor é o [Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.htm
 ./scripts/setup-giac.sh            # baixa o Giac (confere SHA-256)
 npm install
 npx tauri dev                      # desenvolvimento
-npx tauri build --bundles app      # gera src-tauri/target/release/bundle/macos/Calc.app
+npx tauri build --bundles app      # gera src-tauri/target/release/bundle/macos/Vieta.app
 npm test                           # testes (parser, impressor 2D, motor com o Giac real)
 ```
 

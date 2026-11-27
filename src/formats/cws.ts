@@ -1,8 +1,8 @@
 /**
- * Formato próprio .cws (Calc WorkSheet): JSON versionado.
+ * Formato próprio .cws (worksheet do Vieta): JSON versionado.
  *
  * {
- *   "format": "calc-worksheet", "version": 1, "app": "Calc 0.1.0",
+ *   "format": "vieta-worksheet", "version": 1, "app": "Vieta 0.1.0",
  *   "items": [
  *     { "kind": "section", "title": "...", "collapsed": false, "items": [ ... ] },
  *     { "kind": "group", "input": "diff(x^2,x);", "outputs": [ { "kind": "math", ... } ] },
@@ -12,11 +12,13 @@
  *
  * As saídas ficam guardadas para a worksheet reabrir como foi salva (o kernel começa limpo).
  * Ao mudar o formato: incrementar FORMAT_VERSION e escrever a migração em `migrate`.
+ * Arquivos gravados quando o app se chamava Calc trazem "calc-worksheet" e abrem igual.
  */
 import type { Output } from '../kernel/engine';
 import { type Item, type Worksheet, group, para, section } from '../worksheet/model';
 
-export const FORMAT = 'calc-worksheet';
+export const FORMAT = 'vieta-worksheet';
+const OLD_FORMATS = new Set(['calc-worksheet']);
 export const FORMAT_VERSION = 1;
 
 export class CwsError extends Error {}
@@ -26,7 +28,7 @@ type SavedItem =
   | { kind: 'group'; input: string; outputs: Output[] }
   | { kind: 'text'; text: string };
 
-export function serialize(ws: Worksheet, app = 'Calc'): string {
+export function serialize(ws: Worksheet, app = 'Vieta'): string {
   const save = (it: Item): SavedItem => {
     switch (it.kind) {
       case 'section': return { kind: 'section', title: it.title, collapsed: it.collapsed, items: it.children.map(save) };
@@ -74,14 +76,14 @@ export function parse(json: string): Worksheet {
   try {
     doc = JSON.parse(json);
   } catch {
-    throw new CwsError('O arquivo não é uma worksheet do Calc (JSON inválido).');
+    throw new CwsError('O arquivo não é uma worksheet do Vieta (JSON inválido).');
   }
   const d = doc as Record<string, unknown>;
-  if (typeof d !== 'object' || d === null || d.format !== FORMAT) {
-    throw new CwsError('O arquivo não é uma worksheet do Calc.');
+  if (typeof d !== 'object' || d === null || (d.format !== FORMAT && !OLD_FORMATS.has(d.format as string))) {
+    throw new CwsError('O arquivo não é uma worksheet do Vieta.');
   }
   if (typeof d.version !== 'number' || d.version > FORMAT_VERSION) {
-    throw new CwsError(`Worksheet salva por uma versão mais nova do Calc (formato ${String(d.version)}).`);
+    throw new CwsError(`Worksheet salva por uma versão mais nova do Vieta (formato ${String(d.version)}).`);
   }
   const migrated = migrate(d);
 

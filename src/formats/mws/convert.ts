@@ -1,5 +1,5 @@
 /**
- * Converte a árvore de um .mws numa worksheet do Calc: seções, parágrafos de texto e
+ * Converte a árvore de um .mws numa worksheet do Vieta: seções, parágrafos de texto e
  * entradas. As saídas guardadas (XPPMATH, GLPLOT2D, mensagens) são ignoradas, porque a
  * worksheet é reexecutada.
  *

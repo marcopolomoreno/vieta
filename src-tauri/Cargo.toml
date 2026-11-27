@@ -1,12 +1,12 @@
 [package]
-name = "calc"
+name = "vieta"
 version = "0.1.0"
-description = "Calc: worksheet de álgebra simbólica no estilo clássico"
+description = "Vieta: worksheet de álgebra simbólica no estilo clássico"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [lib]
-name = "calc_lib"
+name = "vieta_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

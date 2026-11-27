@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Calc",
+  "productName": "Vieta",
   "version": "0.1.0",
-  "identifier": "local.calc.desktop",
+  "identifier": "local.vieta.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "withGlobalTauri": false,
     "windows": [
-      { "label": "main", "title": "Calc", "width": 900, "height": 720, "minWidth": 480, "minHeight": 320 }
+      { "label": "main", "title": "Vieta", "width": 900, "height": 720, "minWidth": 480, "minHeight": 320 }
     ],
     "security": { "csp": null }
   },
@@ -21,7 +21,7 @@
     "targets": ["app", "dmg"],
     "category": "Education",
     "fileAssociations": [
-      { "ext": ["cws"], "name": "Calc Worksheet", "role": "Editor", "mimeType": "application/x-calc-worksheet" },
+      { "ext": ["cws"], "name": "Vieta Worksheet", "role": "Editor", "mimeType": "application/x-vieta-worksheet" },
       { "ext": ["mws"], "name": "Classic Worksheet", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["mw"], "name": "XML Worksheet", "role": "Viewer", "rank": "Alternate" }
     ],

@@ -86,19 +86,24 @@ describe('formato .cws', () => {
   });
 
   it('grava cabeçalho com formato e versão', () => {
-    const json = JSON.parse(serialize(sample(), 'Calc 0.1.0'));
-    expect(json).toMatchObject({ format: 'calc-worksheet', version: 1, app: 'Calc 0.1.0' });
+    const json = JSON.parse(serialize(sample(), 'Vieta 0.1.0'));
+    expect(json).toMatchObject({ format: 'vieta-worksheet', version: 1, app: 'Vieta 0.1.0' });
+  });
+
+  it('abre arquivos gravados quando o app se chamava Calc', () => {
+    const ws = parse('{"format":"calc-worksheet","version":1,"app":"Calc 0.1.0","items":[{"kind":"text","text":"oi"}]}');
+    expect(ws.items).toHaveLength(1);
   });
 
   it('rejeita arquivos que não são worksheets', () => {
     expect(() => parse('não é json')).toThrow(CwsError);
     expect(() => parse('{"format":"outro"}')).toThrow(CwsError);
-    expect(() => parse('{"format":"calc-worksheet","version":99,"items":[]}')).toThrow(/mais nova/);
+    expect(() => parse('{"format":"vieta-worksheet","version":99,"items":[]}')).toThrow(/mais nova/);
   });
 
   it('descarta saídas malformadas sem falhar', () => {
     const ws = parse(JSON.stringify({
-      format: 'calc-worksheet', version: 1,
+      format: 'vieta-worksheet', version: 1,
       items: [{ kind: 'group', input: 'x;', outputs: [{ kind: 'math' }, { kind: 'error', text: 'Error, x' }] }],
     }));
     expect((ws.items[0] as ReturnType<typeof group>).outputs).toEqual([{ kind: 'error', text: 'Error, x' }]);

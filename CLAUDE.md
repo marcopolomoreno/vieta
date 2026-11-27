@@ -1,4 +1,4 @@
-# Calc
+# Vieta
 
 App desktop para macOS (Apple Silicon) que reproduz a experiência de worksheet do Maple 6
 clássico: leve, rápido, offline, aceitando os comandos do Maple. O motor simbólico é o Giac
@@ -8,6 +8,11 @@ clássico: leve, rápido, offline, aceitando os comandos do Maple. O motor simb�
 registrada da Maplesoft) em código visível ao usuário, interface, ícone, nome do bundle ou
 documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível com worksheets
 .mws" é aceitável. O nome da pasta do projeto (`maple/`) é só local.
+
+**Nome**: Vieta (de François Viète, que pôs letras no lugar das incógnitas). Até 2026-11-27 o
+app se chamava Calc; ficaram com o nome antigo só coisas internas que o usuário não vê: o prefixo
+`calc_` dos auxiliares em Giac, `CALC_GIAC_DIR` e o cache `~/.cache/calc-giac`. O `.cws` aceita
+também o formato antigo `"calc-worksheet"`.
 
 ## Estado
 
@@ -34,7 +39,7 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 | D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
 | D6 | Camada de compatibilidade **em TypeScript**, no worker: pré-processa a entrada Maple e pós-processa a saída do Giac | Uma tabela de shims fácil de estender e testável em Node | Shims escritos em linguagem Giac carregados no boot (dá para misturar) |
 | D7 | Histórico de `%`/`%%`/`%%%` mantido pela camada de compat | `ditto` não existe e `ans()` do Giac é poluído pelas chamadas internas | — |
-| D8 | Formato próprio `.cws` (Calc WorkSheet) = **JSON versionado** (`{"format":"calc-worksheet","version":1,...}`: árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar; aprovado | — |
+| D8 | Formato próprio `.cws` = **JSON versionado** (`{"format":"vieta-worksheet","version":1,...}`; lê também `calc-worksheet`: árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar; aprovado | — |
 | D9 | Gráficos: **desenho próprio em Canvas 2D** (plot, implicitplot, display, animate) + **three.js só para 3D** (plot3d), carregado por `import()` dinâmico. O Giac faz a amostragem; o front só desenha | O mais leve e o único jeito de reproduzir o visual dos gráficos do Maple 6 (eixos, cores, estilos `patch`/`wireframe`). Escolhido pelo agente a pedido do usuário; entra na Fase 4 | Plotly (pesado, cara de dashboard); JSXGraph (2D) |
 | D10 | Licença do projeto: **GPL-3.0-or-later** | Exigência da GPL do Giac se o app for distribuído | — |
 
