@@ -37,13 +37,36 @@ export function serialize(ws: Worksheet, app = 'Calc'): string {
   return JSON.stringify({ format: FORMAT, version: FORMAT_VERSION, app, items: ws.items.map(save) }, null, 1) + '\n';
 }
 
-const OUTPUT_KINDS = new Set(['math', 'code', 'print', 'warning', 'error']);
+const OUTPUT_KINDS = new Set(['math', 'code', 'print', 'text', 'warning', 'error']);
 
 function isOutput(o: unknown): o is Output {
   if (typeof o !== 'object' || o === null) return false;
   const r = o as Record<string, unknown>;
+  if (r.kind === 'plot') return isPlot(r.plot);
   return typeof r.kind === 'string' && OUTPUT_KINDS.has(r.kind) && typeof r.text === 'string' &&
     (r.kind !== 'math' || typeof r.latex === 'string');
+}
+
+/**
+ * Gráfico guardado: o JSON troca NaN (quebra de traço) por null; aqui volta a ser NaN.
+ * Estrutura estranha = descarta a saída (a worksheet é reexecutável).
+ */
+function isPlot(p: unknown): boolean {
+  if (typeof p !== 'object' || p === null) return false;
+  const frames = (p as { frames?: unknown }).frames;
+  if (!Array.isArray(frames) || frames.length === 0) return false;
+  const nums = (a: unknown) => Array.isArray(a) && a.every((v) => v === null || typeof v === 'number');
+  const fix = (a: (number | null)[]) => a.forEach((v, i) => { if (v === null) a[i] = NaN; });
+  for (const f of frames as Record<string, unknown>[]) {
+    if (f?.dim === 2) {
+      if (!Array.isArray(f.curves) || !Array.isArray(f.texts)) return false;
+      for (const c of f.curves as { xy: unknown }[]) { if (!nums(c?.xy)) return false; fix(c.xy as (number | null)[]); }
+    } else if (f?.dim === 3) {
+      if (!Array.isArray(f.surfaces) || !Array.isArray(f.lines)) return false;
+      for (const s of [...(f.surfaces as { xyz: unknown }[]), ...(f.lines as { xyz: unknown }[])]) { if (!nums(s?.xyz)) return false; fix(s.xyz as (number | null)[]); }
+    } else return false;
+  }
+  return true;
 }
 
 export function parse(json: string): Worksheet {
