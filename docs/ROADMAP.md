@@ -119,6 +119,9 @@ eventos no `dsolve` numérico.
 ## Depois
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
+- ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,
+  ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. Falta: reabrir as abas
+  da última sessão.
 - ✅ Giac stable 2.1.0 compilado para WASM (D2, 2026-11-27; `docs/spike-giac-wasm.md`):
   - exceções capturadas e memória que cresce;
   - `caseval` avaliando por completo;

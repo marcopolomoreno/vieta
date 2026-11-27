@@ -42,6 +42,7 @@ também o formato antigo `"calc-worksheet"`.
 | D8 | Formato próprio `.cws` = **JSON versionado** (`{"format":"vieta-worksheet","version":1,...}`; lê também `calc-worksheet`: árvore de seções/grupos/texto/entradas, saídas em cache opcionais) | Texto, fácil de diff e de migrar; aprovado | — |
 | D9 | Gráficos: **desenho próprio em Canvas 2D** (plot, implicitplot, display, animate) + **three.js só para 3D** (plot3d), carregado por `import()` dinâmico. O Giac faz a amostragem; o front só desenha | O mais leve e o único jeito de reproduzir o visual dos gráficos do Maple 6 (eixos, cores, estilos `patch`/`wireframe`). Escolhido pelo agente a pedido do usuário; entra na Fase 4 | Plotly (pesado, cara de dashboard); JSXGraph (2D) |
 | D10 | Licença do projeto: **GPL-3.0-or-later** | Exigência da GPL do Giac se o app for distribuído | — |
+| D11 | **Abas na janela, um kernel por aba** (`app.ts` + `sheet.ts`). O kernel sobe na primeira execução da aba (o da primeira aba, já no boot); o `.wasm` compilado pelo primeiro worker é passado aos outros e aos restarts | Worksheets isoladas (variáveis, restart e interromper só valem para a aba). Medido no app: kernel de uma aba nova em ~20 ms (o primeiro, 73 ms) e WebContent em ~125–140 MB com três kernels, o mesmo de uma aba | Kernel compartilhado, como no Maple 6 |
 
 Mudar D2, D5, D8 ou D9 é decisão grande: **perguntar antes**.
 
@@ -65,7 +66,8 @@ Estrutura (✓ = existe; o resto é planejado):
 
 ```
 src/
-  main.ts ✓  app.ts ✓ (controlador)  menu.ts ✓  platform.ts ✓ (ponte Tauri)  styles.css ✓
+  main.ts ✓  app.ts ✓ (abas)  sheet.ts ✓ (worksheet de uma aba)  tabs.ts ✓ (lista de abas, sem DOM)
+  menu.ts ✓  platform.ts ✓ (ponte Tauri)  styles.css ✓
   worksheet/   model.ts ✓, view.ts ✓
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
@@ -82,7 +84,7 @@ tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), fixtures/mws/
 vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 ```
 
-Fluxo de uma execução: `view` (Enter) → `app.executeGroup` → `kernel/client` (fila) →
+Fluxo de uma execução: `view` (Enter) → `sheet.executeGroup` (a aba) → `kernel/client` da aba (fila) →
 worker → `engine.evaluate`: `split` em instruções → por instrução: `preprocess` (shims) →
 `rewriteIndexed` → `caseval` (com o giacjs 1.9: `evalAssignedValue` e `eval(...)` em volta) → erros traduzidos →
 `string(ans())` → `postprocess` → `giacToLatex` → `Output[]`; depois `calc_take()` recolhe o que
@@ -160,6 +162,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
 - Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
   quem trata é o menu.
+- No app nativo o `keydown` chega à página **antes** do atalho do menu; `preventDefault` ali
+  impede o menu (o ⌘Z de desfazer exclusão e o ⌃Tab das abas usam isso: o item de menu só
+  mostra o atalho).
 - **O `caseval` original do Giac (1.9 e 2.1) avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`):
   `iprotecteval(g,1,…)` em `gen.cc`. O nosso build troca o 1 por `eval_level` (patch em
   `scripts/giac-wasm/build-giac.sh`). O `Engine.init` testa isso e, se o Giac avaliar um nível
