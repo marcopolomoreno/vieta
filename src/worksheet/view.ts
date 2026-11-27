@@ -40,6 +40,40 @@ export class WorksheetView {
       window.getSelection()?.removeAllRanges();
       this.h.deleteItems(ids);
     }, { capture: true, signal: this.listeners.signal });
+    root.addEventListener('click', (e) => this.onClick(e));
+  }
+
+  /**
+   * Clique fora de um editor (área branca, prompt, saída) sem arrastar: o cursor vai para a
+   * entrada daquele item, ou para a mais próxima na vertical. Sem isso o foco ia para o nada e
+   * o que se digitava se perdia.
+   */
+  private onClick(e: MouseEvent): void {
+    if (e.button !== 0 || !window.getSelection()?.isCollapsed) return; // arrastou: seleção de texto
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-editor], button, input, canvas, a')) return;
+    const own = t.closest<HTMLElement>('[data-id]');
+    const id = own && this.editors.has(own.dataset.id!) && own.offsetParent !== null ? own.dataset.id! : this.nearestEditor(e.clientY);
+    if (id) this.focus(id, 'end');
+  }
+
+  private nearestEditor(y: number): string | null {
+    let best: string | null = null;
+    let dist = Infinity;
+    for (const id of this.visibleEditors()) {
+      const r = this.editors.get(id)!.getBoundingClientRect();
+      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d < dist) [best, dist] = [id, d];
+    }
+    return best;
+  }
+
+  /** Devolve o foco ao último editor usado, sem mexer no cursor dele. */
+  refocus(): boolean {
+    const ed = this.currentId ? this.editors.get(this.currentId) : undefined;
+    if (!ed || ed.offsetParent === null) return false;
+    ed.focus();
+    return true;
   }
 
   /** Aba fechada: solta os tratadores globais e o DOM. */

@@ -79,6 +79,11 @@ export class Sheet {
     return !this.path && !this.importedFrom && !this.dirty;
   }
 
+  /** Foco no último editor usado (cursor onde estava) ou, se não houver, no primeiro grupo. */
+  refocus(): void {
+    if (!this.view.refocus()) this.focus();
+  }
+
   focus(): void {
     const id = this.view.currentId ?? groups(this.ws)[0]?.id ?? this.ws.items[0].id;
     this.view.focus(id);

@@ -39,6 +39,11 @@ export class App implements SheetHost {
   }
 
   private onKey(e: KeyboardEvent): void {
+    // tecla digitada sem nenhum editor com foco (depois de clicar na barra, numa aba, fora da
+    // janela…): vai para o último editor da aba, como se o cursor nunca tivesse saído de lá
+    if (!e.metaKey && !e.ctrlKey && e.key.length === 1 && !isEditing() && (window.getSelection()?.isCollapsed ?? true)) {
+      this.sheet.refocus();
+    }
     const cmd = e.metaKey && !e.ctrlKey && !e.altKey;
     // ⌘Z logo depois de uma exclusão traz os itens de volta (o editor não tem o que desfazer)
     if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && this.sheet.undoDeletion()) {
@@ -269,6 +274,12 @@ export class App implements SheetHost {
     }
     return true;
   }
+}
+
+/** O foco está num lugar que recebe texto? */
+function isEditing(): boolean {
+  const a = document.activeElement;
+  return a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement || (a instanceof HTMLElement && a.isContentEditable);
 }
 
 function stop(e: Event): void {
