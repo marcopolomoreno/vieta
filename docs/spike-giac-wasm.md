@@ -1,5 +1,8 @@
 # Spike: Giac stable compilado para WASM (2026-11-27)
 
+**Adotado** em 2026-11-27 com exceções exnref (decisão D2). Scripts de produção em
+`scripts/giac-wasm/`, chamados por `scripts/setup-giac.sh`.
+
 Objetivo: trocar o giacjs 1.9.0 oficial por um build próprio, com captura de exceções C++ e
 memória que cresce, mantendo a interface `caseval` (`src/kernel/worker.ts`,
 `tests/helpers/giac-node.ts`). O motor **não** foi trocado: a decisão D2 só muda com aprovação.
@@ -12,7 +15,7 @@ memória que cresce, mantendo a interface `caseval` (`src/kernel/worker.ts`,
   receita de build para Emscripten. O giacjs do autor é compilado com `-DEMCC`; `EMCC2` é a GUI
   FLTK do Xcas na web.
 
-## 2. Build próprio (`spikes/giac-wasm/`)
+## 2. Build próprio (hoje `scripts/giac-wasm/`)
 
 - `build-deps.sh`: GMP 6.3.0 e MPFR 4.2.2 estáticos, sem assembly (SHA-256 conferidos). 1 min 48 s.
 - `build-giac.sh`: `emconfigure` com todos os opcionais desligados (sem NTL, PARI, GSL, FLTK,
@@ -34,7 +37,7 @@ memória que cresce, mantendo a interface `caseval` (`src/kernel/worker.ts`,
 - Licenças: Giac GPL-3.0-or-later; GMP LGPL-3/GPL-2; MPFR LGPL-3.0-or-later; runtime do
   Emscripten MIT/UIUC. Tudo compatível com a D10 (GPL-3.0-or-later).
 
-## 3. Números (Node 22, `spikes/giac-wasm/bench.mts` e `run-cases.sh`)
+## 3. Números (Node 22, `scripts/giac-wasm/bench.mts` e `run-cases.sh`)
 
 | | giacjs 1.9.0 | build próprio 2.1.0 |
 |---|---:|---:|

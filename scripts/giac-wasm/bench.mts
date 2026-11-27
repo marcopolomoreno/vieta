@@ -1,7 +1,8 @@
-// Spike: mede um build do Giac WASM em Node (carga, memória, exceções, avaliação).
-// Uso: npx tsx spikes/giac-wasm/bench.mts <dir com giac.js+giac.wasm> [grupo]
+// Mede um build do Giac WASM em Node (carga, memória, exceções, avaliação).
+// Uso: npx tsx scripts/giac-wasm/bench.mts <dir com giac.js+giac.wasm> [grupo]
 // grupos: load | errors | oom | levels | odesolve | all (padrão)
 // Cada caso perigoso roda num processo novo (o abort mata o módulo).
+import v8 from 'node:v8'; v8.setFlagsFromString('--experimental-wasm-exnref'); // exceções exnref (build-giac.sh)
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';

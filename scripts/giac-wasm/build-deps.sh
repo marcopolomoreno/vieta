@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Spike: compila GMP e MPFR para WASM (Emscripten), estáticos, num prefixo próprio.
-# Uso: WORK=~/spike-giac ./spikes/giac-wasm/build-deps.sh
+# Compila GMP e MPFR para WASM (Emscripten), estáticos, num prefixo próprio (~2 min).
+# Chamado por scripts/setup-giac.sh. Uso: WORK=<pasta de trabalho> ./scripts/giac-wasm/build-deps.sh
 # Espera em $WORK/src-dl: gmp-6.3.0.tar.xz, mpfr-4.2.2.tar.xz; emsdk em $WORK/emsdk.
 set -euo pipefail
-WORK=${WORK:-$HOME/spike-giac}
+WORK=${WORK:?defina WORK}
 PREFIX=$WORK/prefix
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
 source "$WORK/emsdk/emsdk_env.sh" >/dev/null 2>&1

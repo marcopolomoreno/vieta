@@ -1,3 +1,4 @@
+import v8 from 'node:v8'; v8.setFlagsFromString('--experimental-wasm-exnref'); // exceções exnref (build-giac.sh)
 import { readFileSync } from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path'; import vm from 'node:vm';
 const dir = path.resolve(process.argv[2]); const g = globalThis as any; const log: string[] = [];
 await new Promise<void>((res) => { g.Module = { wasmBinary: readFileSync(path.join(dir,'giac.wasm')), print: (s: string)=>log.push(s), printErr: (s: string)=>log.push(s), onAbort: (r: unknown)=>console.log('ABORT', r), onRuntimeInitialized: ()=>res() };

@@ -5,14 +5,19 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import v8 from 'node:v8';
 import vm from 'node:vm';
 import { type GiacBinding, installWindowStub } from '../../src/kernel/engine';
 
 let cached: Promise<GiacBinding> | null = null;
 
+// O Giac é compilado com exceções WASM no formato exnref (scripts/giac-wasm/build-giac.sh), que o
+// Node 22 só aceita com esta opção. Ela vale para o processo todo e precisa vir antes de compilar.
+v8.setFlagsFromString('--experimental-wasm-exnref');
+
 export function loadGiacNode(): Promise<GiacBinding> {
   cached ??= new Promise((resolve, reject) => {
-    // CALC_GIAC_DIR: outro build do Giac (spike do build próprio, docs/spike-giac-wasm.md)
+    // CALC_GIAC_DIR: outro build do Giac (comparar versões; docs/spike-giac-wasm.md)
     const dir = path.resolve(process.env.CALC_GIAC_DIR ?? path.join(import.meta.dirname, '../../public/giac'));
     const g = globalThis as Record<string, unknown>;
     let log: string[] = [];

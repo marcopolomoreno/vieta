@@ -28,8 +28,8 @@ documentação de usuário. Falar em "comandos no estilo Maple" ou "compatível 
 | # | Decisão | Por quê | Alternativa guardada |
 |---|---|---|---|
 | D1 | **Tauri 2** + TypeScript/Vite, sem framework de UI | `.app` de ~9 MB, abre rápido, WebKit do sistema | — |
-| D2 | **Giac em WASM** (giacjs oficial, Giac 1.9.0) num **Web Worker** | Carrega em ~85 ms, nada de processo externo, mesmo código roda em Node para testes | Sidecar nativo (Giac stable 2026) se faltar desempenho ou funções; compilar Giac stable para WASM com Emscripten |
-| D3 | `.wasm` separado do base64 (`scripts/extract-wasm.mjs`) e carregado por streaming | Cola de 327 KB em vez de 19 MB; menos memória e parse | — |
+| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. No app: carga ~100 ms, página ~218 MB (1.9: ~170 MB). Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
+| D3 | `.wasm` separado do JS e carregado por streaming (o build próprio já sai assim; `scripts/extract-wasm.mjs` só para o giacjs 1.9) | Cola de ~70 KB; menos memória e parse | — |
 | D4 | Reiniciar e interromper = `worker.terminate()` + novo worker | WASM não tem cancelamento; o restart sai barato | — |
 | D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
 | D6 | Camada de compatibilidade **em TypeScript**, no worker: pré-processa a entrada Maple e pós-processa a saída do Giac | Uma tabela de shims fácil de estender e testável em Node | Shims escritos em linguagem Giac carregados no boot (dá para misturar) |
@@ -71,7 +71,7 @@ src/
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
                mw/xml.ts ✓ + mw/convert.ts ✓ (.mw XML), import.ts ✓ (abre qualquer formato)
 src-tauri/     read/write atômico, arquivos abertos pelo Finder ✓
-scripts/       setup-giac.sh ✓, extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓,
+scripts/       setup-giac.sh ✓, giac-wasm/ ✓ (build do Giac), extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓,
                run-sheet.mts ✓ (roda uma worksheet instrução a instrução), probe.mts ✓ (Giac cru)
 tests/         unit/ ✓, helpers/giac-node.ts ✓ (Giac em Node), fixtures/mws/ ✓, corpus/ (do usuário, fora do git)
 vendor/        giacjs baixado (gitignored, SHA-256 conferido)
@@ -106,7 +106,7 @@ protegidos ganham o sufixo `__`; o pós-processador desfaz os dois na saída.
 ## Comandos
 
 ```bash
-./scripts/setup-giac.sh          # baixa e prepara o Giac
+./scripts/setup-giac.sh          # compila o Giac 2.1 em public/giac (1ª vez ~5 min, em ~/.cache/calc-giac)
 npm install
 npx tauri dev                     # desenvolvimento
 npx tauri build --bundles app,dmg # .app/.dmg sem assinatura
@@ -119,6 +119,12 @@ mexer no visual; configuração em `.claude/launch.json`.
 
 ## Armadilhas conhecidas
 
+- **Exceções exnref**: o Node 22 só carrega o `.wasm` com `--experimental-wasm-exnref`;
+  `tests/helpers/giac-node.ts` liga a opção por `v8.setFlagsFromString` (vale para testes, corpus e
+  scripts que usam o carregador). Scripts que carregam o Giac por conta própria fazem o mesmo.
+- `giac_stable.tgz` muda quando o autor publica um stable novo: o SHA-256 em `setup-giac.sh` e
+  `build-giac.sh` falha de propósito; conferir e atualizar os dois.
+- Recursão infinita ainda trava o worker (não é exceção): o Interromper (D4) resolve.
 - `giac.js` cria muitas globais (`out`, `err`, `Module`); o código do worker vai numa IIFE.
 - Em Node, carregar `giacwasm.js` com `vm.runInThisContext` e definir `require`,
   `__dirname`, `__filename` globais (o `require` comum sombreia o `Module`).
@@ -149,7 +155,7 @@ mexer no visual; configuração em `.claude/launch.json`.
   digitadas rápido chegam fora de ordem no WebKit. Digitar devagar (0,1 s por tecla) para testar.
 - Atalhos `⌘.` e `⌘]` não chegam à página no navegador (o browser captura); no app nativo
   quem trata é o menu.
-- **O `caseval` do giacjs avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`). Toda instrução vai
+- **O `caseval` do Giac (1.9 e 2.1) avalia um nível só** (`a:=b+1; b:=5; a` → `b+1`). Toda instrução vai
   como `eval(...)` e o lado direito das atribuições do nível de cima como `eval(rhs)`.
 - **Tabelas do Giac**: entrada ausente vale 0 e guardar 0 apaga a entrada. Por isso as
   leituras/escritas `N[i]` passam por `calc_ix`/`calc_set` (`compat/indexed.ts`), que usam o

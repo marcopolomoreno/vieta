@@ -1,26 +1,36 @@
 #!/usr/bin/env bash
-# Spike: compila o Giac stable (2.1.0) para WASM com exceções C++ nativas do WASM
-# (-fwasm-exceptions) e memória que cresce. Depende de build-deps.sh (GMP/MPFR em $WORK/prefix).
-# Uso: WORK=~/spike-giac ./spikes/giac-wasm/build-giac.sh [saída]   (padrão: $WORK/out)
-# Espera em $WORK/src-dl: giac_stable.tgz (site do B. Parisse).
+# Compila o Giac stable (2.1.0) para WASM com exceções C++ capturáveis e memória que cresce.
+# Depende de build-deps.sh (GMP/MPFR em $WORK/prefix). Chamado por scripts/setup-giac.sh.
+# Uso: WORK=<pasta de trabalho> ./scripts/giac-wasm/build-giac.sh <saída>
+#
+# Exceções (EH): o padrão é o formato exnref das exceções WASM. No WebKit as exceções "legadas"
+# (-fwasm-exceptions sozinho) dobram a memória da página e as emuladas em JS (-fexceptions)
+# deixam o .wasm 40% maior e o expand 2,5x mais lento; sem exceções, qualquer erro interno do
+# Giac derruba o kernel. Medições em docs/spike-giac-wasm.md, seção 6.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-WORK=${WORK:-$HOME/spike-giac}
-OUT=${1:-$WORK/out}
+WORK=${WORK:?defina WORK}
+OUT=${1:?pasta de saída}
 PREFIX=$WORK/prefix
 JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
-EH=${EH:--fwasm-exceptions}       # ou "-fexceptions" (exceções emuladas em JS, mais lento)
+EH=${EH:--fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0}
 OPT=${OPT:--O2}
+GIAC_SHA=cdec29897d6a55f9e53f82285ffd85cd82bcaba0bd90a494f710be002bd73f57
 source "$WORK/emsdk/emsdk_env.sh" >/dev/null 2>&1
 
 cd "$WORK/src-dl"
-echo "cdec29897d6a55f9e53f82285ffd85cd82bcaba0bd90a494f710be002bd73f57  giac_stable.tgz" | shasum -a 256 -c -
+echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
+  echo "giac_stable.tgz mudou: o autor publicou um stable novo. Conferir e atualizar GIAC_SHA." >&2
+  exit 1
+}
 
-if [ ! -f "$WORK/build/giac/src/.libs/libgiac.a" ]; then
-  rm -rf "$WORK/build/giac" && mkdir -p "$WORK/build/giac"
-  tar xzf giac_stable.tgz -C "$WORK/build/giac" --strip-components 1
-  cd "$WORK/build/giac"
-  make distclean >/dev/null 2>&1 || true
+SRC=$WORK/build/giac
+STAMP="$OPT $EH $GIAC_SHA"
+# o libgiac.a só vale para as mesmas opções de compilação
+if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
+  rm -rf "$SRC" && mkdir -p "$SRC"
+  tar xzf giac_stable.tgz -C "$SRC" --strip-components 1
+  cd "$SRC"
   emconfigure ./configure --host=none --build="$(./config.guess)" --disable-shared --enable-static \
     --disable-gui --disable-fltk --disable-ntl --disable-pari --disable-gsl --disable-lapack \
     --disable-ecm --disable-bernmm --disable-glpk --disable-ao --disable-samplerate --disable-curl \
@@ -39,17 +49,27 @@ if [ ! -f "$WORK/build/giac/src/.libs/libgiac.a" ]; then
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure
   emmake make -j"$JOBS" AUTOCONF=: AUTOMAKE=: ACLOCAL=: AUTOHEADER=: libgiac.la >../../giac-make.log 2>&1
+  echo "$STAMP" >"$SRC/.calc-flags"
 fi
 
 mkdir -p "$OUT"
-cd "$WORK/build/giac/src"
+cd "$SRC/src"
+# shellcheck disable=SC2086  # $OPT e $EH são listas de opções
 em++ $OPT $EH -c "$HERE/stubs.cc" -o "$WORK/build/stubs.o"
 # Mesma interface do giacjs 1.9: script clássico com Module global, cwrap('caseval'), HEAP8.
+# shellcheck disable=SC2086
 em++ $OPT $EH "$WORK/build/stubs.o" .libs/libgiac.a "$PREFIX/lib/libmpfr.a" "$PREFIX/lib/libgmp.a" \
   -o "$OUT/giac.js" \
   -sEXPORTED_FUNCTIONS=_caseval -sEXPORTED_RUNTIME_METHODS=cwrap,HEAP8 \
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=5MB \
   -sENVIRONMENT=web,worker,node -sFILESYSTEM=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 \
-  -sWASM_BIGINT=1 2>"$WORK/build/giac-link.log"
-cp "$WORK/build/giac/COPYING" "$OUT/LICENSE"
+  2>"$WORK/build/giac-link.log"
+# licenças: Giac GPL-3.0-or-later; GMP e MPFR LGPL-3.0-or-later (ligadas estaticamente)
+{
+  cat "$SRC/COPYING"
+  printf '\n\n==== GMP 6.3.0 (LGPL-3.0-or-later / GPL-2.0-or-later) ====\n\n'
+  cat "$WORK/build/gmp-6.3.0/COPYING.LESSERv3"
+  printf '\n\n==== MPFR 4.2.2 (LGPL-3.0-or-later) ====\n\n'
+  cat "$WORK/build/mpfr-4.2.2/COPYING.LESSER"
+} >"$OUT/LICENSE"
 ls -l "$OUT"

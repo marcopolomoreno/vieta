@@ -21,6 +21,14 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('solve(x^2-2=0,x);')).toMatchObject({ kind: 'math', text: '-sqrt(2),sqrt(2)' });
   });
 
+  it('erro interno do Giac (exceção C++) não derruba o kernel (Giac 2.1, exceções exnref)', () => {
+    // no giacjs 1.9 este linsolve abortava o módulo inteiro
+    const out = one('linsolve([seq(add((i+j)^2*x[j],j=1..8)=i,i=1..8)],[seq(x[j],j=1..8)]);');
+    expect(out).toMatchObject({ kind: 'math' });
+    expect(one('int(exp(-x^2)*sin(x)^x, x=0..infinity);').kind).not.toBe('error');
+    expect(one('1+1;')).toMatchObject({ text: '2' });
+  });
+
   it('não mostra o valor aproximado que o caseval acrescenta', () => {
     expect(one('3/4;')).toMatchObject({ kind: 'math', text: '3/4', latex: '\\frac{3}{4}' });
   });
