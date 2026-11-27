@@ -141,8 +141,8 @@ function colorOf(n: Node, ev: Evaluator): string | undefined {
 }
 
 /** `color=` como lista de cores, uma por curva (uma cor só vale para todas). */
-function colorList(opts: Options, ev: Evaluator): string[] | undefined {
-  const n = opts.get('color');
+function colorList(opts: Options, ev: Evaluator, name = 'color'): string[] | undefined {
+  const n = opts.get(name);
   if (!n) return undefined;
   const items = n.t === 'list' || n.t === 'set' ? n.items : [n];
   const cs = items.map((i) => colorOf(i, ev)).filter((c): c is string => c !== undefined);
@@ -764,15 +764,23 @@ function giacJson(raw: string): unknown {
   }
 }
 
-function buildOdeplot(pos: Arg[], opts: Options, ev: Evaluator): PlotFrame {
-  const id = pos[0] ? odeId(pos[0]) : null;
-  if (id === null) throw new PlotError('the first argument must be the result of dsolve(..., numeric)');
+interface Trajectory {
+  t0: number;
+  tname: string;
+  /** Nomes do estado no Giac (calc_x_0, calc_x_1, ...). */
+  names: string[];
+  /** [t, [estado]] do início ao fim da faixa pedida. */
+  pts: [number, number[]][];
+}
+
+/** Trajetória do sistema n de dsolve numérico na faixa (ou de t0 a t0+10). */
+function odeTrajectory(id: number, range: Range | undefined, ev: Evaluator): Trajectory & { range: Range } {
   const info = giacJson(ev.giac(`[${P}odes[${id}][4], size(${P}odes[${id}][3])]`)) as [number, number];
   const t0 = info[0];
   const names = unquoteGiac(ev.giac(`string(${P}odes[${id}][3])`)).replace(/^\[|\]$/g, '').split(',');
   const tname = unquoteGiac(ev.giac(`string(${P}odes[${id}][2])`));
-  const range = anyRange(pos[2]?.node, ev) ?? [t0, t0 + 10];
-  // trajetória: do t0 até cada extremo (o odesolve com `curve` devolve os passos do RK45)
+  const r: Range = range ?? [t0, t0 + 10];
+  // do t0 até cada extremo (o odesolve com `curve` devolve os passos do RK45)
   const traj: [number, number[]][] = [];
   const leg = (b: number) => {
     const tol = 1e-9 * Math.max(1, Math.abs(b));
@@ -784,11 +792,16 @@ function buildOdeplot(pos: Arg[], opts: Options, ev: Evaluator): PlotFrame {
     }
     return pts;
   };
-  if (range[0] < t0) traj.push(...leg(range[0]).reverse());
-  if (range[1] > t0) traj.push(...leg(range[1]).slice(range[0] < t0 ? 1 : 0));
-  else if (traj.length === 0) traj.push([t0, []]);
-  const eps = 1e-9 * Math.max(1, Math.abs(range[0]), Math.abs(range[1])); // o Giac imprime 10 dígitos
-  const inRange = traj.filter(([t]) => t >= range[0] - eps && t <= range[1] + eps);
+  if (r[0] < t0) traj.push(...leg(r[0]).reverse());
+  if (r[1] > t0) traj.push(...leg(r[1]).slice(r[0] < t0 ? 1 : 0));
+  const eps = 1e-9 * Math.max(1, Math.abs(r[0]), Math.abs(r[1])); // o Giac imprime 10 dígitos
+  return { t0, tname, names, range: r, pts: traj.filter(([t]) => t >= r[0] - eps && t <= r[1] + eps) };
+}
+
+function buildOdeplot(pos: Arg[], opts: Options, ev: Evaluator): PlotFrame {
+  const id = pos[0] ? odeId(pos[0]) : null;
+  if (id === null) throw new PlotError('the first argument must be the result of dsolve(..., numeric)');
+  const { tname, names, pts: inRange } = odeTrajectory(id, anyRange(pos[2]?.node, ev), ev);
   // especificação: [t, x(t)], [x(t), y(t)], [[t, x(t)], [t, y(t)]] ou [t, x(t), y(t)] (3D)
   const spec = pos[1]?.node;
   if (spec?.t !== 'list') throw new PlotError('expecting a list such as [t, x(t)]');
@@ -814,6 +827,207 @@ function buildOdeplot(pos: Arg[], opts: Options, ev: Evaluator): PlotFrame {
   p.curves = fns.map((fs, k) => makeCurve(values(fs), style, k, fns.length));
   const first = curves[0] as Extract<Node, { t: 'list' }>;
   p.labels = first.items.map((n) => labelOf(n)) as [string, string];
+  applyFrameOptions(p, opts, ev);
+  return p;
+}
+
+// ---------------------------------------------------------------- DEtools
+
+/** `y(0)=1`, `D(y)(0)=0` (que o Giac imprime como `(function_diff(y))(0)`) → [j, ordem, ponto, valor]. */
+function initialOf(n: Node, fs: string[]): string | null {
+  if (n.t !== 'bin' || n.op !== '=' || n.l.t !== 'call' || n.l.args.length !== 1) return null;
+  let f = n.l.f;
+  let order = 0;
+  while (f.t === 'call' && f.f.t === 'name' && (f.f.v === 'function_diff' || f.f.v === 'D') && f.args.length === 1) {
+    order++;
+    f = f.args[0];
+  }
+  if (f.t !== 'name') return null;
+  const j = fs.indexOf(f.v);
+  if (j < 0) return null;
+  return `[${j + 1},${order},${printNode(n.l.args[0])},${printNode(n.r)}]`;
+}
+
+/**
+ * DEplot / phaseportrait / dfieldplot: campo de direções (sistemas de 1ª ordem com uma ou
+ * duas funções) e curvas solução a partir das condições iniciais.
+ */
+function buildDEplot(pos: Arg[], opts: Options, ev: Evaluator, field: boolean): Plot2D {
+  const eqNode = pos[0]?.node, varsNode = pos[1]?.node;
+  if (!eqNode || !varsNode) throw new PlotError('expecting the differential equations and the unknown functions');
+  const eqs = eqNode.t === 'set' || eqNode.t === 'list' ? eqNode.items : [eqNode];
+  const fnodes = varsNode.t === 'set' || varsNode.t === 'list' ? varsNode.items : [varsNode];
+  const fs: string[] = [];
+  let t = '';
+  for (const f of fnodes) {
+    if (f.t !== 'call' || f.f.t !== 'name' || f.args.length !== 1 || f.args[0].t !== 'name') throw new PlotError('the unknowns must be functions such as y(x)');
+    fs.push(f.f.v);
+    t = f.args[0].v;
+  }
+  const tr = namedRange(pos[2]?.node);
+  const T = tr ? rangeValues(tr.lo, tr.hi, ev) : undefined;
+  const ranges = new Map<string, Range>();
+  const inits: Node[][] = [];
+  for (const raw of pos.slice(3)) {
+    // as condições iniciais chegam como texto (ver compat/shims/plots.ts)
+    const a = raw.node?.t === 'str' && raw.node.v.trim().startsWith('[') ? { ...raw, node: parseGiac(raw.node.v) } : raw;
+    const nr = namedRange(a.node);
+    if (nr) ranges.set(nr.v, rangeValues(nr.lo, nr.hi, ev));
+    else if (a.node?.t === 'list' || a.node?.t === 'set') {
+      for (const it of a.node.items) inits.push(it.t === 'list' || it.t === 'set' ? it.items : [it]);
+    }
+  }
+  const system = (ics: string[]) => {
+    const r = ev.giac(`${P}dsnum([${eqs.map(printNode).join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],2)`);
+    const id = Number(r);
+    if (!Number.isInteger(id)) throw new PlotError(r.replace(/^GIAC_ERROR:\s*/, '').replace(/.*Error:\s*/s, '').trim() || 'unable to convert the equations to a first order system');
+    return id;
+  };
+  const icsOf = (init: Node[]): string[] => {
+    // forma antiga: [t0, y0] ou [t0, x0, y0]
+    if (init.every((n) => compileNode(n, []) !== null) && init.length === fs.length + 1) {
+      return fs.map((_, j) => `[${j + 1},0,${printNode(init[0])},${printNode(init[j + 1])}]`);
+    }
+    return init.map((n) => {
+      const ic = initialOf(n, fs);
+      if (!ic) throw new PlotError(`invalid initial condition ${printNode(n)}`);
+      return ic;
+    });
+  };
+  const trajectories = inits.map((init) => odeTrajectory(system(icsOf(init)), T, ev));
+  const base = trajectories.length > 0 ? null : system([]);
+  const names = trajectories[0]?.names ?? unquoteGiac(ev.giac(`string(${P}odes[${base}][3])`)).replace(/^\[|\]$/g, '').split(',');
+  const tname = t;
+
+  // cena: [t, y] para uma função, [x, y] para sistemas
+  const sceneNode = opts.get('scene');
+  const scene = sceneNode?.t === 'list' ? sceneNode.items.map((n) => (n.t === 'call' && n.f.t === 'name' ? n.f.v : n.t === 'name' ? n.v : '')) : fs.length === 1 ? [tname, fs[0]] : [fs[0], fs[1]];
+  const coord = (name: string): ((tt: number, y: number[]) => number) => {
+    if (name === tname) return (tt) => tt;
+    const k = names.indexOf(`${P}${name}_0`);
+    if (k < 0) throw new PlotError(`${name} is not one of the unknowns`);
+    return (_tt, y) => y[k];
+  };
+  const [cx, cy] = scene.map(coord);
+  const lineColors = colorList(opts, ev, 'linecolor');
+  const style = curveStyle(opts, ev, 'line');
+  const curves: Curve[] = trajectories.map((tj, k) => {
+    const xy = tj.pts.flatMap(([tt, y]) => [cx(tt, y), cy(tt, y)]);
+    return { ...makeCurve(xy, style, k, trajectories.length), color: lineColors ? lineColors[Math.min(k, lineColors.length - 1)] : '#0000FF' };
+  });
+
+  // região: faixas dadas ou a extensão das curvas
+  const extent = (f: (c: Curve) => number[]): Range | undefined => {
+    const v = curves.flatMap(f).filter(Number.isFinite);
+    return v.length > 0 ? [Math.min(...v), Math.max(...v)] : undefined;
+  };
+  const X = ranges.get(scene[0]) ?? (scene[0] === tname ? T : undefined) ?? extent((c) => c.xy.filter((_, i) => i % 2 === 0));
+  const Y = ranges.get(scene[1]) ?? extent((c) => c.xy.filter((_, i) => i % 2 === 1));
+  const p = emptyPlot2D();
+  p.labels = [scene[0], scene[1]];
+  if (ranges.has(scene[0]) || scene[0] === tname) p.view.x = X;
+  if (ranges.has(scene[1])) p.view.y = Y;
+
+  const arrowsWord = opts.word('arrows') ?? 'small';
+  const firstOrder = names.every((n) => n.endsWith('_0'));
+  if (field && arrowsWord !== 'none' && firstOrder && fs.length <= 2 && X && Y) {
+    const sysId = base ?? lastOdeId(ev);
+    const F = parseGiac(unquoteGiac(ev.giac(`string(${P}odes[${sysId}][1])`)));
+    if (F.t !== 'list') throw new PlotError('unable to build the direction field');
+    const fns = F.items.map((n) => compileNode(n, [tname, ...names]));
+    if (fns.every((f): f is NumFn => f !== null)) {
+      const tFix = T?.[0] ?? 0;
+      const dir = (x: number, y: number): [number, number] => {
+        if (fs.length === 1) return [1, fns[0](x, y)];
+        const state = scene[0] === fs[0] ? [x, y] : [y, x];
+        const v = [fns[0](tFix, ...state), fns[1](tFix, ...state)];
+        return scene[0] === fs[0] ? [v[0], v[1]] : [v[1], v[0]];
+      };
+      const dg = opts.get('dirgrid');
+      const [nx, ny] = dg?.t === 'list' ? [ev.number(dg.items[0]), ev.number(dg.items[1])].map(Math.round) : [20, 20];
+      const hx = (X[1] - X[0]) / nx, hy = (Y[1] - Y[0]) / ny;
+      const len = arrowsWord === 'large' ? 0.95 : arrowsWord === 'medium' ? 0.85 : 0.7;
+      const xy: number[] = [];
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const x = X[0] + (i + 0.5) * hx, y = Y[0] + (j + 0.5) * hy;
+        const [dx, dy] = dir(x, y);
+        const n = Math.hypot(dx / hx, dy / hy);
+        if (!(n > 0) || !Number.isFinite(n)) continue;
+        const ux = (dx / n) * len, uy = (dy / n) * len;
+        if (arrowsWord === 'line') xy.push(x - ux * hx / 2, y - uy * hy / 2, x + ux * hx / 2, y + uy * hy / 2, NaN, NaN);
+        else xy.push(...arrowsXY(x - (ux * hx) / 2, y - (uy * hy) / 2, ux * hx, uy * hy, hx, hy));
+      }
+      const arrowColor = colorList(opts, ev)?.[0] ?? '#FF0000';
+      p.curves.push({ ...makeCurve(xy, { ...style, linestyle: 'solid', thickness: 0 }, 0, 1), color: arrowColor });
+    }
+  }
+  p.curves.push(...curves);
+  applyFrameOptions(p, opts, ev);
+  return p;
+}
+
+/** Número do último sistema guardado por dsolve numérico. */
+function lastOdeId(ev: Evaluator): number {
+  return Number(ev.giac(`size(${P}odes)`));
+}
+
+/** complexplot(f(x), x=a..b): parte real × parte imaginária; ou uma lista de números complexos. */
+function buildComplexplot(pos: Arg[], opts: Options, ev: Evaluator): Plot2D {
+  const n = pos[0]?.node;
+  if (!n) throw new PlotError('expecting a complex expression');
+  const re = (e: Node): Node => ({ t: 'call', f: { t: 'name', v: 're' }, args: [e] });
+  const im = (e: Node): Node => ({ t: 'call', f: { t: 'name', v: 'im' }, args: [e] });
+  const xr = namedRange(pos[1]?.node);
+  if (!xr) {
+    if (n.t !== 'list') throw new PlotError('expecting a range x = a..b');
+    const p = emptyPlot2D();
+    p.curves = [makeCurve(n.items.flatMap((z) => [ev.number(re(z)), ev.number(im(z))]), curveStyle(opts, ev, 'line'), 0, 1)];
+    applyFrameOptions(p, opts, ev);
+    return p;
+  }
+  const param: Node = { t: 'list', items: [re(n), im(n), pos[1].node!] };
+  return buildPlot2D([{ text: printNode(param), isString: false, node: param }], opts, ev);
+}
+
+function buildDensity(pos: Arg[], opts: Options, ev: Evaluator): Plot2D {
+  const p = emptyPlot2D();
+  const xr = namedRange(pos[1]?.node);
+  const yr = namedRange(pos[2]?.node);
+  if (!xr || !yr || !pos[0].node) throw new PlotError('expecting an expression and ranges x = a..b, y = c..d');
+  const X = rangeValues(xr.lo, xr.hi, ev);
+  const Y = rangeValues(yr.lo, yr.hi, ev);
+  const [nx, ny] = grid2(opts, ev, 25);
+  const hx = (X[1] - X[0]) / nx, hy = (Y[1] - Y[0]) / ny;
+  const centers: [number, number][] = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) centers.push([X[0] + (i + 0.5) * hx, Y[0] + (j + 0.5) * hy]);
+  const vals = ev.fn2(pos[0].node, xr.v, yr.v)(centers);
+  const fin = vals.filter(Number.isFinite);
+  const lo = Math.min(...fin), hi = Math.max(...fin);
+  const colorstyle = opts.word('colorstyle');
+  p.curves = centers.flatMap(([x, y], k) => {
+    const v = vals[k];
+    if (!Number.isFinite(v)) return [];
+    const t = (v - lo) / (hi - lo || 1);
+    const color = colorstyle === 'hue' ? hsv(0.75 * (1 - t)) : hex(t, t, t);
+    const xy = [x - hx / 2, y - hy / 2, x + hx / 2, y - hy / 2, x + hx / 2, y + hy / 2, x - hx / 2, y + hy / 2];
+    return [{ style: 'polygon' as const, xy, color, thickness: 0, linestyle: 'solid' as const, symbol: 'point' as const, symbolsize: 1, outline: false }];
+  });
+  p.labels = [xr.v, yr.v];
+  p.view = { x: X, y: Y };
+  applyFrameOptions(p, opts, ev);
+  return p;
+}
+
+/** arrow(u, v): seta de u até u + v (só v: a partir da origem). */
+function buildArrow(pos: Arg[], opts: Options, ev: Evaluator): Plot2D {
+  const vec = (a: Arg | undefined): [number, number] | null => (a?.node?.t === 'list' && a.node.items.length === 2 ? [ev.number(a.node.items[0]), ev.number(a.node.items[1])] : null);
+  const u = vec(pos[0]);
+  const v = vec(pos[1]);
+  if (!u) throw new PlotError('expecting a vector [a, b]');
+  const [base, dir] = v ? [u, v] : [[0, 0] as [number, number], u];
+  const len = Math.hypot(dir[0], dir[1]) || 1;
+  const p = emptyPlot2D();
+  p.curves = [makeCurve(arrowsXY(base[0], base[1], dir[0], dir[1], len, len), curveStyle(opts, ev, 'line'), 0, 1)];
   applyFrameOptions(p, opts, ev);
   return p;
 }
@@ -1080,6 +1294,12 @@ function buildKind(kind: string, args: Arg[], _ctx: { insequence: boolean }, ev:
     case 'polygonplot': return one(buildPolygon(pos, opts, ev));
     case 'implicitplot': return one(buildImplicit(pos, opts, ev));
     case 'contourplot': return one(buildContour(pos, opts, ev));
+    case 'densityplot': return one(buildDensity(pos, opts, ev));
+    case 'complexplot': return one(buildComplexplot(pos, opts, ev));
+    case 'arrow': return one(buildArrow(pos, opts, ev));
+    case 'DEplot':
+    case 'phaseportrait':
+    case 'dfieldplot': return one(buildDEplot(pos, opts, ev, true));
     case 'fieldplot': return one(buildField(pos, opts, ev, false));
     case 'gradplot': return one(buildField(pos, opts, ev, true));
     case 'odeplot': return one(buildOdeplot(pos, opts, ev));

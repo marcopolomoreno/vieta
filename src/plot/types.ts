@@ -20,6 +20,8 @@ export interface Curve {
   symbol: Symbol;
   symbolsize: number;
   legend?: string;
+  /** Polígono: contorno preto (padrão) ou só o preenchimento (densityplot). */
+  outline?: boolean;
 }
 
 export interface Text2D {

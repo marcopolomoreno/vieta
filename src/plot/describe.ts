@@ -27,6 +27,8 @@ function frame(f: PlotFrame): string {
       return `${c.style} ${c.color} ${ends}`;
     });
     for (const t of f.texts) parts.push(`text "${t.text}" (${r(t.x)},${r(t.y)})`);
+    // densityplot e afins: centenas de células
+    if (parts.length > 6) return `plot2d[${parts.slice(0, 2).join('; ')}; ... +${parts.length - 2}]`;
     return `plot2d[${parts.join('; ')}]`;
   }
   const parts = f.surfaces.map((s) => {

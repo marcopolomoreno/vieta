@@ -233,7 +233,9 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot2D, bounds: Bounds): Sc
   const xt = f.log.x ? logTicks(x[0], x[1]) : niceTicks(x[0], x[1], Math.max(3, Math.round(box.width / 55)));
   const yt = f.log.y ? logTicks(y[0], y[1]) : niceTicks(y[0], y[1], Math.max(3, Math.round(box.height / 45)));
   if (f.gridlines) drawGrid(ctx, s, xt, yt);
-  drawAxes(ctx, f, s, xt, yt);
+  // polígonos preenchidos (densityplot) tapariam os eixos: aí os eixos vêm por cima
+  const filled = f.curves.some((c) => c.style === 'polygon');
+  if (!filled) drawAxes(ctx, f, s, xt, yt);
 
   ctx.save();
   ctx.beginPath();
@@ -241,6 +243,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot2D, bounds: Bounds): Sc
   ctx.clip();
   for (const c of f.curves) drawCurve(ctx, c, m.px, m.py);
   ctx.restore();
+  if (filled) drawAxes(ctx, f, s, xt, yt);
 
   for (const t of f.texts) {
     ctx.fillStyle = t.color;
@@ -356,6 +359,14 @@ function drawCurve(ctx: CanvasRenderingContext2D, c: Curve, px: (x: number) => n
   }
   if (c.style === 'polygon') {
     ctx.closePath();
+    if (c.outline === false) {
+      ctx.fill();
+      ctx.setLineDash([]);
+      // a borda da mesma cor tapa as frestas de antialiasing entre células vizinhas
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+      return;
+    }
     ctx.globalAlpha = 0.85;
     ctx.fill();
     ctx.globalAlpha = 1;

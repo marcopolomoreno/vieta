@@ -20,7 +20,9 @@ const COMMANDS: [string, string | undefined][] = [
   ['pointplot', 'plots'], ['pointplot3d', 'plots'], ['listplot', 'plots'], ['polarplot', 'plots'],
   ['implicitplot', 'plots'], ['odeplot', 'plots'], ['fieldplot', 'plots'], ['gradplot', 'plots'],
   ['textplot', 'plots'], ['polygonplot', 'plots'], ['logplot', 'plots'], ['semilogplot', 'plots'],
-  ['loglogplot', 'plots'], ['spacecurve', 'plots'], ['contourplot', 'plots'],
+  ['loglogplot', 'plots'], ['spacecurve', 'plots'], ['contourplot', 'plots'], ['densityplot', 'plots'],
+  ['complexplot', 'plots'], ['arrow', 'plots'],
+  ['DEplot', 'DEtools'], ['phaseportrait', 'DEtools'], ['dfieldplot', 'DEtools'],
 ];
 
 export const PLOT_KINDS = new Set(COMMANDS.map(([c]) => c));
@@ -43,7 +45,9 @@ const DEFINE = `${P}np := 0;
 
 /**
  * dsolve numérico. eqs: equações (sem condições iniciais); fs: funções [x, y]; ics: listas
- * [j, ordem, ponto, valor] da função fs[j]. Para cada função, troca diff(f(t),t,k) por
+ * [j, ordem, ponto, valor] da função fs[j]. listproc: 0 = procedimento sol(t); 1 = lista de
+ * procedimentos (output=listprocedure); 2 = só o número do sistema, com condições que faltam
+ * valendo 0 (DEplot, que pode desenhar o campo sem curvas). Para cada função, troca diff(f(t),t,k) por
  * calc_f_k, isola as derivadas mais altas e guarda o sistema de 1ª ordem em calc_odes.
  */
 const ODE_DEFINE = `${P}odes := [];
@@ -79,12 +83,15 @@ const ODE_DEFINE = `${P}odes := [];
       for k from 0 to ord[j] - 1 do
         v := undef;
         for c in ics do if c[1] = j and c[2] = k then v := evalf(c[4]); t0 := evalf(c[3]) fi od;
-        if v = undef then error "missing initial condition for " + string(fs[j]) fi;
+        if v = undef then
+          if listproc = 2 then v := 0 else error "missing initial condition for " + string(fs[j]) fi
+        fi;
         Y0 := [op(Y0), v]
       od
     od;
     ${P}odes := [op(${P}odes), [F, t, Y, t0, Y0, fs, ord]];
     n := size(${P}odes);
+    if listproc = 2 then return n fi;
     if listproc = 0 then return expr(cat("(${P}arg)->${P}odeval(", n, ",${P}arg)")) fi;
     R := [t = expr("(${P}arg)->${P}arg")]; p := 1;
     for j from 1 to size(fs) do
@@ -153,7 +160,15 @@ function quoteWords(arg: string): string {
   return m[0] + value;
 }
 
-const plotCall = (kind: string) => (args: string[]) => `${P}plot("${kind}",[${args.map(quoteWords).join(',')}])`;
+/**
+ * Condições iniciais do DEplot (`[[x(0)=1, y(0)=0]]`) vão sem avaliar, como texto: no Giac
+ * `x(0)` vira 0 quando x é a variável padrão.
+ */
+const DE_COMMANDS = new Set(['DEplot', 'phaseportrait', 'dfieldplot']);
+const quoteInits = (a: string, i: number) => (i >= 3 && /^\s*\[/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+
+const plotCall = (kind: string) => (args: string[]) =>
+  `${P}plot("${kind}",[${args.map(quoteWords).map((a, i) => (DE_COMMANDS.has(kind) ? quoteInits(a, i) : a)).join(',')}])`;
 
 /** Testes de ouro: o gráfico resumido por `plot/describe.ts`. */
 const EXAMPLES: Record<string, [string, string][]> = {
@@ -196,6 +211,16 @@ const EXAMPLES: Record<string, [string, string][]> = {
   semilogplot: [['semilogplot(x, x=1..100);', 'plot2d[line #FF0000 (1,1)..(100,100)]']],
   loglogplot: [['loglogplot(x^2, x=1..10);', 'plot2d[line #FF0000 (1,1)..(10,100)]']],
   spacecurve: [['spacecurve([cos(t), sin(t), t], t=0..2*Pi);', 'plot3d[line #FF0000 (1,0,0)..(1,0,6.28)]']],
+  densityplot: [['densityplot(x*y, x=0..1, y=0..1, grid=[3,3]);', 'plot2d[polygon #000000 (0,0)..(0,0.333); polygon #151515 (0.333,0)..(0.333,0.333); ... +7]']],
+  complexplot: [['complexplot(x+I*x^2, x=0..1);', 'plot2d[line #FF0000 (0,0)..(1,1)]'], ['complexplot([1+I, 2-I]);', 'plot2d[line #FF0000 (1,1)..(2,-1)]']],
+  arrow: [['arrow([1,1],[1,0]);', 'plot2d[line #FF0000 (1,1)..(1.7,0.85)]']],
+  DEplot: [
+    ['DEplot(diff(y(x),x)=x-y(x), y(x), x=0..3, [[y(0)=1]], y=-1..3, dirgrid=[2,2]);', 'plot2d[line #FF0000 (0.0636,-0.686)..(2.62,1.79); line #0000FF (0,1)..(3,2.1)]'],
+    ['DEplot({diff(x(t),t)=y(t), diff(y(t),t)=-x(t)}, [x(t),y(t)], t=0..Pi, [[x(0)=1,y(0)=0]], arrows=NONE, linecolor=black);', 'plot2d[line #000000 (1,0)..(-1,0)]'],
+    ['DEplot(diff(y(x),x,x)=-y(x), y(x), x=0..Pi, [[y(0)=0, D(y)(0)=1]]);', 'plot2d[line #0000FF (0,0)..(3.14,0)]'],
+  ],
+  phaseportrait: [['phaseportrait(diff(y(x),x)=-y(x), y(x), x=0..2, [[0,1]], arrows=NONE);', 'plot2d[line #0000FF (0,1)..(2,0.135)]']],
+  dfieldplot: [['dfieldplot(diff(y(x),x)=1, y(x), x=0..1, y=0..1, dirgrid=[1,1]);', 'plot2d[line #FF0000 (0.253,0.253)..(0.673,0.525)]']],
   contourplot: [['contourplot(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot2d[line #000000 (0,1)..(1,0)]']],
 };
 
