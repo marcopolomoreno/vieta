@@ -13,6 +13,8 @@ export interface ViewHandlers {
   changed(): void;
   /** Backspace numa entrada/parágrafo vazio. */
   deleteEmpty(id: string): void;
+  /** Delete/Backspace com uma seleção que atravessa vários itens. */
+  deleteItems(ids: Set<string>): void;
   toggleSection(id: string): void;
 }
 
@@ -26,7 +28,52 @@ export class WorksheetView {
   constructor(
     private readonly root: HTMLElement,
     private readonly h: ViewHandlers,
-  ) {}
+  ) {
+    // captura: a seleção pode começar numa saída e o foco ficar num editor de antes
+    document.addEventListener('keydown', (e) => {
+      if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      const ids = this.selectedItems();
+      if (!ids) return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.getSelection()?.removeAllRanges();
+      this.h.deleteItems(ids);
+    }, true);
+  }
+
+  /**
+   * Itens cobertos por uma seleção feita com o mouse através da worksheet: todos os que ela
+   * toca quando são dois ou mais, ou um só se estiver inteiro dentro dela. Seção só entra
+   * inteira; senão contam os filhos. `null` = seleção comum (texto de um editor ou de uma
+   * saída), que fica com o comportamento normal.
+   */
+  selectedItems(): Set<string> | null {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+    // texto selecionado dentro de uma entrada: edição comum
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement && active.selectionStart !== active.selectionEnd) return null;
+    const range = sel.getRangeAt(0);
+    const anc = range.commonAncestorContainer;
+    const ancEl = anc instanceof Element ? anc : anc.parentElement;
+    if (!ancEl || !this.root.contains(ancEl) || ancEl.closest('[data-editor]')) return null;
+    const touched: string[] = [];
+    let whole = false;
+    const visit = (els: Iterable<Element>) => {
+      for (const el of els) {
+        if (!(el instanceof HTMLElement) || !el.dataset.id || !touches(range, el)) continue;
+        const inside = contains(range, el);
+        if (el.classList.contains('ws-section') && !inside) {
+          visit(el.querySelector(':scope > .ws-section-body')?.children ?? []);
+          continue;
+        }
+        touched.push(el.dataset.id);
+        whole ||= inside;
+      }
+    };
+    visit(this.root.children);
+    return touched.length >= 2 || (touched.length === 1 && whole) ? new Set(touched) : null;
+  }
 
   render(ws: Worksheet): void {
     this.items.clear();
@@ -223,4 +270,22 @@ function caretOffset(el: HTMLElement): number {
   r.selectNodeContents(el);
   r.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
   return r.toString().length;
+}
+
+/** A seleção cobre algum conteúdo de `el` (não basta encostar na borda). */
+function touches(range: Range, el: Element): boolean {
+  if (!range.intersectsNode(el)) return false;
+  const r = range.cloneRange();
+  const node = document.createRange();
+  node.selectNodeContents(el);
+  if (r.compareBoundaryPoints(Range.START_TO_START, node) < 0) r.setStart(node.startContainer, node.startOffset);
+  if (r.compareBoundaryPoints(Range.END_TO_END, node) > 0) r.setEnd(node.endContainer, node.endOffset);
+  return !r.collapsed && r.toString().trim() !== '';
+}
+
+/** `el` está inteiro dentro da seleção. */
+function contains(range: Range, el: Element): boolean {
+  const node = document.createRange();
+  node.selectNodeContents(el);
+  return range.compareBoundaryPoints(Range.START_TO_START, node) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, node) >= 0;
 }
