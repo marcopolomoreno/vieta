@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CwsError, parse, serialize } from '../../src/formats/cws';
 import type { Output } from '../../src/kernel/engine';
 import {
-  type Worksheet, flatten, group, groups, inheritPlotSizes, insertAfter, locate, nextGroup, outdent, para, remove, removeMany, section, wrapInSection,
+  type Worksheet, flatten, group, groups, inheritPlotSizes, insertAfter, itemsText, locate, nextGroup, outdent, para, remove, removeMany, section,
+  selectRange, stepSelection, wrapInSection,
 } from '../../src/worksheet/model';
 
 const strip = (ws: Worksheet): unknown => JSON.parse(JSON.stringify(ws, (k, v) => (k === 'id' ? undefined : v)));
@@ -75,6 +76,97 @@ describe('removeMany (seleção através de vários grupos)', () => {
     expect(ws.items).toHaveLength(1);
     expect(ws.items[0].kind).toBe('group');
     expect(focus?.id).toBe(ws.items[0].id);
+  });
+
+  it('o foco não vai para dentro de uma seção recolhida', () => {
+    const a = group('a;'), hidden = group('h;'), b = group('b;');
+    const s = section('S', [hidden]);
+    s.collapsed = true;
+    const ws: Worksheet = { items: [a, s, b] };
+    expect(removeMany(ws, new Set([b.id]))?.id).toBe(s.id);
+  });
+});
+
+/** a, b, seção S (c, d), e. */
+function selectionSample() {
+  const a = group('a;'), b = group('b;'), c = group('c;'), d = group('d;'), e = group('e;');
+  const s = section('S', [c, d]);
+  const ws: Worksheet = { items: [a, b, s, e] };
+  return { ws, a, b, s, c, d, e };
+}
+
+describe('selectRange (seleção de várias linhas)', () => {
+  it('pega o intervalo, em qualquer sentido', () => {
+    const { ws, a, b } = selectionSample();
+    expect(selectRange(ws, a.id, b.id)).toEqual([a.id, b.id]);
+    expect(selectRange(ws, b.id, a.id)).toEqual([a.id, b.id]);
+    expect(selectRange(ws, b.id, b.id)).toEqual([b.id]);
+  });
+
+  it('seção coberta em parte: só os filhos no intervalo, o título fica', () => {
+    const { ws, b, c, d, e } = selectionSample();
+    expect(selectRange(ws, b.id, c.id)).toEqual([b.id, c.id]);
+    expect(selectRange(ws, d.id, e.id)).toEqual([d.id, e.id]);
+    expect(selectRange(ws, c.id, d.id)).toEqual([c.id, d.id]);
+  });
+
+  it('seção coberta inteira entra como um item só', () => {
+    const { ws, b, s, d, e } = selectionSample();
+    expect(selectRange(ws, b.id, d.id)).toEqual([b.id, s.id]);
+    expect(selectRange(ws, e.id, b.id)).toEqual([b.id, s.id, e.id]);
+  });
+
+  it('ponta no título: a seção inteira', () => {
+    const { ws, a, b, s, c } = selectionSample();
+    expect(selectRange(ws, s.id, s.id)).toEqual([s.id]);
+    expect(selectRange(ws, a.id, s.id)).toEqual([a.id, b.id, s.id]);
+    expect(selectRange(ws, c.id, s.id)).toEqual([s.id]);
+  });
+
+  it('seção recolhida entra inteira; filho escondido não é ponta', () => {
+    const { ws, b, s, c, e } = selectionSample();
+    s.collapsed = true;
+    expect(selectRange(ws, b.id, e.id)).toEqual([b.id, s.id, e.id]);
+    expect(selectRange(ws, b.id, c.id)).toEqual([]);
+  });
+
+  it('apagar a seleção leva os comandos e as saídas', () => {
+    const { ws, a, b, d, e } = selectionSample();
+    b.outputs = [{ kind: 'math', latex: '1', text: '1' }];
+    removeMany(ws, new Set(selectRange(ws, b.id, d.id)));
+    expect(ws.items.map((i) => i.id)).toEqual([a.id, e.id]);
+  });
+});
+
+describe('stepSelection (Shift+↑ e Shift+↓)', () => {
+  it('anda uma linha e para nas bordas', () => {
+    const { ws, a, b, e } = selectionSample();
+    expect(stepSelection(ws, b.id, b.id, -1)).toBe(a.id);
+    expect(stepSelection(ws, b.id, a.id, 1)).toBe(b.id);
+    expect(stepSelection(ws, b.id, a.id, -1)).toBeNull();
+    expect(stepSelection(ws, e.id, e.id, 1)).toBeNull();
+  });
+
+  it('descendo a partir do título de uma seção já inteira, pula os filhos', () => {
+    const { ws, b, s, e } = selectionSample();
+    expect(stepSelection(ws, b.id, s.id, 1)).toBe(e.id);
+    expect(stepSelection(ws, s.id, s.id, 1)).toBe(e.id);
+  });
+
+  it('subindo até a seção de partida, não gasta toques nos filhos dela', () => {
+    const { ws, s, e } = selectionSample();
+    const head = stepSelection(ws, s.id, e.id, -1)!;
+    expect(selectRange(ws, s.id, head)).toEqual([s.id]);
+    expect(selectRange(ws, s.id, stepSelection(ws, s.id, head, -1)!)).not.toEqual([s.id]);
+  });
+});
+
+describe('itemsText (copiar a seleção)', () => {
+  it('entradas, texto e títulos em ordem, sem saídas nem linhas vazias', () => {
+    const g = group('x;', [{ kind: 'math', latex: 'x', text: 'x' }]);
+    const p = para('nota');
+    const s = section('Título', [group('y;'), group('')]);
+    expect(itemsText({ items: [g, p, s] }, [g.id, p.id, s.id])).toBe('x;\nnota\nTítulo\ny;');
   });
 });
 
