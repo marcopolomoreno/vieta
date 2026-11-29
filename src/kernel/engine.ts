@@ -5,7 +5,7 @@
  */
 import { postprocess } from '../compat/postprocess';
 import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
-import { INDEXED_DEFINE, rewriteIndexed } from '../compat/indexed';
+import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
@@ -49,7 +49,7 @@ const NOISE = [
 /** Resultado que é um gráfico montado (`calc_PLOT(n)`, ver `compat/shims/plots.ts`). */
 const PLOT_RESULT = new RegExp(`^${HELPER_PREFIX}PLOT\\((\\d+)\\)$`);
 
-const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\s*:=/;
+const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:=/;
 
 export interface EngineOptions {
   /**
@@ -253,7 +253,9 @@ export class Engine {
     // ans() precisa ser lido antes do calc_take(), que também muda o ans(). calc_hpush guarda o
     // resultado para o % e devolve a forma linear (já com a+a → 2*a), entre colchetes
     // (em duas chamadas: calc_hpush([ans()]) derruba o Giac quando o resultado é NULL)
-    this.giac.caseval(`${HELPER_PREFIX}hnew := [ans()]`);
+    // Numa atribuição indexada o resultado é o valor atribuído, não a tabela que o Giac devolve
+    const write = indexedWrite(translated);
+    this.giac.caseval(`${HELPER_PREFIX}hnew := [${write ? `${HELPER_PREFIX}val` : 'ans()'}]`);
     const pushed = unquote(this.giac.caseval(`${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${show || tracing ? 1 : 0})`));
     const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
     this.giac.takeLog();
@@ -275,9 +277,17 @@ export class Engine {
       this.push(outputs, { kind: 'code', text: '[gráfico do Giac sem tradução]' });
       return { ...base, result: text, graphic: true };
     }
-    const lhs = ASSIGNMENT.exec(code)?.[1];
+    const lhs = write ? this.writeTarget(write) : ASSIGNMENT.exec(code)?.[1];
     this.push(outputs, resultOutput(text, lhs));
     return { ...base, result: text };
+  }
+
+  /** Lado esquerdo de uma atribuição indexada, com o índice já calculado (`a[i]` → `a[2]`). */
+  private writeTarget(write: IndexedWrite): string {
+    if (!write.byKey) return postprocess(write.target);
+    const key = unquote(this.giac.caseval(`string(${HELPER_PREFIX}key)`));
+    this.giac.takeLog();
+    return postprocess(write.name + key);
   }
 }
 

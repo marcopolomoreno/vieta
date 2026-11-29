@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { rewriteIndexed } from '../../src/compat/indexed';
+import { indexedWrite, rewriteIndexed } from '../../src/compat/indexed';
 import { Engine, type Output } from '../../src/kernel/engine';
 import { loadGiacNode } from '../helpers/giac-node';
 
@@ -21,6 +21,18 @@ describe('rewriteIndexed', () => {
     expect(rewriteIndexed('f := proc(t) t[1] end proc')).toBe('f := proc(t) t[1] end proc');
     expect(rewriteIndexed('A[2][1]')).toBe('A[2][1]');
   });
+
+  it('em A[i][j] := v, que segue nativo, só o valor ganha o calc_keep', () => {
+    expect(rewriteIndexed('A[2][1] := B[1]')).toBe('A[2][1] := calc_keep(calc_ix(B,"B",[1]))');
+    expect(rewriteIndexed('for i to 3 do A[i][1] := 0 od')).toBe('for i to 3 do A[i][1] := 0 od');
+  });
+
+  it('reconhece a atribuição indexada do nível de cima', () => {
+    const write = (src: string) => indexedWrite(rewriteIndexed(src));
+    expect(write('a[b[1]] := 2')).toEqual({ name: 'a', target: 'a[calc_ix(b,"b",[1])]', byKey: true });
+    expect(write('A[2][1] := 5')).toEqual({ name: 'A', target: 'A[2][1]', byKey: false });
+    for (const s of ['x := 1', 'a[1] + 2', 'for i to 3 do a[i] := 0 od', 'f := proc() a[1] := 2 end']) expect(write(s)).toBeNull();
+  });
 });
 
 describe('nomes indexados no Giac real', () => {
@@ -29,6 +41,35 @@ describe('nomes indexados no Giac real', () => {
     engine = new Engine(await loadGiacNode());
   });
   const texts = (src: string) => engine.evaluate(src).map((o: Output) => ('text' in o ? o.text : ''));
+
+  it('uma atribuição indexada mostra o que foi atribuído, não a tabela', () => {
+    engine.evaluate('restart;');
+    expect(texts('a[1] := 7; a[2] := x+x; i := 3: a[i] := a[1]+a[2]; a[1] := 0;')).toEqual([
+      'a[1] := 7',
+      'a[2] := 2*x',
+      'a[3] := 2*x+7',
+      'a[1] := 0',
+    ]);
+    expect(texts("rho['11,dc'] := 1; T[m,n] := y; Gamma[12] := 5/2;")).toEqual(['rho[11,dc] := 1', 'T[m,n] := y', 'Gamma[12] := 5/2']);
+    expect(texts('s[1] := solve(z^2=4, z);')).toEqual(['s[1] := -2,2']);
+    expect(texts('e[1] := 1, 2; e[1]; e[1][2] := 3, 4;')).toEqual(['e[1] := 1,2', '1,2', 'e[1][2] := 3,4']);
+  });
+
+  it('em listas e matrizes também, inclusive com dois pares de colchetes', () => {
+    engine.evaluate('restart;');
+    expect(texts('L := [1,2,3]: L[2] := 9; M := matrix(2,2,0): M[1,2] := 5; N := [[1,2],[3,4]]: N[1][2] := 9; N;')).toEqual([
+      'L[2] := 9',
+      'M[1,2] := 5',
+      'N[1][2] := 9',
+      '[[1,9],[3,4]]',
+    ]);
+    expect(texts('b[1][2] := 3;')).toEqual(['b[1][2] := 3']);
+  });
+
+  it('o % depois de uma atribuição indexada é o valor atribuído', () => {
+    engine.evaluate('restart;');
+    expect(texts('a[1] := 7: %; a[2] := 8; % + 1;')).toEqual(['7', 'a[2] := 8', '9']);
+  });
 
   it('entrada não atribuída de uma tabela continua simbólica', () => {
     engine.evaluate('restart;');

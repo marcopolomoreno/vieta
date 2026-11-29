@@ -120,6 +120,8 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
 ## Depois
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
+- ✅ `a[1] := 7` mostra `a[1] := 7`, e não a tabela inteira (também em listas e matrizes;
+  2026-11-29). Falta: `a;` mostrar só `a` quando é tabela e `table([1 = 7])` no `print`.
 - ✅ Tamanho da fonte da worksheet (A−/A+, 5 níveis) e saídas sem barra de rolagem horizontal
   (2026-11-29).
 - ✅ `solve` com raízes complexas e cúbica pela fórmula de Cardano (2026-11-29). Falta: quártica

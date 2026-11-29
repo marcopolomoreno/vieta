@@ -12,8 +12,12 @@
  *   escrita  N[i] := v → N[i] := calc_set(N, "N", [i], v): guarda na tabela e no símbolo
  * Listas, matrizes e strings indexadas seguem nativas. Corpos de `proc` ficam intactos
  * (locais e parâmetros de procedimento são outra história).
+ *
+ * Numa atribuição indexada o Giac devolve a tabela (ou lista, matriz) inteira; o Maple mostra
+ * só o que foi atribuído (`a[1] := 7`). `calc_set` guarda o índice e o valor para o engine
+ * montar essa saída; em `A[i][j] := v`, que segue nativo, quem guarda o valor é `calc_keep`.
  */
-import { HELPER_PREFIX } from './shims/types';
+import { HELPER_PREFIX, UNSEQ } from './shims/types';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
 const P = HELPER_PREFIX;
@@ -27,9 +31,11 @@ export const INDEXED_DEFINE = `${P}at := proc(t, k) if size(k)=1 then t[k[1]] el
     if type(t)==DOM_MAP then v := ${P}at(t, k); if type(v)<>DOM_INT or v<>0 then return v fi
     elif type(t)<>DOM_IDENT then return ${P}at(t, k) fi;
     expr(${P}symname(n, k)) end proc;
-  ${P}set := proc(t, n, k, v) global ${P}val;
+  ${P}set := proc(t, n, k, v) global ${P}val, ${P}key;
+    ${P}key := k; ${P}val := v;
     if type(t)==DOM_LIST or type(t)==DOM_STRING then return v fi;
-    ${P}val := v; expr(cat(${P}symname(n, k), ":=${P}val")); v end proc`;
+    expr(cat(${P}symname(n, k), ":=${P}val")); v end proc;
+  ${P}keep := proc(v) global ${P}val; ${P}val := v; v end proc`;
 
 const OPENERS = new Set(['proc', 'module', 'if', 'do', 'try', 'use']);
 const CLOSERS = new Set(['end', 'fi', 'od']);
@@ -39,7 +45,50 @@ const RHS_STOP = new Set(['od', 'fi', 'end', 'else', 'elif', 'then', 'do', 'catc
 
 export function rewriteIndexed(code: string): string {
   const tokens = tokenize(code);
+  const chain = indexChain(tokens);
+  // A[i][j] := v como instrução: só o valor ganha o calc_keep
+  if (chain && chain.groups > 1) {
+    const start = chain.assign + 1;
+    const { value, trail, end } = rightSide(tokens, start, tokens.length);
+    return `${range(tokens, 0, start)} ${P}keep(${value})${trail}${range(tokens, end, tokens.length)}`;
+  }
   return range(tokens, 0, tokens.length);
+}
+
+/** Instrução que começa por `N[…] :=` ou `N[…][…] :=`: onde está o nome, o `]` final e o `:=`. */
+function indexChain(tokens: readonly Token[]): { name: number; close: number; assign: number; groups: number } | null {
+  const name = skipBlank(tokens, 0);
+  if (tokens[name]?.kind !== 'name') return null;
+  let at = skipBlank(tokens, name + 1);
+  let close = -1;
+  let groups = 0;
+  while (tokens[at]?.text === '[') {
+    const g = matchGroup(tokens, at);
+    if (!g) return null;
+    close = g.close;
+    at = skipBlank(tokens, close + 1);
+    groups++;
+  }
+  return groups > 0 && tokens[at]?.text === ':=' ? { name, close, assign: at, groups } : null;
+}
+
+export interface IndexedWrite {
+  name: string;
+  /** O lado esquerdo como foi escrito. */
+  target: string;
+  /** O índice calculado está em `calc_key` (escrita feita pelo `calc_set`). */
+  byKey: boolean;
+}
+
+/** A instrução já reescrita é uma atribuição indexada? (o valor atribuído está em `calc_val`) */
+export function indexedWrite(rewritten: string): IndexedWrite | null {
+  const tokens = tokenize(rewritten);
+  const chain = indexChain(tokens);
+  if (!chain) return null;
+  const helper = tokens[skipBlank(tokens, chain.assign + 1)]?.text;
+  if (helper !== `${P}set` && helper !== `${P}keep`) return null;
+  const target = detokenize(tokens.slice(chain.name, chain.close + 1));
+  return { name: tokens[chain.name].text, target, byKey: helper === `${P}set` };
 }
 
 function range(tokens: readonly Token[], from: number, to: number): string {
@@ -77,17 +126,28 @@ function range(tokens: readonly Token[], from: number, to: number): string {
     }
     const name = t.text;
     if (next === ':=') {
-      const rhsEnd = rhsEndOf(tokens, after + 1, to);
-      const rhs = range(tokens, after + 1, rhsEnd);
-      const trail = /\s*$/.exec(rhs)![0];
-      out += `${name}[${idx}] := ${P}set(${name},"${name}",[${idx}],${rhs.trim()})${trail}`;
-      i = rhsEnd - 1;
+      const { value, trail, end } = rightSide(tokens, after + 1, to);
+      out += `${name}[${idx}] := ${P}set(${name},"${name}",[${idx}],${value})${trail}`;
+      i = end - 1;
       continue;
     }
     out += `${P}ix(${name},"${name}",[${idx}])`;
     i = group.close;
   }
   return out;
+}
+
+/**
+ * Lado direito da atribuição que começa em `start`, já reescrito, com os espaços que o seguem
+ * e o índice onde acaba. Em `a[1] := 1, 2` o valor é a sequência, que vai inteira num argumento.
+ */
+function rightSide(tokens: readonly Token[], start: number, to: number): { value: string; trail: string; end: number } {
+  let end = rhsEndOf(tokens, start, to);
+  const several = tokens[end]?.text === ',';
+  while (tokens[end]?.text === ',') end = rhsEndOf(tokens, end + 1, to);
+  const text = range(tokens, start, end);
+  const value = several ? `${UNSEQ}([${text.trim()}])` : text.trim();
+  return { value, trail: /\s*$/.exec(text)![0], end };
 }
 
 function previous(tokens: readonly Token[], i: number): string | undefined {

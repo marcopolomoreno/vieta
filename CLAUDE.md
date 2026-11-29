@@ -187,6 +187,8 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **Tabelas do Giac**: entrada ausente vale 0 e guardar 0 apaga a entrada. Por isso as
   leituras/escritas `N[i]` passam por `calc_ix`/`calc_set` (`compat/indexed.ts`), que usam o
   identificador entre crases `` `N[i]` `` (o Giac imprime como `N[i]`).
+- No Giac, `a[1] := 7` devolve a tabela (lista, matriz) inteira; o Maple mostra `a[1] := 7`. O
+  engine reconhece a escrita (`indexedWrite`) e exibe o valor que o `calc_set` guardou.
 - Dentro de `proc` no Giac, `seq(...)` dentro de uma lista com outros elementos vira um
   elemento só; montar listas em laço. Comparar lista ou expressão com `[]`/`0` (`r = []`) gera
   o aviso "the test a==b is performed by checking..."; usar `size(r) = 0` e `type(v)==DOM_INT`.
