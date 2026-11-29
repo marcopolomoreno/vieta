@@ -194,8 +194,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   `compat/shims/core.ts` (sufixo `__`). `type(x)` do Giac: `DOM_MAP` (tabela), `DOM_LIST`
   (lista, conjunto, sequência e matriz; conjunto tem `subtype` 2), `DOM_IDENT`.
 - No Giac, `op` de uma lista com um elemento só (e `seq` de uma volta) devolve uma sequência de
-  um elemento, que `int`, `factor` e outros tratam como lista. O `%` passa por `calc_ditto`
-  (`compat/history.ts`); um shim que devolva sequência faz o mesmo cuidado.
+  um elemento, que `int`, `factor` e outros tratam como lista. `op`, `seq` e o `%` passam por
+  `calc_unseq([...])` (`compat/shims/core.ts`; o pós-processador desfaz o embrulho na saída). Como
+  `add(4)` é erro no Giac, o `add` de um argumento só vira `calc_addall`. Shim que devolva
+  sequência toma o mesmo cuidado.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
 - **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro

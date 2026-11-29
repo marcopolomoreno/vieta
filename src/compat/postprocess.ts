@@ -3,8 +3,8 @@
  * (`re` → `Re`, `Gamma__` → `Gamma`, `calc_trapezoid` → `trapezoid`).
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
-import { HELPER_PREFIX, PROTECT_SUFFIX } from './shims/types';
-import { tokenize } from './tokens';
+import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, UNSEQ } from './shims/types';
+import { matchGroup, skipBlank, tokenize } from './tokens';
 
 const INDEXED_READ = new RegExp(`${HELPER_PREFIX}ix\\(([A-Za-z_][A-Za-z0-9_]*),"[^"]*",\\[([^\\]]*)\\]\\)`, 'g');
 
@@ -44,6 +44,30 @@ export function hideOdeProcs(text: string): string {
   }
 }
 
+/** Embrulhos `calc_nome([…])` do pré-processador → o que fica no lugar do nome na saída. */
+const WRAPPERS = new Map([[UNSEQ, ''], [ADDALL, 'add']]);
+
+/** `calc_unseq([seq(…)])` (procedimentos exibidos, ecos de erro) volta a ser a chamada original. */
+function unwrap(text: string): string {
+  const tokens = tokenize(text);
+  const out = tokens.map((t) => t.text);
+  tokens.forEach((t, i) => {
+    const name = WRAPPERS.get(t.text);
+    if (name === undefined) return;
+    const paren = skipBlank(tokens, i + 1);
+    const bracket = skipBlank(tokens, paren + 1);
+    if (tokens[paren]?.text !== '(' || tokens[bracket]?.text !== '[') return;
+    const outer = matchGroup(tokens, paren);
+    const inner = matchGroup(tokens, bracket);
+    if (!outer || !inner || skipBlank(tokens, inner.close + 1) !== outer.close) return;
+    out[i] = name;
+    out[bracket] = out[inner.close] = '';
+    // sem nome não sobram os parênteses
+    if (name === '') out[paren] = out[outer.close] = '';
+  });
+  return out.join('');
+}
+
 export type PostMode = 'math' | 'text';
 
 export function postprocess(text: string, mode: PostMode = 'math', index: ShimIndex = SHIM_INDEX): string {
@@ -51,6 +75,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
   if (text.includes(`${HELPER_PREFIX}ix(`)) text = text.replace(INDEXED_READ, '$1[$2]');
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
+  if ([...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
   return tokenize(text)
     .map((t) => {
       if (t.kind !== 'name') return t.text;

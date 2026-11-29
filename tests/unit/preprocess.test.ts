@@ -21,8 +21,10 @@ describe('preprocess', () => {
   });
 
   it('reescreve chamadas, com argumentos já traduzidos', () => {
-    expect(preprocess('seq(Re(v), v in L)')).toBe('seq(re(v), v=[op(L)])');
-    expect(preprocess('seq(v, v=1..3)')).toBe('seq(v, v=1..3)');
+    expect(preprocess('seq(Re(v), v in L)')).toBe('calc_unseq([seq(re(v), v=[op(L)])])');
+    expect(preprocess('seq(v, v=1..3)')).toBe('calc_unseq([seq(v, v=1..3)])');
+    expect(preprocess('seq(op(L), v=1..3)')).toBe('calc_unseq([seq(calc_unseq([op(L)]), v=1..3)])');
+    expect(preprocess('map(op, L)')).toBe('map(op, L)');
     expect(preprocess('trapezoid(f, x=0..1)')).toBe('calc_trapezoid(f, x=0..1,4)');
     expect(preprocess('student[trapezoid](f, x=0..1, N)')).toBe('calc_trapezoid(f, x=0..1, N)');
     expect(preprocess('z:=solve({x11,x22},{a[11],b[12]})')).toBe('z:=calc_solve({x11,x22},{a[11],b[12]})');
@@ -54,6 +56,9 @@ describe('postprocess', () => {
     expect(postprocess('re(z)+Gamma__[12]*conj(w)')).toBe('Re(z)+Gamma[12]*conjugate(w)');
     expect(postprocess('Gamma(x)')).toBe('GAMMA(x)');
     expect(postprocess('calc_trapezoid(f,x=0..1,4)')).toBe('trapezoid(f,x=0..1,4)');
+    expect(postprocess('proc(n) calc_unseq([seq(calc_unseq([op([i])]),i=(1 .. n))]) end proc'))
+      .toBe('proc(n) seq(op([i]),i=(1 .. n)) end proc');
+    expect(postprocess('proc(L) calc_addall([L]) end proc')).toBe('proc(L) add(L) end proc');
   });
 
   it('em texto livre só desfaz nomes inventados', () => {

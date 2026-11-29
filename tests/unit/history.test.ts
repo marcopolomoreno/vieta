@@ -5,19 +5,19 @@ import { loadGiacNode } from '../helpers/giac-node';
 
 describe('rewriteDitto', () => {
   it('troca %, %% e %%% pelo histórico', () => {
-    expect(rewriteDitto('%^2')).toBe('calc_ditto(calc_h1)^2');
-    expect(rewriteDitto('%% + %%%')).toBe('calc_ditto(calc_h2) + calc_ditto(calc_h3)');
-    expect(rewriteDitto('sol := %;')).toBe('sol := calc_ditto(calc_h1);');
+    expect(rewriteDitto('%^2')).toBe('calc_unseq(calc_h1)^2');
+    expect(rewriteDitto('%% + %%%')).toBe('calc_unseq(calc_h2) + calc_unseq(calc_h3)');
+    expect(rewriteDitto('sol := %;')).toBe('sol := calc_unseq(calc_h1);');
   });
 
   it('evalf(%) aplica o evalf a cada elemento de uma sequência', () => {
-    expect(rewriteDitto('evalf(%)')).toBe('calc_ditto(evalf(calc_h1))');
-    expect(rewriteDitto('evalf( %% )')).toBe('calc_ditto(evalf(calc_h2))');
-    expect(rewriteDitto('evalf(%, 5)')).toBe('evalf(calc_ditto(calc_h1), 5)');
+    expect(rewriteDitto('evalf(%)')).toBe('calc_unseq(evalf(calc_h1))');
+    expect(rewriteDitto('evalf( %% )')).toBe('calc_unseq(evalf(calc_h2))');
+    expect(rewriteDitto('evalf(%, 5)')).toBe('evalf(calc_unseq(calc_h1), 5)');
   });
 
   it('não mexe em strings, comentários nem em %nome (operador inerte)', () => {
-    expect(rewriteDitto('printf("%d\\n", %)')).toBe('printf("%d\\n", calc_ditto(calc_h1))');
+    expect(rewriteDitto('printf("%d\\n", %)')).toBe('printf("%d\\n", calc_unseq(calc_h1))');
     expect(rewriteDitto('x # 50%')).toBe('x # 50%');
     expect(rewriteDitto('%int(f(x), x)')).toBe('%int(f(x), x)');
   });

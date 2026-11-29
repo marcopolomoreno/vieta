@@ -37,3 +37,8 @@ export const PROTECT_SUFFIX = '__';
 
 /** Prefixo dos procedimentos auxiliares definidos em Giac (`calc_trapezoid`). */
 export const HELPER_PREFIX = 'calc_';
+
+/** Auxiliar que desfaz as sequências de um elemento (ver o shim `seq`); também usado pelo `%`. */
+export const UNSEQ = `${HELPER_PREFIX}unseq`;
+/** Auxiliar do `add` com um argumento só. */
+export const ADDALL = `${HELPER_PREFIX}addall`;

@@ -3,7 +3,7 @@
  * reescritas de chamadas (`seq(f, v in L)`, `solve` com conjunto de incógnitas).
  */
 import { MAPLE_PACKAGES } from '../maple-names';
-import { HELPER_PREFIX, PROTECT_SUFFIX, type Shim } from './types';
+import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, type Shim, UNSEQ } from './types';
 
 /**
  * Nomes livres no Maple (símbolos comuns em física) mas reservados no Giac: lá não se pode
@@ -44,6 +44,14 @@ function inForm(fn: 'seq' | 'add' | 'mul') {
     return fn === 'seq' ? seq : `${fn}([${seq}])`;
   };
 }
+
+/**
+ * O `op` de uma lista com um item e o `seq` de uma volta devolvem no Giac uma sequência de um
+ * elemento, que `int`, `factor` e outros tratam como lista (`int(op([y^2]), y)` dava
+ * `[y^3/3]`). A chamada passa por `calc_unseq([...])`, que devolve o elemento sozinho; o
+ * pós-processador desfaz o embrulho na saída (procedimentos exibidos).
+ */
+const unseq = (call: string) => `${UNSEQ}([${call}])`;
 
 /**
  * `unassign('x', 'W[dc]')` → `purge`. No Giac a tabela continua existindo depois de apagar a
@@ -157,8 +165,50 @@ export const CORE: Shim[] = [
     ],
   },
 
-  { maple: 'seq', call: inForm('seq'), examples: [['seq(v^2, v in [1,2,3]);', '1,4,9']] },
-  { maple: 'add', call: inForm('add'), examples: [['add(v, v in [1,2,3]);', '6']] },
+  {
+    maple: 'seq',
+    call: (a) => unseq(inForm('seq')(a) ?? `seq(${a.join(',')})`),
+    // o elemento passa por um local: devolvido direto de calc_vl[1], continuaria sequência
+    define: `${UNSEQ} := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}ve;
+      if size(${HELPER_PREFIX}vl) = 1 then ${HELPER_PREFIX}ve := ${HELPER_PREFIX}vl[1]; return ${HELPER_PREFIX}ve fi;
+      op(${HELPER_PREFIX}vl) end proc`,
+    examples: [
+      ['seq(v^2, v in [1,2,3]);', '1,4,9'],
+      ['q := seq(k*y, k=1..1): int(q, y);', '1/2*y^2'],
+      ['factor(seq(y^2-k, k=1..1));', '(y+1)*(y-1)'],
+      ['[seq([k, k], k=1..1)];', '[[1,1]]'],
+      ['f := proc(n) local r; r := seq(i, i=1..n); [r] end: f(1), f(3);', '[1],[1,2,3]'],
+    ],
+  },
+  {
+    maple: 'op',
+    call: (a) => unseq(`op(${a.join(',')})`),
+    examples: [
+      ['o := op([y^2]): int(o, y);', '1/3*y^3'],
+      ['factor(op([y^2-1]));', '(y+1)*(y-1)'],
+      ['int(op(1..1, [y^2]), y);', '1/3*y^3'],
+      ['op([[a, b]]);', '[a,b]'],
+      ['[op(x+y+z)];', '[x,y,z]'],
+      ['op(2, [a, b, c]);', 'b'],
+    ],
+  },
+  {
+    maple: 'add',
+    // add(x) com x = lista, sequência ou um valor só
+    call: (a) => (a.length === 1 ? `${ADDALL}([${a[0]}])` : inForm('add')(a)),
+    // um argumento só: desde que o seq de uma volta devolve o elemento, add(4) precisa valer 4
+    define: `${ADDALL} := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}ve;
+      if size(${HELPER_PREFIX}vl) <> 1 then return add(op(${HELPER_PREFIX}vl)) fi;
+      ${HELPER_PREFIX}ve := ${HELPER_PREFIX}vl[1];
+      if type(${HELPER_PREFIX}ve) = DOM_LIST then add(${HELPER_PREFIX}ve) else ${HELPER_PREFIX}ve fi end proc`,
+    examples: [
+      ['add(v, v in [1,2,3]);', '6'],
+      ['add(seq(i, i=1..4));', '10'],
+      ['add(seq(i, i=4..4));', '4'],
+      ['L := [1,2]: add(L);', '3'],
+      ['add(op([]));', '0'],
+    ],
+  },
   { maple: 'mul', call: inForm('mul'), examples: [['mul(v, v in [2,3]);', '6']] },
 
   {

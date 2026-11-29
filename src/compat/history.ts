@@ -3,9 +3,9 @@
  * atribuições e de instruções terminadas em `:`). O Giac não tem nada equivalente (`ans()` é
  * poluído pelas chamadas internas), então o engine guarda cada resultado em `calc_h1..calc_h3`
  * (como lista, para sequências como as raízes de `solve` caberem) e o `%` do código do usuário
- * vira `calc_ditto(calc_h1)`.
+ * vira `calc_unseq(calc_h1)`: um resultado só sai como ele é, vários como sequência.
  */
-import { HELPER_PREFIX as P } from './shims/types';
+import { HELPER_PREFIX as P, UNSEQ } from './shims/types';
 import { detokenize, skipBlank, tokenize, type Token } from './tokens';
 
 /**
@@ -24,9 +24,6 @@ export const HISTORY_DEFINE = [
     if nops(${P}vR) > 0 then ${P}h3 := ${P}h2; ${P}h2 := ${P}h1; ${P}h1 := ${P}vR fi;
     if ${P}vw = 1 then string(${P}vR) else 0 fi
   end proc;`,
-  // um resultado só sai da lista como ele é: o op() do Giac devolveria uma sequência de um
-  // elemento, que int, factor e outros tratam como lista (int(%, x) dava [x*sin(x)])
-  `${P}ditto := proc(${P}vl) if size(${P}vl) = 1 then ${P}vl[1] else op(${P}vl) fi end proc;`,
 ];
 
 /** Funções que, recebendo só `%`, se aplicam a cada elemento de uma sequência. */
@@ -34,7 +31,7 @@ const MAPPED = new Set(['evalf']);
 
 /**
  * Troca `%`, `%%`, `%%%` pelo histórico. `%nome` (operador inerte do Maple) fica como está.
- * `evalf(%)` com `%` = sequência (`solve` com duas raízes) vira `calc_ditto(evalf(calc_h1))`:
+ * `evalf(%)` com `%` = sequência (`solve` com duas raízes) vira `calc_unseq(evalf(calc_h1))`:
  * o `evalf(a, b)` leria `b` como número de dígitos.
  */
 export function rewriteDitto(code: string): string {
@@ -56,18 +53,18 @@ export function rewriteDitto(code: string): string {
       continue;
     }
     const h = `${P}h${n}`;
-    // f(%) com f em MAPPED: f(calc_ditto(calc_hn)) → calc_ditto(f(calc_hn))
+    // f(%) com f em MAPPED: f(calc_unseq(calc_hn)) → calc_unseq(f(calc_hn))
     const close = skipBlank(tokens, i + n);
     const open = lastSignificant(out);
     const fn = open >= 0 && out[open].text === '(' ? lastSignificant(out, open) : -1;
     if (tokens[close]?.text === ')' && fn >= 0 && MAPPED.has(out[fn].text)) {
       const name = out[fn].text;
       out.splice(fn);
-      out.push({ kind: 'name', text: `${P}ditto(${name}(${h}))` });
+      out.push({ kind: 'name', text: `${UNSEQ}(${name}(${h}))` });
       i = close;
       continue;
     }
-    out.push({ kind: 'name', text: `${P}ditto(${h})` });
+    out.push({ kind: 'name', text: `${UNSEQ}(${h})` });
     i += n - 1;
   }
   return detokenize(out);
