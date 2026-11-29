@@ -124,6 +124,9 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
   (2026-11-29).
 - ✅ `solve` com raízes complexas e cúbica pela fórmula de Cardano (2026-11-29). Falta: quártica
   geral e `RootOf` (hoje polinômios de grau ≥ 5 saem em ponto flutuante).
+- ✅ Selecionar várias linhas de uma vez para apagar (com as saídas) ou copiar (2026-11-29):
+  arrastar de uma linha a outra, clicar ou arrastar na margem (colchete ou `>`), Shift+clique e
+  Shift+↑/↓; ⌫ apaga, ⌘Z desfaz, ⌘C copia as entradas, ⌘A pega tudo, esc cancela.
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,
   ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. Falta: reabrir as abas
   da última sessão.
