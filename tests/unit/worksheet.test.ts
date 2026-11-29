@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CwsError, parse, serialize } from '../../src/formats/cws';
+import type { Output } from '../../src/kernel/engine';
 import {
-  type Worksheet, flatten, group, groups, insertAfter, locate, nextGroup, outdent, para, remove, removeMany, section, wrapInSection,
+  type Worksheet, flatten, group, groups, inheritPlotSizes, insertAfter, locate, nextGroup, outdent, para, remove, removeMany, section, wrapInSection,
 } from '../../src/worksheet/model';
 
 const strip = (ws: Worksheet): unknown => JSON.parse(JSON.stringify(ws, (k, v) => (k === 'id' ? undefined : v)));
@@ -107,5 +108,46 @@ describe('formato .cws', () => {
       items: [{ kind: 'group', input: 'x;', outputs: [{ kind: 'math' }, { kind: 'error', text: 'Error, x' }] }],
     }));
     expect((ws.items[0] as ReturnType<typeof group>).outputs).toEqual([{ kind: 'error', text: 'Error, x' }]);
+  });
+});
+
+/** Gráfico mínimo (uma curva) para os testes de tamanho. */
+const plotOut = (size?: { w: number; h: number }): Output => ({
+  kind: 'plot',
+  plot: {
+    animated: false,
+    frames: [{
+      dim: 2, curves: [{ xy: [0, 0, 1, 1] }], texts: [], view: {}, labels: ['x', 'y'], axes: 'normal',
+      constrained: false, gridlines: false, log: { x: false, y: false },
+    }],
+  } as unknown as Extract<Output, { kind: 'plot' }>['plot'],
+  ...(size ? { size } : {}),
+});
+
+describe('tamanho dos gráficos', () => {
+  it('vai para o .cws e volta', () => {
+    const ws: Worksheet = { items: [group('plot(x,x=0..1);', [plotOut({ w: 600, h: 420 })])] };
+    const back = parse(serialize(ws));
+    const out = (back.items[0] as { outputs: Output[] }).outputs[0];
+    expect(out.kind === 'plot' && out.size).toEqual({ w: 600, h: 420 });
+  });
+
+  it('sem tamanho, o arquivo não ganha o campo', () => {
+    const ws: Worksheet = { items: [group('plot(x,x=0..1);', [plotOut()])] };
+    expect(serialize(ws)).not.toContain('"size"');
+  });
+
+  it('tamanho estranho no arquivo: o gráfico fica, com o tamanho padrão', () => {
+    const ws: Worksheet = { items: [group('plot(x,x=0..1);', [plotOut({ w: -3, h: 1e9 })])] };
+    const out = (parse(serialize(ws)).items[0] as { outputs: Output[] }).outputs[0];
+    expect(out.kind).toBe('plot');
+    expect(out.kind === 'plot' && out.size).toBeUndefined();
+  });
+
+  it('reexecutar: o n-ésimo gráfico herda o tamanho do n-ésimo de antes', () => {
+    const before = [plotOut({ w: 500, h: 300 }), { kind: 'math', latex: '1', text: '1' } as Output, plotOut()];
+    const after = [plotOut(), plotOut(), plotOut()];
+    inheritPlotSizes(before, after);
+    expect(after.map((o) => o.kind === 'plot' && o.size)).toEqual([{ w: 500, h: 300 }, undefined, undefined]);
   });
 });

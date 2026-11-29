@@ -6,6 +6,9 @@ export interface PlotSize {
   h: number;
 }
 
+/** Tamanho inicial de um gráfico 3D (aqui, e não em plot3d.ts, que carrega o three.js). */
+export const DEFAULT_SIZE_3D: PlotSize = { w: 440, h: 360 };
+
 const MIN_W = 200;
 const MIN_H = 140;
 const MAX_H = 1400;
@@ -22,7 +25,7 @@ export function sizeCanvas(canvas: HTMLCanvasElement, size: PlotSize): void {
  * Arrastar a alça muda `size` (o objeto é guardado pelo chamador e sobrevive a novas
  * execuções do grupo) e redesenha, no máximo uma vez por quadro.
  */
-export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, size: PlotSize, redraw: () => void): void {
+export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, size: PlotSize, redraw: () => void, done?: () => void): void {
   const handle = document.createElement('div');
   handle.className = 'plot-resize';
   handle.title = 'Arraste para redimensionar';
@@ -61,8 +64,11 @@ export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, si
     schedule();
   });
   const end = () => {
+    if (!start) return;
+    const changed = start.w !== size.w || start.h !== size.h;
     start = null;
     wrap.classList.remove('resizing');
+    if (changed) done?.();
   };
   handle.addEventListener('pointerup', end);
   handle.addEventListener('pointercancel', end);

@@ -136,7 +136,7 @@ export class WorksheetView {
 
   setOutputs(g: Group): void {
     const el = this.items.get(g.id)?.querySelector<HTMLElement>(':scope > .ws-outputs');
-    if (el) renderOutputs(el, g.outputs);
+    if (el) renderOutputs(el, g.outputs, () => this.h.changed());
   }
 
   setState(id: string, state: 'running' | 'queued' | null): void {
@@ -214,7 +214,7 @@ export class WorksheetView {
     ta.addEventListener('keydown', (e) => this.onInputKey(e, ta, g.id));
     line.append(prompt, ta);
     const outs = div('ws-outputs');
-    renderOutputs(outs, g.outputs);
+    renderOutputs(outs, g.outputs, () => this.h.changed());
     el.append(line, outs);
     this.editors.set(g.id, ta);
     return el;

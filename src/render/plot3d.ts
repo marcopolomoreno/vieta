@@ -9,12 +9,10 @@
  */
 import * as THREE from 'three';
 import { attachPlotMenu } from './plot-menu';
-import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
+import { DEFAULT_SIZE_3D, type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
-/** Tamanho inicial de um gráfico 3D. */
-export const DEFAULT_SIZE_3D: PlotSize = { w: 440, h: 360 };
 const FONT = '11px "Helvetica Neue", Helvetica, Arial, sans-serif';
 
 let shared: THREE.WebGLRenderer | null = null;
@@ -34,7 +32,7 @@ interface Box3 {
   z: Range;
 }
 
-export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_3D }): void {
+export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_3D }, resized?: () => void): void {
   const frames = data.frames.filter((f): f is Plot3D => f.dim === 3);
   if (frames.length === 0) return;
   const wrap = document.createElement('div');
@@ -56,7 +54,7 @@ export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize =
     drawFrame(ctx, frames[k], box, orientation, size);
   };
   draw(0);
-  addResizeHandle(wrap, canvas, size, () => draw(current));
+  addResizeHandle(wrap, canvas, size, () => draw(current), resized);
 
   let drag: { x: number; y: number; o: [number, number] } | null = null;
   canvas.addEventListener('pointerdown', (e) => {

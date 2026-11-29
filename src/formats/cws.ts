@@ -11,6 +11,8 @@
  * }
  *
  * As saídas ficam guardadas para a worksheet reabrir como foi salva (o kernel começa limpo).
+ * Gráfico redimensionado com o mouse leva `"size": { "w": 600, "h": 420 }` (opcional; desde
+ * 2026-11-29, sem mudar a versão: quem não conhece o campo o ignora).
  * Ao mudar o formato: incrementar FORMAT_VERSION e escrever a migração em `migrate`.
  * Arquivos gravados quando o app se chamava Calc trazem "calc-worksheet" e abrem igual.
  */
@@ -44,7 +46,13 @@ const OUTPUT_KINDS = new Set(['math', 'code', 'print', 'text', 'warning', 'error
 function isOutput(o: unknown): o is Output {
   if (typeof o !== 'object' || o === null) return false;
   const r = o as Record<string, unknown>;
-  if (r.kind === 'plot') return isPlot(r.plot);
+  if (r.kind === 'plot') {
+    // tamanho estranho: fica o padrão (o gráfico continua)
+    const z = r.size as { w?: unknown; h?: unknown } | undefined;
+    const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 50 && v <= 5000;
+    if (r.size !== undefined && !(z && ok(z.w) && ok(z.h))) delete r.size;
+    return isPlot(r.plot);
+  }
   return typeof r.kind === 'string' && OUTPUT_KINDS.has(r.kind) && typeof r.text === 'string' &&
     (r.kind !== 'math' || typeof r.latex === 'string');
 }

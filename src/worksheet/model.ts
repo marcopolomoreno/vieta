@@ -142,3 +142,17 @@ export function outdent(ws: Worksheet, id: string): boolean {
   if (loc.parent.children.length === 0) parentLoc.siblings.splice(parentLoc.index, 1);
   return true;
 }
+
+/**
+ * Reexecução de um grupo: o n-ésimo gráfico novo herda o tamanho que o usuário deu ao n-ésimo
+ * gráfico de antes.
+ */
+export function inheritPlotSizes(before: readonly Output[], after: Output[]): void {
+  const sizes = before.flatMap((o) => (o.kind === 'plot' ? [o.size] : []));
+  let k = 0;
+  for (const o of after) {
+    if (o.kind !== 'plot') continue;
+    const s = sizes[k++];
+    if (s && !o.size) o.size = { ...s };
+  }
+}

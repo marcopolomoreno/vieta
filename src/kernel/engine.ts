@@ -26,8 +26,11 @@ export type Output =
   | { kind: 'print'; latex?: string; text: string }
   /** Texto de printf/lprint: monoespaçado, à esquerda. */
   | { kind: 'text'; text: string }
-  /** Gráfico já amostrado (desenhado por `render/plot2d` ou `render/plot3d`). */
-  | { kind: 'plot'; plot: PlotData }
+  /**
+   * Gráfico já amostrado (desenhado por `render/plot2d` ou `render/plot3d`). `size`: tamanho em
+   * pixels escolhido com o mouse (sem ele, o padrão); vai para o .cws.
+   */
+  | { kind: 'plot'; plot: PlotData; size?: { w: number; h: number } }
   | { kind: 'warning'; text: string }
   | { kind: 'error'; text: string };
 

@@ -27,7 +27,7 @@ interface Scale {
   logy: boolean;
 }
 
-export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_2D }): void {
+export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_2D }, resized?: () => void): void {
   const frames = data.frames as Plot2D[];
   const wrap = document.createElement('div');
   wrap.className = 'plot plot2d';
@@ -50,7 +50,7 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     scale = drawFrame(ctx, frames[k], bounds, size);
   };
   draw(0);
-  addResizeHandle(wrap, canvas, size, () => draw(current));
+  addResizeHandle(wrap, canvas, size, () => draw(current), resized);
 
   canvas.addEventListener('mousemove', (e) => {
     if (!scale) return;

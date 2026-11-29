@@ -112,7 +112,7 @@ Em andamento desde 2026-11-27.
 3. ✅ `dsolve(..., numeric)` (também `output=listprocedure`) com o RK45 nativo do Giac.
 4. ✅ 3D com three.js carregado sob demanda (`render/plot3d.ts`), um WebGLRenderer só.
 5. ✅ `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
-6. ✅ Redimensionar o gráfico com o mouse (alça no canto); o tamanho ainda não vai para o `.cws`.
+6. ✅ Redimensionar o gráfico com o mouse (alça no canto); o tamanho vai para o `.cws` (`size`).
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
 no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numérico.

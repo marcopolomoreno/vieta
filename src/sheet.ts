@@ -7,7 +7,7 @@ import { IMPORTED } from './formats/import';
 import { Kernel, type KernelStatus } from './kernel/client';
 import * as platform from './platform';
 import {
-  type Group, type Item, type Worksheet, emptyWorksheet, group, groups, insertAfter, insertBefore, locate,
+  type Group, type Item, type Worksheet, emptyWorksheet, group, groups, inheritPlotSizes, insertAfter, insertBefore, locate,
   nextGroup, outdent, para, remove, removeMany, wrapInSection,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
@@ -164,6 +164,7 @@ export class Sheet {
     }
     this.view.setState(g.id, 'queued');
     const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.host.strictTerminator });
+    inheritPlotSizes(g.outputs, res.outputs);
     g.outputs = res.outputs;
     for (const f of res.files) {
       const err = await this.writeDataFile(f.path, f.text);
