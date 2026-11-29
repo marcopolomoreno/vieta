@@ -16,15 +16,21 @@ function withDefaultN(name: string) {
   };
 }
 
-/** Cabeçalho comum: v, a, b e o passo h a partir de `x = a..b` e n. */
-const HEAD = 'local v, a, b, h, k; v := lhs(r); a := op(1, rhs(r)); b := op(2, rhs(r)); h := (b-a)/n;';
+/**
+ * Cabeçalho comum: v, a, b e o passo h a partir de `x = a..b` e n. O Giac tem escopo dinâmico:
+ * parâmetros e locais levam o prefixo, senão um `k` ou `a` do integrando pegaria o valor daqui.
+ */
+const HEAD = `local ${P}sv, ${P}sa, ${P}sb, ${P}sh, ${P}sk; ${P}sv := lhs(${P}sr); ${P}sa := op(1, rhs(${P}sr)); ${P}sb := op(2, rhs(${P}sr)); ${P}sh := (${P}sb-${P}sa)/${P}sn;`;
+
+/** Troca `v`, `a`, `b`, `h`, `n` e `k` do corpo de uma regra pelos nomes prefixados. */
+const scoped = (body: string) => body.replace(/\b[vabhnkf]\b/g, (name) => `${P}s${name}`);
 
 function rule(name: string, body: string, examples: [string, string][]): Shim {
   return {
     maple: name,
     pkg: 'student',
     call: withDefaultN(name),
-    define: `${P}${name} := proc(f, r, n) ${HEAD} ${body} end proc`,
+    define: `${P}${name} := proc(${P}sf, ${P}sr, ${P}sn) ${HEAD} ${scoped(body)} end proc`,
     examples,
     note: 'devolve a soma calculada, não a forma inerte Sum(...) do Maple',
   };
@@ -34,6 +40,10 @@ export const STUDENT: Shim[] = [
   rule('trapezoid', 'h*(subs(v=a, f)/2 + add(subs(v=a+k*h, f), k=1..n-1) + subs(v=b, f)/2)', [
     ['trapezoid(x^2, x=0..1);', '11/32'],
     ['trapezoid(x^2, x=0..1, 2);', '3/8'],
+    // nomes usados por dentro da regra continuam sendo do usuário
+    ['trapezoid(k*x, x=0..1, 2);', '1/2*k'],
+    ['trapezoid(x, x=a..b, 1);', '(-a+b)*(1/2*a+1/2*b)'],
+    ['trapezoid(h*v*f*n*r*x, x=0..1, 2);', '1/2*f*h*n*r*v'],
   ]),
   rule('simpson', 'h/3*(subs(v=a, f) + subs(v=b, f) + 4*add(subs(v=a+(2*k-1)*h, f), k=1..n/2) + 2*add(subs(v=a+2*k*h, f), k=1..n/2-1))', [
     ['simpson(x^3, x=0..2);', '4'],
