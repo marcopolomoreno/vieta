@@ -54,6 +54,11 @@ export class App implements SheetHost {
     // ⌘Z logo depois de uma exclusão traz os itens de volta (o editor não tem o que desfazer)
     if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && this.sheet.undoDeletion()) {
       stop(e);
+    } else if (cmd && !e.shiftKey && e.key.toLowerCase() === 'a') {
+      // também dentro de uma entrada: ⌘A é a worksheet inteira, como no Maple clássico. O
+      // preventDefault impede o "Select All" do menu nativo, que fica para os diálogos
+      stop(e);
+      this.selectAll();
     } else if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab') {
       stop(e);
       this.cycleTab(e.shiftKey ? -1 : 1);
@@ -76,6 +81,7 @@ export class App implements SheetHost {
   indent = () => this.sheet.indent();
   outdent = () => this.sheet.outdent();
   deleteCurrent = () => this.sheet.deleteCurrent();
+  selectAll = () => this.sheet.view.selectAll();
   save = () => this.sheet.save();
   saveAs = () => this.sheet.saveAs();
 

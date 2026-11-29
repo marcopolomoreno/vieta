@@ -182,12 +182,15 @@ export class WorksheetView {
     else if (plain && dir && e.shiftKey) this.extend(s.anchor, s.head, dir);
     else if (plain && dir) this.focus(s.head, dir === 1 ? 'end' : 'start');
     else if (cmd === 'c') void navigator.clipboard.writeText(itemsText(this.ws, s.ids));
-    else if (cmd === 'a') {
-      const rows = this.visibleEditors();
-      this.select(rows[0], rows[rows.length - 1]);
-    } else return;
+    else return;
     e.preventDefault();
     e.stopPropagation();
+  }
+
+  /** ⌘A: seleciona a worksheet inteira. */
+  selectAll(): void {
+    const rows = this.visibleEditors();
+    if (rows.length > 0) this.select(rows[0], rows[rows.length - 1]);
   }
 
   /** Move a ponta da seleção uma linha. Falso se não há para onde ir. */
