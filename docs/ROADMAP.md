@@ -123,6 +123,12 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
 - ✅ `a[1] := 7` mostra `a[1] := 7`, e não a tabela inteira (também em listas e matrizes;
   2026-11-29). Falta: `a;` mostrar só `a` quando é tabela e `table([1 = 7])` no `print`.
+- ✅ `trapezoid`, `simpson` e as somas de Riemann com muitas partes e outras letras ficam
+  indicadas, como no Maple: laços que somam e depois substituem terminam em ~1,5 min em vez de
+  ~50 (2026-11-29).
+- Falta: o `ilaplace`/`dsolve` de sistemas do Giac deixa uma variável apontando para memória
+  liberada, e depois disso o `assign` pode não fazer nada até reiniciar o kernel (achado em
+  2026-11-29; corrigir no build do Giac).
 - ✅ Tamanho da fonte da worksheet (A−/A+, 5 níveis) e saídas sem barra de rolagem horizontal
   (2026-11-29).
 - ✅ `solve` com raízes complexas e cúbica pela fórmula de Cardano (2026-11-29). Falta: quártica

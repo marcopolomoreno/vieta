@@ -3,7 +3,8 @@
  * reescritas de chamadas (`seq(f, v in L)`, `solve` com conjunto de incógnitas).
  */
 import { MAPLE_PACKAGES } from '../maple-names';
-import { ADDALL, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, UNSEQ } from './types';
+import { matchGroup, skipBlank, tokenize } from '../tokens';
+import { ADDALL, DESUM, HELPER_PREFIX, INERT_SUM, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, SUM_INDEX, UNSEQ } from './types';
 
 /**
  * Nomes livres no Maple (símbolos comuns em física) mas reservados no Giac: lá não se pode
@@ -166,6 +167,14 @@ const ASSIGN_DEFINE = `${HELPER_PREFIX}names := proc(${HELPER_PREFIX}vl) local $
       for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vn do assign(${HELPER_PREFIX}ve) od;
       NULL end proc`;
 
+const desummed = (e: string) => `${DESUM}(${e},0)`;
+/** `nome(...)` e nada mais. */
+const isApplication = (s: string) => {
+  const tokens = tokenize(s.trim());
+  const open = skipBlank(tokens, 1);
+  return tokens[0]?.kind === 'name' && tokens[open]?.text === '(' && matchGroup(tokens, open)?.close === tokens.length - 1;
+};
+
 const isSet = (s: string) => /^\s*\{[\s\S]*\}\s*$/.test(s);
 
 export const CORE: Shim[] = [
@@ -268,7 +277,21 @@ export const CORE: Shim[] = [
     maple: 'value',
     call: (a) => (a.length === 1 ? `${HELPER_PREFIX}value(${a[0]}, 0)` : null),
     // troca as formas inertes pelas que calculam, pelo texto (subs não troca o nome da função)
-    define: `${HELPER_PREFIX}unert := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vf) local ${HELPER_PREFIX}vs;
+    define: `${HELPER_PREFIX}addsum := proc(${HELPER_PREFIX}tf, ${HELPER_PREFIX}te, ${HELPER_PREFIX}tr) local ${HELPER_PREFIX}tg, ${HELPER_PREFIX}tj;
+      ${HELPER_PREFIX}tg := unapply(${HELPER_PREFIX}te, ${SUM_INDEX});
+      if ${HELPER_PREFIX}tf = 1 then return add(evalf(${HELPER_PREFIX}tg(${HELPER_PREFIX}tj)), ${HELPER_PREFIX}tj=rhs(${HELPER_PREFIX}tr)) fi;
+      add(${HELPER_PREFIX}tg(${HELPER_PREFIX}tj), ${HELPER_PREFIX}tj=rhs(${HELPER_PREFIX}tr)) end proc;
+    ${HELPER_PREFIX}desum := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vf) global ${INERT_SUM}, ${HELPER_PREFIX}vflag; local ${HELPER_PREFIX}vm, ${HELPER_PREFIX}vr;
+      # numa equação passada direto, o parâmetro ainda tem os nomes: primeiro entram os valores
+      ${HELPER_PREFIX}vm := eval(${HELPER_PREFIX}ve);
+      if not has(${HELPER_PREFIX}vm, ${INERT_SUM}) then return ${HELPER_PREFIX}ve fi;
+      ${HELPER_PREFIX}vflag := ${HELPER_PREFIX}vf;
+      ${INERT_SUM} := (${HELPER_PREFIX}t1, ${HELPER_PREFIX}t2) -> ${HELPER_PREFIX}addsum(${HELPER_PREFIX}vflag, ${HELPER_PREFIX}t1, ${HELPER_PREFIX}t2);
+      ${HELPER_PREFIX}vr := eval(${HELPER_PREFIX}vm);
+      purge(${INERT_SUM});
+      ${HELPER_PREFIX}vr end proc;
+    ${HELPER_PREFIX}unert := proc(${HELPER_PREFIX}ve0, ${HELPER_PREFIX}vf) local ${HELPER_PREFIX}ve, ${HELPER_PREFIX}vs;
+      ${HELPER_PREFIX}ve := ${HELPER_PREFIX}desum(${HELPER_PREFIX}ve0, ${HELPER_PREFIX}vf);
       if not (has(${HELPER_PREFIX}ve, Int__) or has(${HELPER_PREFIX}ve, Sum__) or has(${HELPER_PREFIX}ve, Product__) or has(${HELPER_PREFIX}ve, Diff) or has(${HELPER_PREFIX}ve, Limit)) then return ${HELPER_PREFIX}ve fi;
       ${HELPER_PREFIX}vs := string(${HELPER_PREFIX}ve);
       ${HELPER_PREFIX}vs := replace(${HELPER_PREFIX}vs, "Int__(", if ${HELPER_PREFIX}vf = 1 then "Int(" else "int(" fi);
@@ -389,6 +412,22 @@ export const CORE: Shim[] = [
     ],
   },
 
+  // o Giac não deriva nem resolve uma soma indicada (as do student): ela é calculada antes.
+  // Uma chamada como u(t) fica como está, porque o dsolve lê as equações pelo texto
+  {
+    maple: 'diff',
+    call: (a) => (a.length >= 2 && !isApplication(a[0]) ? `diff(${[desummed(a[0]), ...a.slice(1)].join(',')})` : null),
+    examples: [
+      ['diff(x^3, x);', '3*x^2'],
+      ['q := x^3: diff(q, x$2);', '6*x'],
+      ['f := proc(x) diff(x^2, x) end;', 'proc(x) diff(x^2,x) end proc'],
+    ],
+  },
+  {
+    maple: 'fsolve',
+    call: (a) => (a.length >= 1 ? `fsolve(${[desummed(a[0]), ...a.slice(1)].join(',')})` : null),
+    examples: [['fsolve(x^2-2, x=0..2);', '[1.414213562]']],
+  },
   {
     maple: 'solve',
     // com incógnitas num conjunto o Maple devolve conjuntos: {x = 1, y = 2}, um por solução.
@@ -434,6 +473,7 @@ export const CORE: Shim[] = [
         return ${HELPER_PREFIX}cubic(coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 3), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 2), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 1), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 0)) fi;
       map(${HELPER_PREFIX}ctidy, ${HELPER_PREFIX}vr) end proc;
     ${HELPER_PREFIX}solve := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv) local ${HELPER_PREFIX}vr;
+      if has(eval(${HELPER_PREFIX}ve), ${INERT_SUM}) then return ${HELPER_PREFIX}solve(${DESUM}(${HELPER_PREFIX}ve, 0), ${HELPER_PREFIX}vv) fi;
       if subtype(${HELPER_PREFIX}vv) <> 2 then
         ${HELPER_PREFIX}vr := ${HELPER_PREFIX}solve1(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv);
         if size(${HELPER_PREFIX}vr) = 0 or (size(${HELPER_PREFIX}vr) = 1 and type(${HELPER_PREFIX}vr[1])==DOM_LIST and size(${HELPER_PREFIX}vr[1]) = 0) then return NULL fi;
@@ -444,6 +484,7 @@ export const CORE: Shim[] = [
       if string(exact(${HELPER_PREFIX}ve)) <> string(${HELPER_PREFIX}ve) then ${HELPER_PREFIX}vr := evalf(${HELPER_PREFIX}vr) fi;
       ${HELPER_PREFIX}vr := map(${HELPER_PREFIX}vs -> {op(${HELPER_PREFIX}vs)}, ${HELPER_PREFIX}vr); if nops(${HELPER_PREFIX}vr) = 1 then ${HELPER_PREFIX}vr[1] else op(${HELPER_PREFIX}vr) fi end proc;
     ${HELPER_PREFIX}solve0 := proc(${HELPER_PREFIX}ve) local ${HELPER_PREFIX}vn;
+      if has(eval(${HELPER_PREFIX}ve), ${INERT_SUM}) then return ${HELPER_PREFIX}solve0(${DESUM}(${HELPER_PREFIX}ve, 0)) fi;
       ${HELPER_PREFIX}vn := lname(${HELPER_PREFIX}ve);
       if size(${HELPER_PREFIX}vn) = 1 then ${HELPER_PREFIX}solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vn[1]) else solve(${HELPER_PREFIX}ve) fi end proc`,
     examples: [

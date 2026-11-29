@@ -5,7 +5,7 @@ import { IO } from './io';
 import { LINALG } from './linalg';
 import { PLOTS } from './plots';
 import { STUDENT } from './student';
-import { HELPER_PREFIX, type Shim } from './types';
+import { HELPER_PREFIX, INERT_SUM, SUM_INDEX, type Shim } from './types';
 
 export type { Shim } from './types';
 
@@ -22,7 +22,7 @@ export interface ShimIndex {
 
 export function indexShims(shims: readonly Shim[]): ShimIndex {
   const byMaple = new Map<string, Shim>();
-  const reverse = new Map<string, string>();
+  const reverse = new Map<string, string>([[INERT_SUM, 'Sum'], [SUM_INDEX, 'k']]);
   for (const s of shims) {
     if (byMaple.has(s.maple)) throw new Error(`shim duplicado: ${s.maple}`);
     byMaple.set(s.maple, s);

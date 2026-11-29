@@ -46,3 +46,15 @@ export const ADDALL = `${HELPER_PREFIX}addall`;
 export const RANGE = `${HELPER_PREFIX}rng`;
 /** O mesmo para `add` e `mul`: o intervalo invertido vira `1..0`. */
 export const PRANGE = `${HELPER_PREFIX}prng`;
+
+/**
+ * Soma indicada do pacote student (`calc_Sum(termo, calc_ik=1..n-1)`) e o seu índice; na saída
+ * aparecem `Sum` e `k`. `value` e `evalf` a calculam com o auxiliar `calc_addsum`.
+ */
+export const INERT_SUM = `${HELPER_PREFIX}Sum`;
+export const SUM_INDEX = `${HELPER_PREFIX}ik`;
+/**
+ * `calc_desum(e, 0)`: calcula as somas indicadas de `e` antes de comandos que o Giac não sabe
+ * aplicar a elas (derivar, resolver, desenhar). Na saída fica só o primeiro argumento.
+ */
+export const DESUM = `${HELPER_PREFIX}desum`;

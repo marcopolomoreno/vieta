@@ -222,6 +222,17 @@ mexer no visual; configuração em `.claude/launch.json`.
   que o Giac não conhece); `value` e `evalf` trocam pelo texto (`subs` não troca nome de função).
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
+- **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam
+  indicadas (`calc_Sum(termo, calc_ik=1..n-1)`, mostrada como `Sum` em `k`). Calculadas na hora,
+  1200 frações com um parâmetro levavam 0,3 s e laços com `subs` depois não terminavam em tempo
+  útil. `value`/`evalf` calculam (atribuindo `calc_Sum` por um instante, sem passar por texto);
+  `diff`, `solve`, `fsolve` e os gráficos passam por `calc_desum`, senão o Giac devolve
+  `diff(calc_Sum,0)` ou um gráfico vazio.
+- **Memória corrompida no Giac**: `ilaplace` (e o `desolve` de sistemas, que o usa) deixa na
+  tabela de variáveis um nome apontando para memória liberada (`VARS()` mostra um nome vazio ou
+  lixo), e o `restart` não o tira. Depois disso uma variável ou auxiliar pode sumir (`assign`
+  sem efeito), conforme o que ocupar aquela memória; reiniciar o kernel resolve. Um teste que
+  falha só na suíte inteira pode ser isso. Ainda sem correção (pede mudar o build do Giac).
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O

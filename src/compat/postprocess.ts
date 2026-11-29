@@ -3,7 +3,7 @@
  * (`re` → `Re`, `Gamma__` → `Gamma`, `calc_trapezoid` → `trapezoid`).
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
-import { ADDALL, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
+import { ADDALL, DESUM, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
 import { matchGroup, skipBlank, tokenize } from './tokens';
 
 const INDEXED_READ = new RegExp(`${HELPER_PREFIX}ix\\(([A-Za-z_][A-Za-z0-9_]*),"[^"]*",\\[([^\\]]*)\\]\\)`, 'g');
@@ -47,8 +47,8 @@ export function hideOdeProcs(text: string): string {
 /** Embrulhos `calc_nome([…])` do pré-processador → o que fica no lugar do nome na saída. */
 const WRAPPERS = new Map([[UNSEQ, ''], [ADDALL, 'add']]);
 
-/** Auxiliares de intervalo → quantos argumentos recebem; na saída fica só o primeiro. */
-const RANGES = new Map([[RANGE, 2], [PRANGE, 1]]);
+/** Auxiliares (de intervalo e das somas indicadas) → quantos argumentos recebem; fica só o primeiro. */
+const RANGES = new Map([[RANGE, 2], [PRANGE, 1], [DESUM, 2]]);
 
 /**
  * `calc_unseq([seq(…)])`, `calc_rng(a..b,1)`, `calc_prng(a..b)` e o `product` que veio de um
