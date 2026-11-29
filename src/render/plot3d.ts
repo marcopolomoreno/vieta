@@ -9,11 +9,12 @@
  */
 import * as THREE from 'three';
 import { attachPlotMenu } from './plot-menu';
+import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
-const WIDTH = 440;
-const HEIGHT = 360;
+/** Tamanho inicial de um gráfico 3D. */
+export const DEFAULT_SIZE_3D: PlotSize = { w: 440, h: 360 };
 const FONT = '11px "Helvetica Neue", Helvetica, Arial, sans-serif';
 
 let shared: THREE.WebGLRenderer | null = null;
@@ -22,7 +23,6 @@ function renderer(): THREE.WebGLRenderer {
   if (!shared) {
     shared = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     shared.setPixelRatio(devicePixelRatio);
-    shared.setSize(WIDTH, HEIGHT, false);
     shared.setClearColor(0xffffff, 1);
   }
   return shared;
@@ -34,16 +34,13 @@ interface Box3 {
   z: Range;
 }
 
-export function renderPlot3D(host: HTMLElement, data: PlotData): void {
+export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_3D }): void {
   const frames = data.frames.filter((f): f is Plot3D => f.dim === 3);
   if (frames.length === 0) return;
   const wrap = document.createElement('div');
   wrap.className = 'plot plot3d';
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH * devicePixelRatio;
-  canvas.height = HEIGHT * devicePixelRatio;
-  canvas.style.width = `${WIDTH}px`;
-  canvas.style.height = `${HEIGHT}px`;
+  sizeCanvas(canvas, size);
   const info = document.createElement('div');
   info.className = 'plot-coords';
   wrap.append(canvas, info);
@@ -56,9 +53,10 @@ export function renderPlot3D(host: HTMLElement, data: PlotData): void {
   const ctx = canvas.getContext('2d')!;
   const draw = (k: number) => {
     current = k;
-    drawFrame(ctx, frames[k], box, orientation);
+    drawFrame(ctx, frames[k], box, orientation, size);
   };
   draw(0);
+  addResizeHandle(wrap, canvas, size, () => draw(current));
 
   let drag: { x: number; y: number; o: [number, number] } | null = null;
   canvas.addEventListener('pointerdown', (e) => {
@@ -203,9 +201,9 @@ function lineObject(xyz: number[], color: string, style: 'line' | 'point', norm:
   return new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
 }
 
-function camera(orientation: [number, number]): THREE.OrthographicCamera {
+function camera(orientation: [number, number], aspect: number): THREE.OrthographicCamera {
   const [theta, phi] = orientation.map((d) => (d * Math.PI) / 180);
-  const cam = new THREE.OrthographicCamera(-2.25 * (WIDTH / HEIGHT), 2.25 * (WIDTH / HEIGHT), 2.25, -2.25, 0.1, 100);
+  const cam = new THREE.OrthographicCamera(-2.25 * aspect, 2.25 * aspect, 2.25, -2.25, 0.1, 100);
   const dir = new THREE.Vector3(Math.cos(theta) * Math.sin(phi), Math.sin(theta) * Math.sin(phi), Math.cos(phi));
   cam.position.copy(dir.multiplyScalar(10));
   cam.up.set(0, 0, 1);
@@ -215,7 +213,7 @@ function camera(orientation: [number, number]): THREE.OrthographicCamera {
   return cam;
 }
 
-function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientation: [number, number]): void {
+function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientation: [number, number], size: PlotSize): void {
   const norm = normalizer(b, f.constrained);
   const scene = new THREE.Scene();
   scene.add(new THREE.AmbientLight(0xffffff, 1.9));
@@ -223,7 +221,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientatio
   light.position.set(1, 1, 2);
   for (const s of f.surfaces) scene.add(...surfaceObjects(s, f, norm, b.z));
   for (const l of f.lines) scene.add(lineObject(l.xyz, l.color, l.style, norm));
-  const cam = camera(orientation);
+  const cam = camera(orientation, size.w / size.h);
   light.position.copy(cam.position);
   scene.add(light);
   const edges = axesSegments(f, b, norm);
@@ -233,18 +231,21 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientatio
     scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x000000 })));
   }
   const r = renderer();
+  // um renderizador WebGL só para todos os gráficos: cada um usa o seu tamanho
+  const cur = r.getSize(new THREE.Vector2());
+  if (cur.x !== size.w || cur.y !== size.h) r.setSize(size.w, size.h, false);
   r.render(scene, cam);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.drawImage(r.domElement, 0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-  drawAxisText(ctx, f, b, norm, cam);
+  drawAxisText(ctx, f, b, norm, cam, size);
   if (f.title) {
     ctx.font = '13px "Helvetica Neue", Helvetica, Arial, sans-serif';
     ctx.fillStyle = '#000';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(f.title, WIDTH / 2, 8);
+    ctx.fillText(f.title, size.w / 2, 8);
   }
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -278,12 +279,12 @@ function axesSegments(f: Plot3D, b: Box3, norm: ReturnType<typeof normalizer>): 
 }
 
 /** Números das marcas e rótulos dos eixos, projetados sobre a imagem. */
-function drawAxisText(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, norm: ReturnType<typeof normalizer>, cam: THREE.Camera): void {
+function drawAxisText(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, norm: ReturnType<typeof normalizer>, cam: THREE.Camera, size: PlotSize): void {
   if (f.axes === 'none') return;
   type P3 = [number, number, number];
   const project = (p: P3): [number, number] => {
     const v = new THREE.Vector3(...norm(...p)).project(cam);
-    return [((v.x + 1) / 2) * WIDTH, ((1 - v.y) / 2) * HEIGHT];
+    return [((v.x + 1) / 2) * size.w, ((1 - v.y) / 2) * size.h];
   };
   ctx.font = FONT;
   ctx.fillStyle = '#000';

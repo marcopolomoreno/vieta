@@ -138,6 +138,14 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .out-plot { display: flex; justify-content: center; padding: 6px 0; }
 .plot { position: relative; display: inline-block; border: 1px solid #c8c8c8; background: #fff; }
 .plot canvas { display: block; }
+/* alça de redimensionar: três traços no canto inferior direito */
+.plot-resize {
+  position: absolute; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 55%, #999 55% 60%, transparent 60% 70%, #999 70% 75%, transparent 75% 85%, #999 85% 90%, transparent 90%);
+  opacity: 0; transition: opacity .15s;
+}
+.plot:hover .plot-resize, .plot.resizing .plot-resize { opacity: 1; }
+.plot.resizing { outline: 1px dashed #888; }
 .plot-coords { position: absolute; right: 6px; top: 3px; font: 11px "Helvetica Neue", Helvetica, sans-serif; color: #555; pointer-events: none; }
 .plot-anim { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-top: 1px solid #ddd; font: 11px "Helvetica Neue", Helvetica, sans-serif; color: #444; }
 .plot-anim button { width: 28px; height: 20px; font-size: 11px; border: 1px solid #aaa; border-radius: 3px; background: linear-gradient(#fff, #e8e8e8); cursor: pointer; }

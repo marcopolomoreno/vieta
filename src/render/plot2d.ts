@@ -4,10 +4,11 @@
  * Animações ganham botões de tocar/pausar e um controle de quadro.
  */
 import { attachPlotMenu } from './plot-menu';
+import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
 import type { Curve, Plot2D, PlotData, Range } from '../plot/types';
 
-const WIDTH = 440;
-const HEIGHT = 320;
+/** Tamanho inicial de um gráfico 2D. */
+export const DEFAULT_SIZE_2D: PlotSize = { w: 440, h: 320 };
 const FONT = '11px "Helvetica Neue", Helvetica, Arial, sans-serif';
 const TITLE_FONT = '13px "Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -26,15 +27,12 @@ interface Scale {
   logy: boolean;
 }
 
-export function renderPlot2D(host: HTMLElement, data: PlotData): void {
+export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize = { ...DEFAULT_SIZE_2D }): void {
   const frames = data.frames as Plot2D[];
   const wrap = document.createElement('div');
   wrap.className = 'plot plot2d';
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH * devicePixelRatio;
-  canvas.height = HEIGHT * devicePixelRatio;
-  canvas.style.width = `${WIDTH}px`;
-  canvas.style.height = `${HEIGHT}px`;
+  sizeCanvas(canvas, size);
   const coords = document.createElement('div');
   coords.className = 'plot-coords';
   wrap.append(canvas, coords);
@@ -49,9 +47,10 @@ export function renderPlot2D(host: HTMLElement, data: PlotData): void {
   const draw = (k: number) => {
     current = k;
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    scale = drawFrame(ctx, frames[k], bounds);
+    scale = drawFrame(ctx, frames[k], bounds, size);
   };
   draw(0);
+  addResizeHandle(wrap, canvas, size, () => draw(current));
 
   canvas.addEventListener('mousemove', (e) => {
     if (!scale) return;
@@ -203,7 +202,8 @@ export function tickLabel(v: number, step: number): string {
 
 // ---------------------------------------------------------------- quadro
 
-function drawFrame(ctx: CanvasRenderingContext2D, f: Plot2D, bounds: Bounds): Scale {
+function drawFrame(ctx: CanvasRenderingContext2D, f: Plot2D, bounds: Bounds, size: PlotSize): Scale {
+  const { w: WIDTH, h: HEIGHT } = size;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -253,7 +253,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot2D, bounds: Bounds): Sc
     ctx.textBaseline = t.valign === 'above' ? 'bottom' : t.valign === 'below' ? 'top' : 'middle';
     ctx.fillText(t.text, m.px(t.x), m.py(t.y));
   }
-  if (hasLegend) drawLegend(ctx, f.curves, box);
+  if (hasLegend) drawLegend(ctx, f.curves, box, HEIGHT);
   return s;
 }
 
@@ -424,12 +424,12 @@ function drawSymbol(ctx: CanvasRenderingContext2D, sym: Curve['symbol'], x: numb
   ctx.stroke();
 }
 
-function drawLegend(ctx: CanvasRenderingContext2D, curves: Curve[], box: Box): void {
+function drawLegend(ctx: CanvasRenderingContext2D, curves: Curve[], box: Box, height: number): void {
   const items = curves.filter((c) => c.legend);
   ctx.font = FONT;
   const widths = items.map((c) => 30 + ctx.measureText(c.legend!).width + 14);
   let x = box.left + (box.width - widths.reduce((a, b) => a + b, 0)) / 2;
-  const y = HEIGHT - 12;
+  const y = height - 12;
   items.forEach((c, k) => {
     ctx.strokeStyle = c.color;
     ctx.lineWidth = 1 + c.thickness;
