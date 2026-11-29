@@ -84,7 +84,8 @@ Prioridade 3: fidelidade da worksheet
 11. ✅ (falta o resto) `%`, `%%`, `%%%`, inclusive `evalf(%)` de sequência; simplificação automática
     (`a+a` → `2a`, `q*q` → `q^2`) com `regroup`. Faltam aspas de não-avaliação e `assume`/`about`.
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
-13. Saída: `ifactor` como `(274177) (67280421310721)`; `Int`/`Diff` inertes; ordem dos termos;
+13. Saída: `ifactor` como `(274177) (67280421310721)`; ✅ `Int`/`Sum`/`Product` inertes (com `value` e
+    `evalf`); ordem dos termos;
     aviso "using implicit multiplication" traduzido.
 14. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) para a Fase 4.
 
@@ -111,14 +112,18 @@ Em andamento desde 2026-11-27.
 3. ✅ `dsolve(..., numeric)` (também `output=listprocedure`) com o RK45 nativo do Giac.
 4. ✅ 3D com three.js carregado sob demanda (`render/plot3d.ts`), um WebGLRenderer só.
 5. ✅ `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
+6. ✅ Redimensionar o gráfico com o mouse (alça no canto); o tamanho ainda não vai para o `.cws`.
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
-no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; redimensionar o gráfico na worksheet;
-eventos no `dsolve` numérico.
+no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numérico.
 
 ## Depois
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
+- ✅ Tamanho da fonte da worksheet (A−/A+, 5 níveis) e saídas sem barra de rolagem horizontal
+  (2026-11-29).
+- ✅ `solve` com raízes complexas e cúbica pela fórmula de Cardano (2026-11-29). Falta: quártica
+  geral e `RootOf` (hoje polinômios de grau ≥ 5 saem em ponto flutuante).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,
   ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. Falta: reabrir as abas
   da última sessão.

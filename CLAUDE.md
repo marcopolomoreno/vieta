@@ -199,5 +199,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   por `calc_simp` (`regroup` em expressões e listas), em `compat/history.ts`, junto com o histórico
   do `%`. Chamar uma função com `[ans()]` quando o resultado é NULL derruba o Giac: guardar
   `[ans()]` numa variável antes.
+- **`Int`/`Sum` do Giac não são inertes**: são `int`/`sum` adiados, que se calculam na avaliação
+  seguinte (o `calc_simp` reavalia). Por isso `Int`, `Sum` e `Product` viram `Int__` etc. (nomes
+  que o Giac não conhece); `value` e `evalf` trocam pelo texto (`subs` não troca nome de função).
+- No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
+  formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
