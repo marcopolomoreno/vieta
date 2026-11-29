@@ -36,7 +36,7 @@ export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, si
     handle.style.top = `${size.h - 14}px`;
   };
   place();
-  let start: { x: number; y: number; w: number; h: number } | null = null;
+  let start: { x: number; y: number; w: number; h: number; k: number } | null = null;
   let pending = false;
   const schedule = () => {
     if (pending) return;
@@ -51,7 +51,7 @@ export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, si
   handle.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    start = { x: e.clientX, y: e.clientY, w: size.w, h: size.h };
+    start = { x: e.clientX, y: e.clientY, w: size.w, h: size.h, k: centered(wrap) ? 2 : 1 };
     handle.setPointerCapture(e.pointerId);
     wrap.classList.add('resizing');
   });
@@ -59,7 +59,7 @@ export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, si
     if (!start) return;
     // não passa da largura da worksheet (sem barra de rolagem horizontal)
     const room = (wrap.parentElement?.clientWidth ?? Infinity) - 4;
-    size.w = Math.round(Math.max(MIN_W, Math.min(room, start.w + e.clientX - start.x)));
+    size.w = Math.round(Math.max(MIN_W, Math.min(room, start.w + start.k * (e.clientX - start.x))));
     size.h = Math.round(Math.max(MIN_H, Math.min(MAX_H, start.h + e.clientY - start.y)));
     schedule();
   });
@@ -74,4 +74,17 @@ export function addResizeHandle(wrap: HTMLElement, canvas: HTMLCanvasElement, si
   handle.addEventListener('pointercancel', end);
   // o clique que termina o arrasto não deve mover o cursor da worksheet
   handle.addEventListener('click', (e) => e.stopPropagation());
+}
+
+/**
+ * Gráfico centralizado na linha (`.out-plot`): crescer Δ na largura move cada lado só Δ/2,
+ * então a borda direita só acompanha o mouse se a largura crescer o dobro do arrasto.
+ */
+function centered(wrap: HTMLElement): boolean {
+  const parent = wrap.parentElement;
+  if (!parent) return false;
+  const r = wrap.getBoundingClientRect();
+  const p = parent.getBoundingClientRect();
+  const pad = parseFloat(getComputedStyle(parent).paddingLeft) - parseFloat(getComputedStyle(parent).paddingRight);
+  return Math.abs(r.left + r.right - (p.left + p.right + pad)) < 2;
 }
