@@ -101,7 +101,8 @@ Em andamento desde 2026-11-27.
 
 1. ✅ Renderizador 2D próprio em Canvas (`render/plot2d.ts`): eixos normal/boxed/frame/none,
    marcas 1-2-5, grade, legenda, título, símbolos, tracejados, escala log, `filled`,
-   coordenadas ao passar o mouse, menu para copiar ou salvar a imagem (PNG).
+   coordenadas ao passar o mouse sobre as curvas (`render/plot-hit.ts`), menu para copiar ou
+   salvar a imagem (PNG).
 2. ✅ Amostragem no worker (`plot/build.ts`): o Giac avalia os argumentos e o TypeScript
    compila as expressões para JavaScript (`plot/compile.ts`), com refinamento adaptativo; o
    que não compila vai ao Giac em lote. Comandos: `plot`, `plot3d`, `display`, `animate`,

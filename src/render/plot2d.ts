@@ -3,6 +3,7 @@
  * branco, eixos cruzando na origem, marcas e números pequenos, curva vermelha por padrão.
  * Animações ganham botões de tocar/pausar e um controle de quadro.
  */
+import { type Axes2D, type Hit, hitCurve, roundOnLine } from './plot-hit';
 import { attachPlotMenu } from './plot-menu';
 import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
 import type { Curve, Plot2D, PlotData, Range } from '../plot/types';
@@ -35,7 +36,11 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   sizeCanvas(canvas, size);
   const coords = document.createElement('div');
   coords.className = 'plot-coords';
-  wrap.append(canvas, coords);
+  // bolinha sobre o ponto da curva que está sendo lido
+  const marker = document.createElement('div');
+  marker.className = 'plot-marker';
+  marker.hidden = true;
+  wrap.append(canvas, coords, marker);
   host.append(wrap);
   attachPlotMenu(canvas);
 
@@ -44,8 +49,20 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   const ctx = canvas.getContext('2d')!;
   let current = 0;
   let scale: Scale | null = null;
+  /** Mostra as coordenadas do ponto de uma curva; `null` apaga a leitura. */
+  const readout = (hit: Hit | null) => {
+    marker.hidden = !hit;
+    coords.textContent = '';
+    if (!hit || !scale) return;
+    const value = (v: number, r: Range, log: boolean) => fmtCoord(hit.exact ? v : roundOnLine(v, r, log));
+    coords.textContent = `${value(hit.x, scale.x, scale.logx)}, ${value(hit.y, scale.y, scale.logy)}`;
+    marker.style.left = `${hit.px}px`;
+    marker.style.top = `${hit.py}px`;
+    marker.style.borderColor = hit.color;
+  };
   const draw = (k: number) => {
     current = k;
+    readout(null);
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     scale = drawFrame(ctx, frames[k], bounds, size);
   };
@@ -55,17 +72,9 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   canvas.addEventListener('mousemove', (e) => {
     if (!scale) return;
     const r = canvas.getBoundingClientRect();
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const { box } = scale;
-    if (px < box.left || px > box.left + box.width || py < box.top || py > box.top + box.height) {
-      coords.textContent = '';
-      return;
-    }
-    const x = unmap(scale.x, (px - box.left) / box.width, scale.logx);
-    const y = unmap(scale.y, 1 - (py - box.top) / box.height, scale.logy);
-    coords.textContent = `${fmtCoord(x)}, ${fmtCoord(y)}`;
+    readout(hitCurve(frames[current].curves, e.clientX - r.left, e.clientY - r.top, axesOf(scale)));
   });
-  canvas.addEventListener('mouseleave', () => (coords.textContent = ''));
+  canvas.addEventListener('mouseleave', () => readout(null));
 
   if (data.animated && frames.length > 1) addAnimationControls(wrap, frames.length, draw, () => current);
 }
@@ -160,6 +169,16 @@ function mapper(s: Scale) {
   return {
     px: (x: number) => left + ((tr(x, s.logx) - x0) / (x1 - x0)) * width,
     py: (y: number) => top + height - ((tr(y, s.logy) - y0) / (y1 - y0)) * height,
+  };
+}
+
+function axesOf(s: Scale): Axes2D {
+  const { left, top, width, height } = s.box;
+  return {
+    ...mapper(s),
+    x: (px) => unmap(s.x, (px - left) / width, s.logx),
+    y: (py) => unmap(s.y, 1 - (py - top) / height, s.logy),
+    box: s.box,
   };
 }
 
