@@ -118,11 +118,43 @@ export const CORE: Shim[] = [
     note: 'numa tabela do Giac, entrada não atribuída vale 0 (no Maple fica indicada)',
   },
 
+  // Formas inertes: no Giac, Int e Sum são int/sum adiados que se calculam na avaliação
+  // seguinte (Int(x, x) mostrava x^2/2). Viram nomes que o Giac não conhece (Int__), ficam
+  // indicadas e o impressor as desenha como no Maple. Diff e Limit já ficam indicadas no Giac.
+  ...(['Int', 'Sum', 'Product'] as const).map((name): Shim => ({
+    maple: name,
+    giac: name + PROTECT_SUFFIX,
+    examples: [[`${name}(x, x);`, `${name}(x,x)`]],
+  })),
   {
     maple: 'value',
-    // sem formas inertes (Int, Sum…) ainda, value é a identidade
-    call: (a) => (a.length === 1 ? `(${a[0]})` : null),
-    examples: [['value(abs(-3));', '3']],
+    call: (a) => (a.length === 1 ? `${HELPER_PREFIX}value(${a[0]}, 0)` : null),
+    // troca as formas inertes pelas que calculam, pelo texto (subs não troca o nome da função)
+    define: `${HELPER_PREFIX}unert := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vf) local ${HELPER_PREFIX}vs;
+      if not (has(${HELPER_PREFIX}ve, Int__) or has(${HELPER_PREFIX}ve, Sum__) or has(${HELPER_PREFIX}ve, Product__) or has(${HELPER_PREFIX}ve, Diff) or has(${HELPER_PREFIX}ve, Limit)) then return ${HELPER_PREFIX}ve fi;
+      ${HELPER_PREFIX}vs := string(${HELPER_PREFIX}ve);
+      ${HELPER_PREFIX}vs := replace(${HELPER_PREFIX}vs, "Int__(", if ${HELPER_PREFIX}vf = 1 then "Int(" else "int(" fi);
+      ${HELPER_PREFIX}vs := replace(replace(${HELPER_PREFIX}vs, "Sum__(", "sum("), "Product__(", "product(");
+      ${HELPER_PREFIX}vs := replace(replace(${HELPER_PREFIX}vs, "Diff(", "diff("), "Limit(", "limit(");
+      expr(${HELPER_PREFIX}vs) end proc;
+    ${HELPER_PREFIX}value := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vf) ${HELPER_PREFIX}unert(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vf) end proc`,
+    examples: [
+      ['value(abs(-3));', '3'],
+      ['value(Int(x, x));', '1/2*x^2'],
+      ['q := Int(x^2, x=0..1): value(q);', '1/3'],
+      ['value(Sum(k, k=1..10));', '55'],
+      ['value(Diff(sin(x), x));', 'cos(x)'],
+    ],
+  },
+  {
+    maple: 'evalf',
+    // evalf(Int(...)) integra numericamente, como o Maple (Int do Giac + evalf)
+    call: (a) => (a.length >= 1 ? `evalf(${[`${HELPER_PREFIX}unert(${a[0]}, 1)`, ...a.slice(1)].join(',')})` : null),
+    examples: [
+      ['evalf(Int(exp(-x^2), x=0..1));', '0.7468241328'],
+      ['evalf(Pi, 20);', '3.1415926535897932385'],
+      ['evalf(Sum(1/k^2, k=1..100));', '1.6349839'],
+    ],
   },
 
   { maple: 'seq', call: inForm('seq'), examples: [['seq(v^2, v in [1,2,3]);', '1,4,9']] },
