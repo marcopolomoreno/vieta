@@ -136,16 +136,56 @@ export const CORE: Shim[] = [
     call: (args) => {
       if (args.length === 2) return `${HELPER_PREFIX}solve(${args[0]},${args[1]})`;
       if (args.length === 1 && isSet(args[0])) return `${HELPER_PREFIX}solve(${args[0]},{op(lname(${args[0]}))})`;
+      if (args.length === 1) return `${HELPER_PREFIX}solve0(${args[0]})`;
       return null;
     },
-    // com floats na entrada o Giac resolve sistemas grandes em racionais exatos (centenas de
-    // dígitos); o Maple mantém ponto flutuante, então o resultado volta por evalf
-    define: `${HELPER_PREFIX}solve := proc(e, v) local r;
-      if subtype(v) <> 2 then r := solve(e, v); if string(exact(e)) <> string(e) then r := evalf(r) fi; return r fi;
-      r := [solve(e, v)];
-      if size(r) = 0 or (size(r) = 1 and type(r[1])==DOM_LIST and size(r[1]) = 0) then return NULL fi;
-      if string(exact(e)) <> string(e) then r := evalf(r) fi;
-      r := map(s -> {op(s)}, r); if nops(r) = 1 then r[1] else op(r) fi end proc`,
+    // Locais e parâmetros com prefixo: o Giac tem escopo dinâmico e um local `r` escondia o `r`
+    // da equação (solve(r + 1/r = 4, r) não resolvia).
+    // Uma incógnita (calc_solve1): equação polinomial ou racional nela vai para o csolve, que dá
+    // também as raízes complexas, como o Maple; o resto continua no solve (o csolve não isola
+    // abs, por exemplo). Cúbica que o Giac não resolve, ou só dá rootof, sai pela fórmula de
+    // Cardano na forma que o Maple 6 mostra. Raiz complexa numérica fica como a + I*b.
+    // Com floats na entrada o Giac resolve sistemas grandes em racionais exatos (centenas de
+    // dígitos); o Maple mantém ponto flutuante, então o resultado volta por evalf.
+    define: `${HELPER_PREFIX}ctidy := proc(${HELPER_PREFIX}vz)
+      if size(lname(${HELPER_PREFIX}vz)) = 0 and contains(string(${HELPER_PREFIX}vz), "I") > 0 then normal(re(${HELPER_PREFIX}vz)) + I*normal(im(${HELPER_PREFIX}vz)) else ${HELPER_PREFIX}vz fi end proc;
+    ${HELPER_PREFIX}cubic := proc(${HELPER_PREFIX}va, ${HELPER_PREFIX}vb, ${HELPER_PREFIX}vc, ${HELPER_PREFIX}vd) local ${HELPER_PREFIX}vu, ${HELPER_PREFIX}vt, ${HELPER_PREFIX}vm, ${HELPER_PREFIX}vw;
+      ${HELPER_PREFIX}vu := (36*${HELPER_PREFIX}vc*${HELPER_PREFIX}vb*${HELPER_PREFIX}va - 108*${HELPER_PREFIX}vd*${HELPER_PREFIX}va^2 - 8*${HELPER_PREFIX}vb^3 + 12*sqrt(3)*sqrt(4*${HELPER_PREFIX}vc^3*${HELPER_PREFIX}va - ${HELPER_PREFIX}vc^2*${HELPER_PREFIX}vb^2 - 18*${HELPER_PREFIX}vc*${HELPER_PREFIX}vb*${HELPER_PREFIX}va*${HELPER_PREFIX}vd + 27*${HELPER_PREFIX}vd^2*${HELPER_PREFIX}va^2 + 4*${HELPER_PREFIX}vd*${HELPER_PREFIX}vb^3)*${HELPER_PREFIX}va)^(1/3);
+      ${HELPER_PREFIX}vt := 2/3*(3*${HELPER_PREFIX}vc*${HELPER_PREFIX}va - ${HELPER_PREFIX}vb^2)/(${HELPER_PREFIX}va*${HELPER_PREFIX}vu);
+      ${HELPER_PREFIX}vm := -1/3*${HELPER_PREFIX}vb/${HELPER_PREFIX}va;
+      ${HELPER_PREFIX}vw := 1/2*I*sqrt(3)*(1/6*${HELPER_PREFIX}vu/${HELPER_PREFIX}va + ${HELPER_PREFIX}vt);
+      [1/6*${HELPER_PREFIX}vu/${HELPER_PREFIX}va - ${HELPER_PREFIX}vt + ${HELPER_PREFIX}vm,
+       -1/12*${HELPER_PREFIX}vu/${HELPER_PREFIX}va + 1/2*${HELPER_PREFIX}vt + ${HELPER_PREFIX}vm + ${HELPER_PREFIX}vw,
+       -1/12*${HELPER_PREFIX}vu/${HELPER_PREFIX}va + 1/2*${HELPER_PREFIX}vt + ${HELPER_PREFIX}vm - ${HELPER_PREFIX}vw] end proc;
+    ${HELPER_PREFIX}solve1 := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv) local ${HELPER_PREFIX}vp, ${HELPER_PREFIX}vn, ${HELPER_PREFIX}vk, ${HELPER_PREFIX}vq, ${HELPER_PREFIX}vt, ${HELPER_PREFIX}vr;
+      if type(${HELPER_PREFIX}ve) = DOM_LIST or type(${HELPER_PREFIX}vv) = DOM_LIST then return [solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)] fi;
+      ${HELPER_PREFIX}vp := numer(normal(equal2diff(${HELPER_PREFIX}ve)));
+      ${HELPER_PREFIX}vn := degree(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv);
+      if ${HELPER_PREFIX}vn < 1 then return [solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)] fi;
+      ${HELPER_PREFIX}vq := 0;
+      for ${HELPER_PREFIX}vk from 0 to ${HELPER_PREFIX}vn do
+        ${HELPER_PREFIX}vt := coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, ${HELPER_PREFIX}vk);
+        if has(${HELPER_PREFIX}vt, ${HELPER_PREFIX}vv) then return [solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)] fi;
+        ${HELPER_PREFIX}vq := ${HELPER_PREFIX}vq + ${HELPER_PREFIX}vt*${HELPER_PREFIX}vv^${HELPER_PREFIX}vk
+      od;
+      if string(normal(${HELPER_PREFIX}vp - ${HELPER_PREFIX}vq)) <> "0" then return [solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)] fi;
+      ${HELPER_PREFIX}vr := [csolve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)];
+      if ${HELPER_PREFIX}vn = 3 and (size(${HELPER_PREFIX}vr) = 0 or contains(string(${HELPER_PREFIX}vr), "rootof") > 0 or string(${HELPER_PREFIX}vr) = "[[]]") then
+        return ${HELPER_PREFIX}cubic(coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 3), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 2), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 1), coeff(${HELPER_PREFIX}vp, ${HELPER_PREFIX}vv, 0)) fi;
+      map(${HELPER_PREFIX}ctidy, ${HELPER_PREFIX}vr) end proc;
+    ${HELPER_PREFIX}solve := proc(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv) local ${HELPER_PREFIX}vr;
+      if subtype(${HELPER_PREFIX}vv) <> 2 then
+        ${HELPER_PREFIX}vr := ${HELPER_PREFIX}solve1(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv);
+        if size(${HELPER_PREFIX}vr) = 0 or (size(${HELPER_PREFIX}vr) = 1 and type(${HELPER_PREFIX}vr[1])==DOM_LIST and size(${HELPER_PREFIX}vr[1]) = 0) then return NULL fi;
+        if string(exact(${HELPER_PREFIX}ve)) <> string(${HELPER_PREFIX}ve) then ${HELPER_PREFIX}vr := evalf(${HELPER_PREFIX}vr) fi;
+        return op(${HELPER_PREFIX}vr) fi;
+      ${HELPER_PREFIX}vr := [solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vv)];
+      if size(${HELPER_PREFIX}vr) = 0 or (size(${HELPER_PREFIX}vr) = 1 and type(${HELPER_PREFIX}vr[1])==DOM_LIST and size(${HELPER_PREFIX}vr[1]) = 0) then return NULL fi;
+      if string(exact(${HELPER_PREFIX}ve)) <> string(${HELPER_PREFIX}ve) then ${HELPER_PREFIX}vr := evalf(${HELPER_PREFIX}vr) fi;
+      ${HELPER_PREFIX}vr := map(${HELPER_PREFIX}vs -> {op(${HELPER_PREFIX}vs)}, ${HELPER_PREFIX}vr); if nops(${HELPER_PREFIX}vr) = 1 then ${HELPER_PREFIX}vr[1] else op(${HELPER_PREFIX}vr) fi end proc;
+    ${HELPER_PREFIX}solve0 := proc(${HELPER_PREFIX}ve) local ${HELPER_PREFIX}vn;
+      ${HELPER_PREFIX}vn := lname(${HELPER_PREFIX}ve);
+      if size(${HELPER_PREFIX}vn) = 1 then ${HELPER_PREFIX}solve(${HELPER_PREFIX}ve, ${HELPER_PREFIX}vn[1]) else solve(${HELPER_PREFIX}ve) fi end proc`,
     examples: [
       ['solve({x+y=3, x-y=1}, {x,y});', '{x=2,y=1}'],
       ['solve({x^2=4}, {x});', '{x=2},{x=-2}'],
@@ -154,6 +194,15 @@ export const CORE: Shim[] = [
       ['solve(x^2-2=0, x);', '-sqrt(2),sqrt(2)'],
       ['sol := solve({x+y=3, x-y=1}, {x,y}): rhs(sol[2]);', '1'],
       ['sys := {x+y=3, x-y=1}: vars := {x,y}: sol := solve(sys, vars): rhs(sol[1]);', '2'],
+      ['solve(r + 1/r = 4, r);', '-sqrt(3)+2,sqrt(3)+2'],
+      ['solve(x^2 - 5*x + 100 = 0);', '5*I/2*sqrt(15)+5/2,(-5*I)/2*sqrt(15)+5/2'],
+      ['solve(x^2+1=0, x);', 'I,-I'],
+      ['solve(abs(x)=1, x);', '-1,1'],
+      ['solve(x^2=4.0, x);', '-2.0,2.0'],
+      ['solve(sin(x)=1/2, x);', '1/6*Pi,5/6*Pi'],
+      ['solve(x^2+1, x);', 'I,-I'],
+      ['solve(x^3-6*x^2+11*x-6=0, x);', '1,2,3'],
+      ['e := 5: solve(e*x = 1, x);', '1/5'],
     ],
   },
 ];
