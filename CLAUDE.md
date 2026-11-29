@@ -221,3 +221,8 @@ mexer no visual; configuração em `.claude/launch.json`.
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
+- Sistemas de EDO o Giac só resolve como `Y' = A*Y + b` (`desolve`, chamado fora de `proc`). Um
+  `error` dentro dos argumentos do `desolve` vira só "bad Argument Value": o auxiliar guarda o
+  motivo e quem reclama é o de fora. Ele escreve `sqrt(delta^2)` como `abs(delta)` e, sem
+  conseguir resolver, devolve `ilaplace`/`rootof`. `ratnormal` simplifica sem trocar
+  `exp(3*t)` por `exp(t)^3`.

@@ -138,5 +138,7 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
 
   Falta:
   - publicar o binário com SHA-256, para não compilar em cada máquina;
-  - sistemas de EDO na forma do Maple (`{x'=…, y'=…}`): o Giac só resolve a forma matricial
-    `y' = A*y`; é trabalho de shim.
+  - ✅ sistemas de EDO na forma do Maple (`{x'=…, y'=…}`), pelo shim, que os passa à forma
+    matricial do Giac (2026-11-29): lineares, de 1ª ordem e de coeficientes constantes. Falta:
+    ordem maior que 1 e sistemas acoplados cujas raízes o Giac não escreve (usar `numeric`);
+    `assign(sol)` ainda não define as funções.
