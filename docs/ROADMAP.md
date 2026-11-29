@@ -143,5 +143,6 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
   - publicar o binário com SHA-256, para não compilar em cada máquina;
   - ✅ sistemas de EDO na forma do Maple (`{x'=…, y'=…}`), pelo shim, que os passa à forma
     matricial do Giac (2026-11-29): lineares, de 1ª ordem e de coeficientes constantes. Falta:
-    ordem maior que 1 e sistemas acoplados cujas raízes o Giac não escreve (usar `numeric`);
-    `assign(sol)` ainda não define as funções.
+    ordem maior que 1 e sistemas acoplados cujas raízes o Giac não escreve (usar `numeric`).
+  - ✅ `assign(sol)` define as funções (`u(t)`, `u(0)`), pelo shim (2026-11-29). Falta:
+    tabelas de lembrança (`u(0) := 1`) e `unassign` com vários nomes de uma vez.

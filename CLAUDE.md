@@ -221,6 +221,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
+- No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O
+  shim monta `u := unapply(...)` em texto: chamado direto dentro de um auxiliar, o `unapply`
+  usa o nome do local como variável. Argumento de `proc` com `a = 2` chega sem avaliar o lado
+  esquerdo; `op(f(x, y))` devolve `[f, sequência]`.
 - Sistemas de EDO o Giac só resolve como `Y' = A*Y + b` (`desolve`, chamado fora de `proc`). Um
   `error` dentro dos argumentos do `desolve` vira só "bad Argument Value": o auxiliar guarda o
   motivo e quem reclama é o de fora. Ele escreve `sqrt(delta^2)` como `abs(delta)` e, sem

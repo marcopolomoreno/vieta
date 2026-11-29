@@ -107,6 +107,65 @@ function unassign(args: string[]): string | null {
   return `${HELPER_PREFIX}unassign([${items.join(',')}])`;
 }
 
+/**
+ * `assign` com uma função no lado esquerdo (`u(t) = ...`, como sai do `dsolve`): o Giac criava
+ * uma tabela em vez de definir `u(t)`. Aqui vira a função `t -> ...`, a mesma coisa que o
+ * `u(t) := ...` faz; o resto segue para o `assign` do Giac. Como no Maple, não devolve nada.
+ * As funções são definidas primeiro: numa solução numérica (`[t = 1, u(t) = ...]`) o `t`
+ * ainda precisa estar livre. O `unapply` vai montado em texto: chamado direto, ele usaria o
+ * nome do local do auxiliar, e não o `t`, como variável.
+ */
+const ASSIGN_DEFINE = `${HELPER_PREFIX}names := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}vo, ${HELPER_PREFIX}vx, ${HELPER_PREFIX}vr, ${HELPER_PREFIX}vk;
+      # f(x, y) → [f, x, y]: com mais de um argumento o op devolve [f, sequência]
+      ${HELPER_PREFIX}vo := [op(${HELPER_PREFIX}vl)];
+      ${HELPER_PREFIX}vx := ${HELPER_PREFIX}vo[2];
+      if type(${HELPER_PREFIX}vx) <> DOM_LIST then return ${HELPER_PREFIX}vo fi;
+      ${HELPER_PREFIX}vr := [${HELPER_PREFIX}vo[1]];
+      for ${HELPER_PREFIX}vk from 1 to size(${HELPER_PREFIX}vx) do ${HELPER_PREFIX}vr := [op(${HELPER_PREFIX}vr), ${HELPER_PREFIX}vx[${HELPER_PREFIX}vk]] od;
+      ${HELPER_PREFIX}vr end proc;
+    ${HELPER_PREFIX}isapp := proc(${HELPER_PREFIX}ve) local ${HELPER_PREFIX}vl, ${HELPER_PREFIX}vo, ${HELPER_PREFIX}vk;
+      if string(sommet(${HELPER_PREFIX}ve)) <> string(sommet(1=2)) then return 0 fi;
+      ${HELPER_PREFIX}vl := lhs(${HELPER_PREFIX}ve);
+      if string(sommet(${HELPER_PREFIX}vl)) <> "'of'" then return 0 fi;
+      for ${HELPER_PREFIX}vo in ${HELPER_PREFIX}names(${HELPER_PREFIX}vl) do
+        if type(${HELPER_PREFIX}vo) <> DOM_IDENT then return 0 fi
+      od;
+      1 end proc;
+    ${HELPER_PREFIX}defun := proc(${HELPER_PREFIX}ve) global ${HELPER_PREFIX}fval; local ${HELPER_PREFIX}vo, ${HELPER_PREFIX}vs, ${HELPER_PREFIX}vk;
+      ${HELPER_PREFIX}vo := ${HELPER_PREFIX}names(lhs(${HELPER_PREFIX}ve));
+      ${HELPER_PREFIX}fval := rhs(${HELPER_PREFIX}ve);
+      if has(${HELPER_PREFIX}fval, ${HELPER_PREFIX}vo[1]) then error "(in assign) recursive assignment" fi;
+      ${HELPER_PREFIX}vs := string(${HELPER_PREFIX}vo[2]);
+      for ${HELPER_PREFIX}vk from 3 to size(${HELPER_PREFIX}vo) do ${HELPER_PREFIX}vs := cat(${HELPER_PREFIX}vs, ",", string(${HELPER_PREFIX}vo[${HELPER_PREFIX}vk])) od;
+      expr(cat(string(${HELPER_PREFIX}vo[1]), ":=unapply(${HELPER_PREFIX}fval,", ${HELPER_PREFIX}vs, ")"));
+      NULL end proc;
+    ${HELPER_PREFIX}assign := proc(${HELPER_PREFIX}va) local ${HELPER_PREFIX}vi, ${HELPER_PREFIX}vr, ${HELPER_PREFIX}ve, ${HELPER_PREFIX}vl, ${HELPER_PREFIX}vn;
+      ${HELPER_PREFIX}vi := ${HELPER_PREFIX}va;
+      # assign(nome, valor)
+      if size(${HELPER_PREFIX}va) = 2 then
+        if type(${HELPER_PREFIX}va[1]) <> DOM_LIST and string(sommet(${HELPER_PREFIX}va[1])) <> string(sommet(1=2)) then
+          ${HELPER_PREFIX}vi := [${HELPER_PREFIX}va[1] = ${HELPER_PREFIX}va[2]] fi
+      fi;
+      ${HELPER_PREFIX}vr := [];
+      for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vi do
+        if type(${HELPER_PREFIX}ve) = DOM_LIST then ${HELPER_PREFIX}vr := [op(${HELPER_PREFIX}vr), op(${HELPER_PREFIX}ve)] else ${HELPER_PREFIX}vr := [op(${HELPER_PREFIX}vr), ${HELPER_PREFIX}ve] fi
+      od;
+      # nome que já tem valor é erro, como no Maple; o lado esquerdo chega aqui sem avaliar
+      for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vr do
+        if string(sommet(${HELPER_PREFIX}ve)) = string(sommet(1=2)) then
+          ${HELPER_PREFIX}vl := lhs(${HELPER_PREFIX}ve);
+          if type(${HELPER_PREFIX}vl) = DOM_IDENT then
+            if string(eval(${HELPER_PREFIX}vl)) <> string(${HELPER_PREFIX}vl) then error "(in assign) invalid arguments" fi
+          fi
+        fi
+      od;
+      ${HELPER_PREFIX}vn := [];
+      for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vr do
+        if ${HELPER_PREFIX}isapp(${HELPER_PREFIX}ve) = 1 then ${HELPER_PREFIX}defun(${HELPER_PREFIX}ve) else ${HELPER_PREFIX}vn := [op(${HELPER_PREFIX}vn), ${HELPER_PREFIX}ve] fi
+      od;
+      for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vn do assign(${HELPER_PREFIX}ve) od;
+      NULL end proc`;
+
 const isSet = (s: string) => /^\s*\{[\s\S]*\}\s*$/.test(s);
 
 export const CORE: Shim[] = [
@@ -142,6 +201,38 @@ export const CORE: Shim[] = [
   },
   { maple: 'GAMMA', giac: 'Gamma', examples: [['GAMMA(5);', '24'], ['GAMMA(1/2);', 'sqrt(Pi)']] },
 
+  {
+    maple: 'assign',
+    call: (a) => (a.length > 0 ? `${HELPER_PREFIX}assign([${a.join(',')}])` : null),
+    define: ASSIGN_DEFINE,
+    examples: [
+      ['assign({a=1, b=2}); a+b;', '3'],
+      ['assign(a, 5); a;', '5'],
+      ['assign([a=1, b=a+1]); a, b;', '1,2'],
+      ['assign(x1=3, y1=4); x1*y1;', '12'],
+      ['sol := solve({x+y=3, x-y=1}, {x,y}): assign(sol); x, y;', '2,1'],
+      ['sol := solve({W[ab]+x=3, W[ab]-x=1}, {W[ab],x}): assign(sol); W[ab], x;', '2,1'],
+      ['s := dsolve({diff(x(t),t)=-x(t), x(0)=2}, x(t)): assign(s): x(t), x(0), x(1);', '2*exp(-t),2,2/exp(1)'],
+      [
+        'sol := dsolve({diff(x(t),t)=y(t), diff(y(t),t)=-x(t), x(0)=1, y(0)=0}, {x(t), y(t)}): assign(sol); x(t), y(t), diff(x(t), t);',
+        'cos(t),-sin(t),-sin(t)',
+      ],
+      ['assign(u(t)=a*t^2); u(t), u(3), u(s);', 'a*t^2,9*a,a*s^2'],
+      ['assign(h(x,y)=x+10*y); h(1,2);', '21'],
+      ['assign(c(t)=5); c(t), c(7);', '5,5'],
+      ['assign([t=2, u(t)=t0+1]); t, u(0);', '2,t0+1'],
+      ['assign(u(t)=t); unassign(\'u\'); u(t);', 'u(t)'],
+      ['assign(u(t)=u(t)+1);', 'ERRO: Error, (in assign) recursive assignment'],
+      ['x := 5: assign({x=7});', 'ERRO: Error, (in assign) invalid arguments'],
+      ['a := 1: assign(a=1);', 'ERRO: Error, (in assign) invalid arguments'],
+      ['sol := solve({x+y=3, x-y=1}, {x,y}): assign(sol): assign(sol); x;', '2'],
+      ['s := dsolve(diff(x(t),t)=-x(t), x(t)): assign(s): assign(s): x(t);', '_C1*exp(-t)'],
+      // como no Maple, assign não devolve nada: % continua sendo o resultado anterior
+      ['7; assign(b=1); % + b;', '8'],
+      ['f := proc() assign(zz=9) end: f(): zz;', '9'],
+    ],
+    note: 'depois de assign(u(t)=...), u(0) calcula o valor (no Maple 6 fica indicado)',
+  },
   {
     maple: 'unassign',
     call: unassign,
