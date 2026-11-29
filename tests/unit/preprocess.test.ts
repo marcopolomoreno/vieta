@@ -15,6 +15,14 @@ describe('preprocess', () => {
     expect(preprocess("'f(a,b)'")).toBe("'f(a,b)'");
   });
 
+  it('não confunde a aspa que fecha com uma que abre: cada par fica como está', () => {
+    for (const s of ["f('u','v','w')", "f(g, 'a'=1, 'b'=2)", "''x'', y", "'x' + 1, y"]) expect(preprocess(s)).toBe(s);
+    // dentro de um par, e depois dele, as sequências continuam sendo separadas
+    expect(preprocess("f('u', x['p,q'])")).toBe("f('u', x['p','q'])");
+    expect(preprocess("'g(x['p,q'])', 'v'")).toBe("'g(x['p','q'])', 'v'");
+    expect(preprocess("''p,q''")).toBe("''p','q''");
+  });
+
   it('deixa strings, comentários e crases em paz', () => {
     expect(preprocess('cat("Gamma=", Gamma) # Gamma')).toBe('cat("Gamma=", Gamma__) # Gamma');
     expect(preprocess('`Gamma`')).toBe('`Gamma`');

@@ -49,9 +49,11 @@ export function evalAssignedValue(code: string): string {
  */
 function splitQuotedSequences(tokens: Token[]): Token[] {
   const out: Token[] = [];
+  // aspas que fecham um par já visto: não abrem outro (em `'u', 'v'` a vírgula fica fora)
+  const closers = new Set<number>();
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    if (t.text !== "'" || t.kind !== 'op') {
+    if (t.text !== "'" || t.kind !== 'op' || closers.has(i)) {
       out.push(t);
       continue;
     }
@@ -69,6 +71,8 @@ function splitQuotedSequences(tokens: Token[]): Token[] {
       if (depth < 0) break;
     }
     if (close < 0 || commas.length === 0) {
+      // `''x''`: duas aspas seguidas são não-avaliação dupla, não um par vazio
+      if (close > i + 1) closers.add(close);
       out.push(t);
       continue;
     }
