@@ -37,13 +37,14 @@ const FORMAT: Command[] = [
   { id: 'font-up', text: 'Aumentar fonte', accel: 'CmdOrCtrl+=', run: (a) => a.changeFont(1) },
   { id: 'font-down', text: 'Diminuir fonte', accel: 'CmdOrCtrl+-', run: (a) => a.changeFont(-1) },
 ];
+const CLEAR: Command = { id: 'clear-all', text: 'Limpar tudo…', run: (a) => void a.clearAll() };
 const EVAL: Command[] = [
   { id: 'exec', text: 'Executar grupo', run: (a) => void a.executeCurrent() },
   { id: 'exec-all', text: 'Executar worksheet', accel: 'CmdOrCtrl+Shift+Enter', run: (a) => void a.executeAll() },
   { id: 'interrupt', text: 'Interromper', accel: 'CmdOrCtrl+.', run: (a) => a.interrupt() },
   { id: 'restart', text: 'Reiniciar kernel (restart)', accel: 'CmdOrCtrl+Shift+R', run: (a) => a.restartKernel() },
 ];
-const ALL = [...FILE, ...INSERT, ...FORMAT, ...EVAL, ...TABS];
+const ALL = [...FILE, ...INSERT, ...FORMAT, CLEAR, ...EVAL, ...TABS];
 
 export async function installMenus(app: App): Promise<void> {
   if (inTauri) await installNativeMenu(app);
@@ -58,7 +59,7 @@ async function installNativeMenu(app: App): Promise<void> {
   const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'CloseWindow') =>
     PredefinedMenuItem.new({ item });
 
-  const [fileItems, insertItems, formatItems, evalItems, tabItems] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL), items(TABS)]);
+  const [fileItems, insertItems, formatItems, evalItems, tabItems, [clearItem]] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL), items(TABS), items([CLEAR])]);
   const strict: Awaited<ReturnType<typeof CheckMenuItem.new>> = await CheckMenuItem.new({
     id: 'strict-terminator',
     text: 'Exigir ; ou : no fim (como no Maple 6)',
@@ -79,7 +80,7 @@ async function installNativeMenu(app: App): Promise<void> {
       await Submenu.new({ text: 'Arquivo', items: [fileItems[0], fileItems[1], await sep(), fileItems[4], fileItems[5], await sep(), fileItems[2], fileItems[3]] }),
       await Submenu.new({
         text: 'Editar',
-        items: [await pre('Undo'), await pre('Redo'), await sep(), await pre('Cut'), await pre('Copy'), await pre('Paste'), await pre('SelectAll'), await sep(), formatItems[2]],
+        items: [await pre('Undo'), await pre('Redo'), await sep(), await pre('Cut'), await pre('Copy'), await pre('Paste'), await pre('SelectAll'), await sep(), formatItems[2], clearItem],
       }),
       await Submenu.new({ text: 'Inserir', items: insertItems }),
       await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1], await sep(), formatItems[3], formatItems[4]] }),

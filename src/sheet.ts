@@ -7,7 +7,7 @@ import { IMPORTED } from './formats/import';
 import { Kernel, type KernelStatus } from './kernel/client';
 import * as platform from './platform';
 import {
-  type Group, type Item, type Worksheet, emptyWorksheet, group, groups, inheritPlotSizes, insertAfter, insertBefore, locate,
+  type Group, type Item, type Worksheet, emptyWorksheet, group, groups, inheritPlotSizes, insertAfter, insertBefore, isBlank, locate,
   nextGroup, outdent, para, remove, removeMany, wrapInSection,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
@@ -274,6 +274,19 @@ export class Sheet {
     this.undoDelete = before;
     const n = ids.size;
     this.setStatus(`${n} ${n === 1 ? 'item apagado' : 'itens apagados'} — ⌘Z desfaz`);
+  }
+
+  /** "Limpar tudo": apaga a worksheet inteira, depois de confirmar. O kernel não é reiniciado. */
+  async clearAll(): Promise<void> {
+    if (isBlank(this.ws)) return;
+    const yes = await platform.askYesNo(`Apagar todas as entradas e saídas de “${this.displayName()}”?`);
+    if (!yes) return this.refocus();
+    this.runToken++; // um "!!!" em andamento não segue pelos grupos apagados
+    const before = this.snapshot(this.view.currentId ?? this.ws.items[0].id);
+    this.ws.items = [group()];
+    this.structureChanged(this.ws.items[0].id);
+    this.undoDelete = before;
+    this.setStatus('Worksheet limpa — ⌘Z desfaz');
   }
 
   private snapshot(focus: string): { items: Item[]; focus: string } {

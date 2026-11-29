@@ -82,6 +82,7 @@ export class App implements SheetHost {
   outdent = () => this.sheet.outdent();
   deleteCurrent = () => this.sheet.deleteCurrent();
   selectAll = () => this.sheet.view.selectAll();
+  clearAll = () => this.sheet.clearAll();
   save = () => this.sheet.save();
   saveAs = () => this.sheet.saveAs();
 

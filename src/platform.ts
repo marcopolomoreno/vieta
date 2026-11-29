@@ -72,6 +72,13 @@ export async function askUnsaved(message: string): Promise<'save' | 'discard' | 
   return 'cancel';
 }
 
+/** Pergunta de sim ou não (no navegador, o diálogo é o do próprio navegador). */
+export async function askYesNo(message: string): Promise<boolean> {
+  if (!inTauri) return window.confirm(message);
+  const { ask } = await import('@tauri-apps/plugin-dialog');
+  return ask(message, { title: 'Vieta', kind: 'warning', okLabel: 'Sim', cancelLabel: 'Não' });
+}
+
 export async function showError(message: string): Promise<void> {
   if (!inTauri) return window.alert(message);
   const { message: tauriMessage } = await import('@tauri-apps/plugin-dialog');

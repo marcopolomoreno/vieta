@@ -128,6 +128,8 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
   arrastar de uma linha a outra, clicar ou arrastar na margem (colchete ou `>`), Shift+clique e
   Shift+↑/↓; ⌫ apaga, ⌘Z desfaz, ⌘C copia as entradas, esc cancela. ⌘A seleciona a worksheet
   inteira, mesmo com o cursor numa entrada.
+- ✅ "Limpar tudo" (barra e menu Editar): apaga a worksheet depois de perguntar Sim/Não; ⌘Z
+  desfaz e o kernel não é reiniciado (2026-11-29).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,
   ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. Falta: reabrir as abas
   da última sessão.

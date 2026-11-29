@@ -42,6 +42,12 @@ export const section = (title = '', children: Item[] = []): Section => ({
 
 export const emptyWorksheet = (): Worksheet => ({ items: [group()] });
 
+/** Não há o que apagar: um só grupo, sem entrada nem saída. */
+export function isBlank(ws: Worksheet): boolean {
+  const [first, ...rest] = ws.items;
+  return rest.length === 0 && first?.kind === 'group' && first.input === '' && first.outputs.length === 0;
+}
+
 export interface Location {
   item: Item;
   /** Array que contém o item (raiz ou `children` de uma seção). */

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CwsError, parse, serialize } from '../../src/formats/cws';
 import type { Output } from '../../src/kernel/engine';
 import {
-  type Worksheet, flatten, group, groups, inheritPlotSizes, insertAfter, itemsText, locate, nextGroup, outdent, para, remove, removeMany, section,
-  selectRange, stepSelection, wrapInSection,
+  type Worksheet, emptyWorksheet, flatten, group, groups, inheritPlotSizes, insertAfter, isBlank, itemsText, locate, nextGroup, outdent, para, remove,
+  removeMany, section, selectRange, stepSelection, wrapInSection,
 } from '../../src/worksheet/model';
 
 const strip = (ws: Worksheet): unknown => JSON.parse(JSON.stringify(ws, (k, v) => (k === 'id' ? undefined : v)));
@@ -158,6 +158,17 @@ describe('stepSelection (Shift+↑ e Shift+↓)', () => {
     const head = stepSelection(ws, s.id, e.id, -1)!;
     expect(selectRange(ws, s.id, head)).toEqual([s.id]);
     expect(selectRange(ws, s.id, stepSelection(ws, s.id, head, -1)!)).not.toEqual([s.id]);
+  });
+});
+
+describe('isBlank (nada a limpar)', () => {
+  it('só um grupo, sem entrada nem saída', () => {
+    expect(isBlank(emptyWorksheet())).toBe(true);
+    expect(isBlank({ items: [group('1;')] })).toBe(false);
+    expect(isBlank({ items: [group('', [{ kind: 'text', text: 'a' }])] })).toBe(false);
+    expect(isBlank({ items: [group(), group()] })).toBe(false);
+    expect(isBlank({ items: [para()] })).toBe(false);
+    expect(isBlank({ items: [section('', [group()])] })).toBe(false);
   });
 });
 
