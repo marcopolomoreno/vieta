@@ -6,6 +6,8 @@
   --error: #c000c0;
   --warning: #0000a0;
   --bracket: #9a9a9a;
+  --selected: #d6e6ff;
+  --selected-bracket: #2f6fde;
   --chrome: #ececec;
   color-scheme: light;
 }
@@ -40,7 +42,7 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 
 /* --fs: escala da fonte da worksheet (botões A+ e A−); os gráficos não mudam */
 #sheets { --fs: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sheet { flex: 1; overflow-y: auto; padding: 10px 22px 40vh 10px; }
+.sheet { flex: 1; overflow-y: auto; padding: 10px 22px 40vh 10px; outline: none; }
 .sheet[hidden] { display: none; }
 
 /* ---- abas (uma worksheet e um kernel por aba) ---- */
@@ -108,6 +110,15 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .out .katex { font-size: 1.12em; }
 .out .katex .mathnormal, .out .katex .mathit { font-family: "Times New Roman", Times, serif; font-style: italic; }
 .out .katex .mord:not(.mathnormal):not(.mathit):not(.mop), .out .katex .mathrm, .out .katex .mop { font-family: "Times New Roman", Times, serif; }
+
+/* ---- seleção de itens inteiros (margem, arrasto, Shift) ---- */
+.ws-prompt { cursor: default; -webkit-user-select: none; user-select: none; }
+.ws-prompt:hover { background: var(--selected); }
+.selected { background: var(--selected); border-radius: 2px; }
+.ws-group.selected::before { border-color: var(--selected-bracket); border-width: 2px 0 2px 2px; }
+.ws-section.selected::before { border-color: var(--selected-bracket); border-width: 0 0 2px 2px; }
+.ws-section.selected .ws-group::before { border-color: var(--selected-bracket); }
+.sheet.selecting, .sheet.selecting * { cursor: default; -webkit-user-select: none; user-select: none; }
 
 /* ---- texto ---- */
 .ws-text {

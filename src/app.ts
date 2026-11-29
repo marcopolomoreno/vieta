@@ -171,10 +171,14 @@ export class App implements SheetHost {
     if (sheet === this.tabs.active) this.renderChrome();
   }
 
+  footerChanged(sheet: Sheet): void {
+    if (sheet === this.tabs.active) this.statusLeft.textContent = sheet.footer;
+  }
+
   /** Título da janela, rodapé e botão de interromper, conforme a aba ativa. */
   private renderChrome(): void {
     const s = this.sheet;
-    this.statusLeft.textContent = s.statusLeft;
+    this.statusLeft.textContent = s.footer;
     this.statusRight.textContent = s.statusRight;
     document.body.classList.toggle('kernel-busy', s.kernelBusy);
     void platform.setTitle(`${APP_NAME} - [${s.displayName()}${s.dirty ? ' *' : ''}]`);

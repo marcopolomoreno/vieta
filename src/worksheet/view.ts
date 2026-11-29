@@ -4,7 +4,7 @@
  * saídas e estado de execução são atualizados por grupo.
  */
 import { renderOutputs } from '../render/outputs';
-import type { Group, Item, Worksheet } from './model';
+import { type Group, type Item, type Worksheet, itemsText, selectRange, stepSelection } from './model';
 
 export interface ViewHandlers {
   /** Enter numa entrada. */
@@ -13,55 +13,238 @@ export interface ViewHandlers {
   changed(): void;
   /** Backspace numa entrada/parágrafo vazio. */
   deleteEmpty(id: string): void;
-  /** Delete/Backspace com uma seleção que atravessa vários itens. */
+  /** Delete/Backspace com itens selecionados. */
   deleteItems(ids: Set<string>): void;
+  /** Quantos itens estão selecionados (0: a seleção acabou). */
+  selectionChanged(count: number): void;
   toggleSection(id: string): void;
 }
 
 type Editable = HTMLTextAreaElement | HTMLElement;
 
+/** Largura da faixa do colchete, à esquerda de cada item: clicar nela seleciona o item. */
+const MARGIN = 12;
+/** Quanto o arrasto precisa sair da linha onde começou para selecionar itens em vez de texto. */
+const DRAG_SLACK = 6;
+/** Faixa no alto e no pé da worksheet onde o arrasto faz a página rolar. */
+const SCROLL_EDGE = 24;
+
 export class WorksheetView {
   private readonly items = new Map<string, HTMLElement>();
   private readonly editors = new Map<string, Editable>();
+  private ws: Worksheet = { items: [] };
   currentId: string | null = null;
   private readonly listeners = new AbortController();
+  /**
+   * Itens inteiros selecionados, da linha `anchor` até a linha `head`. O foco fica na própria
+   * worksheet; voltar a um editor desfaz a seleção.
+   */
+  private selection: { anchor: string; head: string; ids: string[] } | null = null;
+  private endDrag: (() => void) | null = null;
 
   constructor(
     readonly root: HTMLElement,
     private readonly h: ViewHandlers,
   ) {
-    // captura: a seleção pode começar numa saída e o foco ficar num editor de antes
-    document.addEventListener('keydown', (e) => {
-      if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-      const ids = this.selectedItems();
-      if (!ids) return;
-      e.preventDefault();
-      e.stopPropagation();
-      window.getSelection()?.removeAllRanges();
-      this.h.deleteItems(ids);
-    }, { capture: true, signal: this.listeners.signal });
+    const { signal } = this.listeners;
+    root.tabIndex = -1;
+    // captura no documento: vale mesmo se o foco saiu da worksheet (um botão da barra, p. ex.)
+    document.addEventListener('keydown', (e) => this.onSelectionKey(e), { capture: true, signal });
+    root.addEventListener('mousedown', (e) => this.onMouseDown(e));
     root.addEventListener('click', (e) => this.onClick(e));
+    root.addEventListener('focusin', (e) => {
+      if (!this.selection || !(e.target as Element).closest('[data-editor]')) return;
+      // arrastando: o WebKit continua a seleção de texto e dá o foco à entrada sob o ponteiro
+      if (this.endDrag) this.root.focus({ preventScroll: true });
+      else this.clearSelection();
+    });
   }
 
   /**
-   * Clique fora de um editor (área branca, prompt, saída) sem arrastar: o cursor vai para a
-   * entrada daquele item, ou para a mais próxima na vertical. Sem isso o foco ia para o nada e
-   * o que se digitava se perdia.
+   * Clique fora de um editor (área branca, saída) sem arrastar: o cursor vai para a entrada
+   * daquele item, ou para a mais próxima na vertical. Sem isso o foco ia para o nada e o que se
+   * digitava se perdia.
    */
   private onClick(e: MouseEvent): void {
-    if (e.button !== 0 || !window.getSelection()?.isCollapsed) return; // arrastou: seleção de texto
+    // arrastou: seleção de itens ou de texto
+    if (e.button !== 0 || this.selection || !window.getSelection()?.isCollapsed) return;
     const t = e.target as HTMLElement;
     if (t.closest('[data-editor], button, input, canvas, a')) return;
     const own = t.closest<HTMLElement>('[data-id]');
-    const id = own && this.editors.has(own.dataset.id!) && own.offsetParent !== null ? own.dataset.id! : this.nearestEditor(e.clientY);
+    const id = own && this.editors.has(own.dataset.id!) && own.offsetParent !== null ? own.dataset.id! : this.rowAt(e.clientY);
     if (id) this.focus(id, 'end');
   }
 
-  private nearestEditor(y: number): string | null {
+  // ---------- seleção de itens ----------
+
+  /**
+   * Seleciona itens inteiros: clique na margem (colchete ou `>`), Shift+clique, ou arrastar de
+   * uma linha para outra, começando em qualquer lugar (inclusive dentro de uma entrada).
+   */
+  private onMouseDown(e: MouseEvent): void {
+    this.endDrag?.();
+    if (e.button !== 0 || e.ctrlKey) return; // menu de contexto
+    const t = e.target as HTMLElement;
+    if (t.closest('button, input, canvas, a, .plot')) {
+      this.clearSelection();
+      return;
+    }
+    const margin = this.marginItem(e, t);
+    const row = margin ?? this.rowAt(e.clientY);
+    if (!row) return;
+    let anchor = row;
+    if (e.shiftKey) {
+      const from = this.selection?.anchor ?? this.currentId;
+      // Shift+clique na própria linha, sem seleção: seleção de texto comum
+      if (from && this.isVisible(from) && (this.selection || from !== row)) {
+        anchor = from;
+        e.preventDefault();
+        this.select(anchor, row);
+      }
+    } else if (margin) {
+      e.preventDefault();
+      this.select(margin, margin);
+    } else this.clearSelection();
+    this.trackDrag(anchor, e.clientY);
+  }
+
+  /** Item cuja margem esquerda (colchete ou prompt) recebeu o clique. */
+  private marginItem(e: MouseEvent, t: HTMLElement): string | null {
+    if (t.classList.contains('ws-prompt')) return t.closest<HTMLElement>('[data-id]')!.dataset.id!;
+    // clique na faixa em branco da própria worksheet: vale o item de nível de cima naquela altura
+    for (const el of t === this.root ? this.root.children : [t]) {
+      if (!(el instanceof HTMLElement) || !el.dataset.id) continue;
+      const r = el.getBoundingClientRect();
+      if (e.clientY >= r.top && e.clientY <= r.bottom && e.clientX < r.left + MARGIN) return el.dataset.id;
+    }
+    return null;
+  }
+
+  private trackDrag(anchor: string, startY: number): void {
+    let y = startY;
+    let frame = 0;
+    const update = () => {
+      if (!this.selection) {
+        // ainda dentro da linha de partida: é seleção de texto, que segue o comportamento normal
+        const r = this.rowElement(anchor)?.getBoundingClientRect();
+        if (!r || (y >= r.top - DRAG_SLACK && y <= r.bottom + DRAG_SLACK)) return;
+      }
+      const head = this.rowAt(y);
+      if (!head || (!this.selection && head === anchor)) return;
+      if (head !== this.selection?.head) this.select(anchor, head);
+      else window.getSelection()?.removeAllRanges(); // o arrasto nativo continuaria pintando texto
+    };
+    const scroll = () => {
+      const r = this.root.getBoundingClientRect();
+      const over = Math.min(0, y - r.top - SCROLL_EDGE) || Math.max(0, y - r.bottom + SCROLL_EDGE);
+      if (over && this.selection) {
+        this.root.scrollTop += over / 2;
+        update();
+      }
+      frame = requestAnimationFrame(scroll);
+    };
+    const drag = new AbortController();
+    this.endDrag = () => {
+      drag.abort();
+      cancelAnimationFrame(frame);
+      this.endDrag = null;
+      this.root.classList.remove('selecting');
+      if (this.selection) {
+        this.root.focus({ preventScroll: true });
+        window.getSelection()?.removeAllRanges();
+      }
+    };
+    const end = () => this.endDrag?.();
+    const { signal } = drag;
+    window.addEventListener('mousemove', (e) => {
+      if (!(e.buttons & 1)) return end(); // o botão foi solto fora da janela
+      y = e.clientY;
+      update();
+      if (this.selection) {
+        this.root.classList.add('selecting');
+        e.preventDefault();
+      }
+    }, { signal });
+    window.addEventListener('mouseup', end, { signal });
+    window.addEventListener('dragstart', end, { signal }); // arrastar texto já selecionado
+    frame = requestAnimationFrame(scroll);
+  }
+
+  /** Teclas enquanto há itens selecionados. */
+  private onSelectionKey(e: KeyboardEvent): void {
+    const s = this.selection;
+    if (!s || this.root.hidden || e.isComposing) return;
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    const cmd = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+    const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (plain && (e.key === 'Backspace' || e.key === 'Delete')) this.h.deleteItems(new Set(s.ids));
+    else if (plain && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey))) this.focus(s.head);
+    else if (plain && dir && e.shiftKey) this.extend(s.anchor, s.head, dir);
+    else if (plain && dir) this.focus(s.head, dir === 1 ? 'end' : 'start');
+    else if (cmd === 'c') void navigator.clipboard.writeText(itemsText(this.ws, s.ids));
+    else if (cmd === 'a') {
+      const rows = this.visibleEditors();
+      this.select(rows[0], rows[rows.length - 1]);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** Move a ponta da seleção uma linha. Falso se não há para onde ir. */
+  private extend(anchor: string, head: string, dir: -1 | 1): boolean {
+    const next = stepSelection(this.ws, anchor, head, dir);
+    if (!next) return false;
+    this.select(anchor, next);
+    this.rowElement(next)?.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+
+  private select(anchor: string, head: string): void {
+    const ids = selectRange(this.ws, anchor, head);
+    if (ids.length === 0) return;
+    const before = this.selection?.ids.length;
+    this.mark(this.selection?.ids ?? [], false);
+    this.mark(ids, true);
+    this.selection = { anchor, head, ids };
+    this.currentId = head;
+    this.root.focus({ preventScroll: true });
+    window.getSelection()?.removeAllRanges();
+    if (ids.length !== before) this.h.selectionChanged(ids.length);
+  }
+
+  clearSelection(): void {
+    if (!this.selection) return;
+    this.mark(this.selection.ids, false);
+    this.selection = null;
+    this.h.selectionChanged(0);
+  }
+
+  private mark(ids: string[], on: boolean): void {
+    for (const id of ids) this.items.get(id)?.classList.toggle('selected', on);
+  }
+
+  /** Itens selecionados, ou null se não há seleção de itens. */
+  selectedItems(): Set<string> | null {
+    return this.selection ? new Set(this.selection.ids) : null;
+  }
+
+  /** A linha de um item na tela: o próprio item ou, numa seção, só o título. */
+  private rowElement(id: string): HTMLElement | null {
+    const el = this.items.get(id);
+    return el?.querySelector<HTMLElement>(':scope > .ws-section-head') ?? el ?? null;
+  }
+
+  private isVisible(id: string): boolean {
+    const ed = this.editors.get(id);
+    return !!ed && ed.offsetParent !== null;
+  }
+
+  /** Linha (entrada, parágrafo ou título de seção) na altura `y`, ou a mais próxima. */
+  private rowAt(y: number): string | null {
     let best: string | null = null;
     let dist = Infinity;
     for (const id of this.visibleEditors()) {
-      const r = this.editors.get(id)!.getBoundingClientRect();
+      const r = this.rowElement(id)!.getBoundingClientRect();
       const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
       if (d < dist) [best, dist] = [id, d];
     }
@@ -78,45 +261,15 @@ export class WorksheetView {
 
   /** Aba fechada: solta os tratadores globais e o DOM. */
   destroy(): void {
+    this.endDrag?.();
     this.listeners.abort();
     this.root.remove();
   }
 
-  /**
-   * Itens cobertos por uma seleção feita com o mouse através da worksheet: todos os que ela
-   * toca quando são dois ou mais, ou um só se estiver inteiro dentro dela. Seção só entra
-   * inteira; senão contam os filhos. `null` = seleção comum (texto de um editor ou de uma
-   * saída), que fica com o comportamento normal.
-   */
-  selectedItems(): Set<string> | null {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
-    // texto selecionado dentro de uma entrada: edição comum
-    const active = document.activeElement;
-    if (active instanceof HTMLTextAreaElement && active.selectionStart !== active.selectionEnd) return null;
-    const range = sel.getRangeAt(0);
-    const anc = range.commonAncestorContainer;
-    const ancEl = anc instanceof Element ? anc : anc.parentElement;
-    if (!ancEl || !this.root.contains(ancEl) || ancEl.closest('[data-editor]')) return null;
-    const touched: string[] = [];
-    let whole = false;
-    const visit = (els: Iterable<Element>) => {
-      for (const el of els) {
-        if (!(el instanceof HTMLElement) || !el.dataset.id || !touches(range, el)) continue;
-        const inside = contains(range, el);
-        if (el.classList.contains('ws-section') && !inside) {
-          visit(el.querySelector(':scope > .ws-section-body')?.children ?? []);
-          continue;
-        }
-        touched.push(el.dataset.id);
-        whole ||= inside;
-      }
-    };
-    visit(this.root.children);
-    return touched.length >= 2 || (touched.length === 1 && whole) ? new Set(touched) : null;
-  }
-
   render(ws: Worksheet): void {
+    this.endDrag?.();
+    this.clearSelection();
+    this.ws = ws;
     this.items.clear();
     this.editors.clear();
     this.root.replaceChildren(...ws.items.map((it) => this.renderItem(it)));
@@ -225,6 +378,10 @@ export class WorksheetView {
     if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       this.h.execute(id);
+    } else if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+      && ((e.key === 'ArrowUp' && ta.selectionStart === 0) || (e.key === 'ArrowDown' && ta.selectionEnd === ta.value.length))) {
+      // Shift+↑/↓ quando o texto já está selecionado até a ponta: passa a selecionar linhas
+      if (this.extend(id, id, e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault();
     } else if (e.key === 'ArrowUp' && !e.shiftKey && ta.value.lastIndexOf('\n', ta.selectionStart - 1) === -1) {
       if (this.move(id, -1)) e.preventDefault();
     } else if (e.key === 'ArrowDown' && !e.shiftKey && ta.value.indexOf('\n', ta.selectionEnd) === -1) {
@@ -324,22 +481,4 @@ function caretOffset(el: HTMLElement): number {
   r.selectNodeContents(el);
   r.setEnd(sel.getRangeAt(0).endContainer, sel.getRangeAt(0).endOffset);
   return r.toString().length;
-}
-
-/** A seleção cobre algum conteúdo de `el` (não basta encostar na borda). */
-function touches(range: Range, el: Element): boolean {
-  if (!range.intersectsNode(el)) return false;
-  const r = range.cloneRange();
-  const node = document.createRange();
-  node.selectNodeContents(el);
-  if (r.compareBoundaryPoints(Range.START_TO_START, node) < 0) r.setStart(node.startContainer, node.startOffset);
-  if (r.compareBoundaryPoints(Range.END_TO_END, node) > 0) r.setEnd(node.endContainer, node.endOffset);
-  return !r.collapsed && r.toString().trim() !== '';
-}
-
-/** `el` está inteiro dentro da seleção. */
-function contains(range: Range, el: Element): boolean {
-  const node = document.createRange();
-  node.selectNodeContents(el);
-  return range.compareBoundaryPoints(Range.START_TO_START, node) <= 0 && range.compareBoundaryPoints(Range.END_TO_END, node) >= 0;
 }

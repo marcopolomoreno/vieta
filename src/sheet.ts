@@ -21,6 +21,8 @@ export interface SheetHost {
   readonly strictTerminator: boolean;
   /** Nome, alterações, estado do kernel ou status mudaram: redesenhar aba, título e rodapé. */
   changed(sheet: Sheet): void;
+  /** Só o texto do rodapé mudou (muda a cada passo de um arrasto: não redesenhar o resto). */
+  footerChanged(sheet: Sheet): void;
 }
 
 export class Sheet {
@@ -38,6 +40,8 @@ export class Sheet {
   /** Textos do rodapé desta aba. */
   statusLeft = 'Pronto';
   statusRight = '';
+  /** Dica no rodapé enquanto há itens selecionados. */
+  private selectionHint: string | null = null;
   kernelBusy = false;
   /** Rolagem guardada enquanto a aba está escondida. */
   scrollTop = 0;
@@ -65,6 +69,10 @@ export class Sheet {
       },
       deleteEmpty: (id) => this.deleteItem(id),
       deleteItems: (ids) => this.deleteItems(ids),
+      selectionChanged: (n) => {
+        this.selectionHint = n === 0 ? null : `${n} ${n === 1 ? 'item selecionado' : 'itens selecionados'} — ⌫ apaga, esc cancela`;
+        this.host.footerChanged(this);
+      },
       toggleSection: (id) => this.toggleSection(id),
     });
     this.kernel = new Kernel(opts);
@@ -75,6 +83,11 @@ export class Sheet {
 
   get root(): HTMLElement {
     return this.view.root;
+  }
+
+  /** Texto à esquerda no rodapé. */
+  get footer(): string {
+    return this.selectionHint ?? this.statusLeft;
   }
 
   /** Aba nova que ninguém tocou: abrir um arquivo pode usá-la em vez de criar outra. */
