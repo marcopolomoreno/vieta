@@ -201,6 +201,9 @@ mexer no visual; configuração em `.claude/launch.json`.
 - O `seq` do Giac conta para trás num intervalo invertido (`seq(k, k=1..0)` → `1, 0`; no Maple,
   nada): o intervalo passa por `calc_rng`. O `add` e o `mul` do Giac seguem ali a convenção do
   `sum` (`add(k, k=5..1)` → -9; no Maple, 0 e 1) e passam por `calc_prng`.
+- O `mul` do Giac avalia a expressão antes de dar valor ao índice (`k:=7: mul(k, k=1..3)` → 343;
+  num `proc` com `local j`, erro; `mul(a[j], j=1..3)` → `a[j]^3`). No intervalo o shim usa o
+  `product`, que substitui primeiro; o pós-processador devolve o nome `mul`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
 - **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro

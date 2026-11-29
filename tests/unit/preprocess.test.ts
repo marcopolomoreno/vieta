@@ -27,7 +27,7 @@ describe('preprocess', () => {
     expect(preprocess('seq(v, v=5..1, -2)')).toBe('calc_unseq([seq(v, v=calc_rng(5..1, -2), -2)])');
     expect(preprocess('seq(v, v=[1,2])')).toBe('calc_unseq([seq(v, v=[1,2])])');
     expect(preprocess('add(v, v=5..1)')).toBe('add(v, v=calc_prng(5..1))');
-    expect(preprocess('mul(v, v=r)')).toBe('mul(v, v=calc_prng(r))');
+    expect(preprocess('mul(v, v=r)')).toBe('product(v, v=calc_prng(r))');
     expect(preprocess('add(v, v={1,2})')).toBe('add(v, v={1,2})');
     expect(preprocess('mul(v, v in L)')).toBe('mul([seq(v, v=[op(L)])])');
     expect(preprocess('sum(v, v=5..1)')).toBe('sum(v, v=5..1)');
@@ -66,7 +66,10 @@ describe('postprocess', () => {
     expect(postprocess('proc(n) calc_unseq([seq(calc_unseq([op([i])]),i=(1 .. n))]) end proc'))
       .toBe('proc(n) seq(op([i]),i=(1 .. n)) end proc');
     expect(postprocess('proc(L) calc_addall([L]) end proc')).toBe('proc(L) add(L) end proc');
-    expect(postprocess('(n)->mul(j,j=(calc_prng(1 .. n)))')).toBe('(n)->mul(j,j=(1 .. n))');
+    expect(postprocess('(n)->product(j,j=(calc_prng(1 .. n)))')).toBe('(n)->mul(j,j=(1 .. n))');
+    expect(postprocess('(n)->add(j,j=(calc_prng(1 .. n)))')).toBe('(n)->add(j,j=(1 .. n))');
+    expect(postprocess('(n)->product(j,j=(1 .. n))+calc_prng(n)')).toBe('(n)->product(j,j=(1 .. n))+n');
+    expect(postprocess('product(product(j,j=(calc_prng(1 .. k))),k=(1 .. n))')).toBe('product(mul(j,j=(1 .. k)),k=(1 .. n))');
     expect(postprocess('calc_unseq([seq(j,j=(calc_rng((1 .. n),1)))])')).toBe('seq(j,j=((1 .. n)))');
   });
 

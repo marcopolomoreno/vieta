@@ -74,13 +74,18 @@ function guardRange(args: string[]): string[] {
  * No Maple, `add` e `mul` num intervalo invertido valem 0 e 1; o Giac segue a convenção do
  * `sum` (`add(k, k=5..1)` dava -9). O intervalo passa por `calc_prng`, que nesse caso o troca
  * por `1..0`. O `sum` e o `product` ficam como estão: no Maple também seguem essa convenção.
+ *
+ * O `mul` do Giac avalia a expressão antes de dar valor ao índice (`k := 7: mul(k, k=1..3)`
+ * dava 343, e com um local `j` dava erro), então no intervalo quem calcula é o `product`, que
+ * substitui o índice primeiro. O pós-processador devolve o nome `mul`.
  */
 function accumulate(fn: 'add' | 'mul') {
   return (args: string[]): string | null => {
     const listed = inForm(fn)(args);
     if (listed !== null || args.length !== 2) return listed;
     const m = INDEXED_RANGE.exec(args[1]);
-    return m ? `${fn}(${args[0]},${m[1]}${PRANGE}(${m[2]}))` : null;
+    const giac = fn === 'mul' ? 'product' : fn;
+    return m ? `${giac}(${args[0]},${m[1]}${PRANGE}(${m[2]}))` : null;
   };
 }
 
@@ -281,6 +286,12 @@ export const CORE: Shim[] = [
       ['mul(k, k=2..4);', '24'],
       ['mul(k, k=1..q);', 'q!'],
       ['seq(mul(j, j=k..1), k=2..3);', '1,1'],
+      ['mul(mul(j, j=k..1), k=2..3);', '1'],
+      ['k := 7: mul(k, k=1..3), k;', '6,7'],
+      ['f := proc(n) local j; mul(j, j=3..n) end: f(1), f(5);', '1,60'],
+      ['g := proc(m) if m > 2 then m else 1 fi end: mul(g(m), m=1..4);', '12'],
+      ['L := [2,3,4]: mul(L[j], j=1..nops(L));', '24'],
+      ['mul(x - j, j=1..2);', '(x-1)*(x-2)'],
     ],
   },
 

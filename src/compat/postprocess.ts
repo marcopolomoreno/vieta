@@ -51,14 +51,20 @@ const WRAPPERS = new Map([[UNSEQ, ''], [ADDALL, 'add']]);
 const RANGES = new Map([[RANGE, 2], [PRANGE, 1]]);
 
 /**
- * `calc_unseq([seq(…)])`, `calc_rng(a..b,1)` e `calc_prng(a..b)` (procedimentos exibidos, ecos
- * de erro) voltam a ser o que o usuário escreveu.
+ * `calc_unseq([seq(…)])`, `calc_rng(a..b,1)`, `calc_prng(a..b)` e o `product` que veio de um
+ * `mul` (procedimentos exibidos, ecos de erro) voltam a ser o que o usuário escreveu.
  */
 function unwrap(text: string): string {
   const tokens = tokenize(text);
   const out = tokens.map((t) => t.text);
   tokens.forEach((t, i) => {
     const paren = skipBlank(tokens, i + 1);
+    // o `mul` num intervalo é calculado pelo `product`; só nele o intervalo vem guardado
+    if (t.text === 'product' && tokens[paren]?.text === '(') {
+      const range = matchGroup(tokens, paren)?.args[1];
+      if (range && tokens.slice(...range).some((x) => x.text === PRANGE)) out[i] = 'mul';
+      return;
+    }
     const arity = RANGES.get(t.text);
     if (arity !== undefined && tokens[paren]?.text === '(') {
       // fica só o primeiro argumento
