@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ícone do Vieta: uma parábola em forma de V cortando o eixo nas duas raízes (as fórmulas de
+  Viète relacionam a soma e o produto delas). Grade de ícones do macOS: quadrado arredondado de
+  824 px numa tela de 1024. Para gerar os arquivos: ver "Comandos" no CLAUDE.md.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d55b8"/>
+      <stop offset="1" stop-color="#172052"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="112" width="824" height="824" rx="186" fill="#000000" opacity="0.28" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#background)"/>
+
+  <!-- eixo -->
+  <path d="M 204 590 H 820" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="22" stroke-linecap="round"/>
+  <!-- parábola (uma curva de Bézier quadrática é exatamente um arco de parábola) -->
+  <path d="M 280 262 Q 512 1250 744 262" fill="none" stroke="#ffffff" stroke-width="66" stroke-linecap="round"/>
+  <!-- as duas raízes -->
+  <g fill="#ffb52e" stroke="#202c6e" stroke-width="18">
+    <circle cx="377.5" cy="590" r="64"/>
+    <circle cx="646.5" cy="590" r="64"/>
+  </g>
+</svg>
