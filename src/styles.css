@@ -98,11 +98,11 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .ws-outputs:empty { display: none; }
 .ws-outputs { padding: 2px 0 4px; }
 
-.out-math, .out-print { text-align: center; color: var(--output); font-size: 15px; padding: 3px 0; overflow-x: auto; overflow-y: hidden; }
-.out-code { text-align: center; color: var(--output); font: 14px/1.4 "Times New Roman", Times, serif; white-space: pre-wrap; padding: 3px 0; }
-.out-text { color: var(--output); font: 14px/1.35 "Courier New", Courier, monospace; white-space: pre; overflow-x: auto; padding: 0 0 0 4px; }
-.out-error { color: var(--error); font: 14px/20px "Courier New", Courier, monospace; white-space: pre-wrap; }
-.out-warning { color: var(--warning); font: 14px/20px "Courier New", Courier, monospace; white-space: pre-wrap; }
+.out-math, .out-print { text-align: center; color: var(--output); font-size: calc(15px * var(--fs)); padding: 3px 0; overflow-x: auto; overflow-y: hidden; }
+.out-code { text-align: center; color: var(--output); font: calc(14px * var(--fs))/1.4 "Times New Roman", Times, serif; white-space: pre-wrap; overflow-wrap: anywhere; padding: 3px 0; }
+.out-text { color: var(--output); font: calc(14px * var(--fs))/1.35 "Courier New", Courier, monospace; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 0 0 4px; }
+.out-error { color: var(--error); font: calc(14px * var(--fs))/calc(20px * var(--fs)) "Courier New", Courier, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.out-warning { color: var(--warning); font: calc(14px * var(--fs))/calc(20px * var(--fs)) "Courier New", Courier, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* letras e números da saída em Times, como no clássico; símbolos continuam do KaTeX */
 .out .katex { font-size: 1.12em; }
