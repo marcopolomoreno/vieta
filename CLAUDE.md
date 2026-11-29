@@ -199,7 +199,8 @@ mexer no visual; configuração em `.claude/launch.json`.
   `add(4)` é erro no Giac, o `add` de um argumento só vira `calc_addall`. Shim que devolva
   sequência toma o mesmo cuidado.
 - O `seq` do Giac conta para trás num intervalo invertido (`seq(k, k=1..0)` → `1, 0`; no Maple,
-  nada): o intervalo passa por `calc_rng`.
+  nada): o intervalo passa por `calc_rng`. O `add` e o `mul` do Giac seguem ali a convenção do
+  `sum` (`add(k, k=5..1)` → -9; no Maple, 0 e 1) e passam por `calc_prng`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
 - **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro

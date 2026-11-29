@@ -3,7 +3,7 @@
  * reescritas de chamadas (`seq(f, v in L)`, `solve` com conjunto de incógnitas).
  */
 import { MAPLE_PACKAGES } from '../maple-names';
-import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, RANGE, type Shim, UNSEQ } from './types';
+import { ADDALL, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, UNSEQ } from './types';
 
 /**
  * Nomes livres no Maple (símbolos comuns em física) mas reservados no Giac: lá não se pode
@@ -53,6 +53,9 @@ function inForm(fn: 'seq' | 'add' | 'mul') {
  */
 const unseq = (call: string) => `${UNSEQ}([${call}])`;
 
+/** `i = intervalo` (de `seq`, `add` e `mul`), separado em nome e valor; listas e conjuntos não. */
+const INDEXED_RANGE = /^(\s*[A-Za-z_]\w*\s*=)(?!\s*[[{])([\s\S]+)$/;
+
 /**
  * No Maple, `seq` com um intervalo que anda no sentido errado (`k = 1..0`, ou passo negativo
  * em `1..5`) não dá nada; o Giac conta para trás (`1, 0`). O intervalo passa por `calc_rng`,
@@ -63,8 +66,22 @@ function guardRange(args: string[]): string[] {
   // seq(a..b)
   if (args.length === 1) return args[0].includes('..') ? [guard(args[0])] : args;
   // seq(f, i = a..b) e seq(f, i = a..b, passo); listas e conjuntos passam direto
-  const m = /^(\s*[A-Za-z_]\w*\s*=)(?!\s*[[{])([\s\S]+)$/.exec(args[1] ?? '');
+  const m = INDEXED_RANGE.exec(args[1] ?? '');
   return m ? [args[0], m[1] + guard(m[2], args[2]), ...args.slice(2)] : args;
+}
+
+/**
+ * No Maple, `add` e `mul` num intervalo invertido valem 0 e 1; o Giac segue a convenção do
+ * `sum` (`add(k, k=5..1)` dava -9). O intervalo passa por `calc_prng`, que nesse caso o troca
+ * por `1..0`. O `sum` e o `product` ficam como estão: no Maple também seguem essa convenção.
+ */
+function accumulate(fn: 'add' | 'mul') {
+  return (args: string[]): string | null => {
+    const listed = inForm(fn)(args);
+    if (listed !== null || args.length !== 2) return listed;
+    const m = INDEXED_RANGE.exec(args[1]);
+    return m ? `${fn}(${args[0]},${m[1]}${PRANGE}(${m[2]}))` : null;
+  };
 }
 
 /**
@@ -226,21 +243,46 @@ export const CORE: Shim[] = [
   {
     maple: 'add',
     // add(x) com x = lista, sequência ou um valor só
-    call: (a) => (a.length === 1 ? `${ADDALL}([${a[0]}])` : inForm('add')(a)),
+    call: (a) => (a.length === 1 ? `${ADDALL}([${a[0]}])` : accumulate('add')(a)),
     // um argumento só: desde que o seq de uma volta devolve o elemento, add(4) precisa valer 4
     define: `${ADDALL} := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}ve;
       if size(${HELPER_PREFIX}vl) <> 1 then return add(op(${HELPER_PREFIX}vl)) fi;
       ${HELPER_PREFIX}ve := ${HELPER_PREFIX}vl[1];
-      if type(${HELPER_PREFIX}ve) = DOM_LIST then add(${HELPER_PREFIX}ve) else ${HELPER_PREFIX}ve fi end proc`,
+      if type(${HELPER_PREFIX}ve) = DOM_LIST then add(${HELPER_PREFIX}ve) else ${HELPER_PREFIX}ve fi end proc;
+    ${PRANGE} := proc(${HELPER_PREFIX}vr) local ${HELPER_PREFIX}vq;
+      if type(${HELPER_PREFIX}vr) = DOM_LIST then return ${HELPER_PREFIX}vr fi;
+      ${HELPER_PREFIX}vq := ${RANGE}(${HELPER_PREFIX}vr, 1);
+      if type(${HELPER_PREFIX}vq) = DOM_LIST then return 1..0 fi;
+      ${HELPER_PREFIX}vr end proc`,
     examples: [
       ['add(v, v in [1,2,3]);', '6'],
       ['add(seq(i, i=1..4));', '10'],
       ['add(seq(i, i=4..4));', '4'],
       ['L := [1,2]: add(L);', '3'],
       ['add(op([]));', '0'],
+      ['add(k, k=5..1);', '0'],
+      ['add(k, k=1..0);', '0'],
+      ['r := 3..1: add(k, k=r);', '0'],
+      ['add(k, k=2..4);', '9'],
+      ['add(k, k=2..2);', '2'],
+      ['add(k, k=1..q);', '1/2*((q+1)^2-q-1)'],
+      ['f := proc(n) local j; add(j, j=3..n) end: f(1), f(4);', '0,7'],
+      ['add(add(j, j=k..1), k=1..3);', '1'],
     ],
   },
-  { maple: 'mul', call: inForm('mul'), examples: [['mul(v, v in [2,3]);', '6']] },
+  {
+    maple: 'mul',
+    call: accumulate('mul'),
+    examples: [
+      ['mul(v, v in [2,3]);', '6'],
+      ['mul(k, k=5..1);', '1'],
+      ['mul(k, k=1..0);', '1'],
+      ['r := 3..1: mul(k, k=r);', '1'],
+      ['mul(k, k=2..4);', '24'],
+      ['mul(k, k=1..q);', 'q!'],
+      ['seq(mul(j, j=k..1), k=2..3);', '1,1'],
+    ],
+  },
 
   {
     maple: 'solve',

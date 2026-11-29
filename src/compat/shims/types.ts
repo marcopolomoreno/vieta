@@ -44,3 +44,5 @@ export const UNSEQ = `${HELPER_PREFIX}unseq`;
 export const ADDALL = `${HELPER_PREFIX}addall`;
 /** Auxiliar que esvazia o intervalo do `seq` que anda no sentido errado. */
 export const RANGE = `${HELPER_PREFIX}rng`;
+/** O mesmo para `add` e `mul`: o intervalo invertido vira `1..0`. */
+export const PRANGE = `${HELPER_PREFIX}prng`;
