@@ -63,6 +63,9 @@ const CASES: [string, string][] = [
   ['5*I/2*sqrt(15)+5/2', '\\frac{5}{2}+\\frac{5}{2}\\,I\\,\\sqrt{15}'],
   ['(-5*I)/2*sqrt(15)+5/2', '\\frac{5}{2}-\\frac{5}{2}\\,I\\,\\sqrt{15}'],
   ['-2*I+1', '1-2\\,I'],
+  // soma de número e radical: o número primeiro (2 - √3); com Pi ou incógnita, a ordem do Giac
+  ['-sqrt(3)+2', '2-\\sqrt{3}'],
+  ['2*Pi+1', '2\\,\\pi+1'],
   ['I,-I', 'I,\\allowbreak\\,-I'],
   // lista longa no nível de fora: colchetes simples, quebra depois das vírgulas
   [`[${Array.from({ length: 30 }, (_, k) => `nome${k}`).join(',')}]`, `\\lbrack ${Array.from({ length: 30 }, (_, k) => `\\mathit{nome${k}}`).join(',\\allowbreak\\,')}\\rbrack`],

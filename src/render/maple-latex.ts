@@ -88,8 +88,29 @@ const hasI = (n: Node): boolean => {
   }
 };
 
+/** Tem algum nome além de I? (nomes de função não contam; Pi conta: o Maple mostra 2π + 1) */
+const hasVar = (n: Node): boolean => {
+  switch (n.t) {
+    case 'name': return n.v !== 'I';
+    case 'num': case 'str': return false;
+    case 'call': return n.args.some(hasVar);
+    case 'index': return true;
+    case 'list': case 'set': case 'seq': return n.items.some(hasVar);
+    case 'bin': return hasVar(n.l) || hasVar(n.r);
+    case 'neg': case 'not': case 'fact': return hasVar(n.e);
+  }
+};
+
+/** Soma só de constantes (raízes: -sqrt(3)+2): o número vai primeiro, como no Maple (2 - √3). */
+const isNumberTerm = (n: Node) => n.t === 'num' || (n.t === 'bin' && n.op === '/' && n.l.t === 'num' && n.r.t === 'num');
+
 function complexOrder(n: Node): Node {
-  if (!hasI(n)) return n;
+  if (!hasI(n)) {
+    // sem I, só mexe em soma de números e radicais (raízes de solve)
+    if (n.t === 'seq' || n.t === 'list' || n.t === 'set') return { ...n, items: n.items.map(complexOrder) };
+    if (n.t === 'bin' && (n.op === '+' || n.op === '-') && !hasVar(n)) return reorderSum(n);
+    return n;
+  }
   switch (n.t) {
     case 'call': return { ...n, args: n.args.map(complexOrder) };
     case 'index': return { ...n, args: n.args.map(complexOrder) };
@@ -117,7 +138,9 @@ function reorderSum(n: Node): Node {
     }
   };
   walk(n, false);
-  const sorted = [...terms.filter((t) => !hasI(t.e)), ...terms.filter((t) => hasI(t.e))];
+  const constant = !hasVar(n);
+  const rank = (t: { e: Node }) => (hasI(t.e) ? 2 : constant && isNumberTerm(t.e) ? 0 : 1);
+  const sorted = [0, 1, 2].flatMap((r) => terms.filter((t) => rank(t) === r));
   return sorted.slice(1).reduce<Node>(
     (acc, t) => ({ t: 'bin', op: t.neg ? '-' : '+', l: acc, r: t.e }),
     sorted[0].neg ? negLeft(sorted[0].e) : sorted[0].e,
