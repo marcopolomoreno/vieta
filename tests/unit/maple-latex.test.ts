@@ -6,7 +6,7 @@ import { giacToLatex } from '../../src/render/maple-latex';
 const CASES: [string, string][] = [
   ['2*cos(x)*sin(x)', '2\\,\\mathrm{cos}\\left(x\\right)\\,\\mathrm{sin}\\left(x\\right)'],
   ['atan(x)', '\\mathrm{arctan}\\left(x\\right)'],
-  ['-sqrt(2),sqrt(2)', '-\\sqrt{2},\\,\\sqrt{2}'],
+  ['-sqrt(2),sqrt(2)', '-\\sqrt{2},\\allowbreak\\,\\sqrt{2}'],
   ['3/4', '\\frac{3}{4}'],
   ['exp(1)', 'e'],
   ['exp(x)', 'e^{x}'],
@@ -59,6 +59,13 @@ const CASES: [string, string][] = [
   ['-Psi(n+1,1)+Pi^2/6', '-\\Psi\\left(n+1,\\,1\\right)+\\frac{{\\pi}^{2}}{6}'],
   ['(f(x))(y)', 'f\\left(x\\right)\\left(y\\right)'],
   ['true', '\\mathit{true}'],
+  // complexos como no Maple: parte real primeiro, coeficiente antes do I
+  ['5*I/2*sqrt(15)+5/2', '\\frac{5}{2}+\\frac{5}{2}\\,I\\,\\sqrt{15}'],
+  ['(-5*I)/2*sqrt(15)+5/2', '\\frac{5}{2}-\\frac{5}{2}\\,I\\,\\sqrt{15}'],
+  ['-2*I+1', '1-2\\,I'],
+  ['I,-I', 'I,\\allowbreak\\,-I'],
+  // lista longa no nível de fora: colchetes simples, quebra depois das vírgulas
+  [`[${Array.from({ length: 30 }, (_, k) => `nome${k}`).join(',')}]`, `\\lbrack ${Array.from({ length: 30 }, (_, k) => `\\mathit{nome${k}}`).join(',\\allowbreak\\,')}\\rbrack`],
 ];
 
 describe('giacToLatex', () => {

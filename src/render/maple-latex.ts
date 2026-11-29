@@ -50,7 +50,127 @@ const ROOT: Ctx = { exponent: false };
 
 /** Converte a saída em texto do Giac em LaTeX. Lança ParseError se não reconhecer. */
 export function giacToLatex(text: string): string {
-  return emit(parseGiac(text), ROOT);
+  return emitTop(complexOrder(parseGiac(text)));
+}
+
+/**
+ * Nível de fora: sequência, lista e conjunto podem quebrar a linha depois das vírgulas
+ * (with(plots), solve com várias raízes). O KaTeX não quebra dentro de \left[ … \right]; por
+ * isso uma lista longa usa colchetes simples.
+ */
+function emitTop(n: Node): string {
+  const items = (xs: Node[]) => xs.map((x) => emit(x, ROOT)).join(',\\allowbreak\\,');
+  if (n.t === 'seq') return items(n.items);
+  if (n.t === 'list' || n.t === 'set') {
+    const body = items(n.items);
+    if (body.length < LONG_LIST) return emit(n, ROOT);
+    return n.t === 'list' ? `\\lbrack ${body}\\rbrack` : `\\{${body}\\}`;
+  }
+  return emit(n, ROOT);
+}
+
+/** Tamanho (em caracteres de LaTeX) a partir do qual uma lista do nível de fora pode quebrar. */
+const LONG_LIST = 160;
+
+// ---- números complexos na ordem do Maple ----
+// O Giac escreve 5*I/2*sqrt(15)+5/2; o Maple, 5/2+5/2*I*sqrt(15): parte real antes, e o
+// coeficiente numérico antes do I. Só mexe em expressões que contêm I.
+
+const hasI = (n: Node): boolean => {
+  switch (n.t) {
+    case 'name': return n.v === 'I';
+    case 'num': case 'str': return false;
+    case 'call': return hasI(n.f) || n.args.some(hasI);
+    case 'index': return hasI(n.base) || n.args.some(hasI);
+    case 'list': case 'set': case 'seq': return n.items.some(hasI);
+    case 'bin': return hasI(n.l) || hasI(n.r);
+    case 'neg': case 'not': case 'fact': return hasI(n.e);
+  }
+};
+
+function complexOrder(n: Node): Node {
+  if (!hasI(n)) return n;
+  switch (n.t) {
+    case 'call': return { ...n, args: n.args.map(complexOrder) };
+    case 'index': return { ...n, args: n.args.map(complexOrder) };
+    case 'list': case 'set': case 'seq': return { ...n, items: n.items.map(complexOrder) };
+    case 'neg': return { ...n, e: complexOrder(n.e) };
+    case 'bin':
+      if (n.op === '+' || n.op === '-') return reorderSum(n);
+      if (n.op === '*' || n.op === '/') return reorderProduct(n);
+      return { ...n, l: complexOrder(n.l), r: complexOrder(n.r) };
+    default: return n;
+  }
+}
+
+/** Termos de uma soma com sinal; os que não têm I vêm primeiro (ordem estável). */
+function reorderSum(n: Node): Node {
+  const terms: { neg: boolean; e: Node }[] = [];
+  const walk = (m: Node, neg: boolean) => {
+    if (m.t === 'bin' && (m.op === '+' || m.op === '-')) {
+      walk(m.l, neg);
+      walk(m.r, m.op === '-' ? !neg : neg);
+    } else if (m.t === 'neg') walk(m.e, !neg);
+    else {
+      const [minus, e] = stripNeg(complexOrder(m));
+      terms.push({ neg: minus !== neg, e });
+    }
+  };
+  walk(n, false);
+  const sorted = [...terms.filter((t) => !hasI(t.e)), ...terms.filter((t) => hasI(t.e))];
+  return sorted.slice(1).reduce<Node>(
+    (acc, t) => ({ t: 'bin', op: t.neg ? '-' : '+', l: acc, r: t.e }),
+    sorted[0].neg ? negLeft(sorted[0].e) : sorted[0].e,
+  );
+}
+
+/** Sinal de menos no fator mais à esquerda (como o parser deixa -1/2*x): [tinha, sem ele]. */
+function stripNeg(e: Node): [boolean, Node] {
+  if (e.t === 'neg') return [true, e.e];
+  if (e.t === 'bin' && (e.op === '*' || e.op === '/')) {
+    const [m, l] = stripNeg(e.l);
+    return [m, m ? { ...e, l } : e];
+  }
+  return [false, e];
+}
+
+function negLeft(e: Node): Node {
+  if (e.t === 'bin' && (e.op === '*' || e.op === '/')) return { ...e, l: negLeft(e.l) };
+  return { t: 'neg', e };
+}
+
+/** c*I/d*X → c/d*I*X: coeficiente numérico primeiro, depois I, depois o resto. */
+function reorderProduct(n: Extract<Node, { t: 'bin' }>): Node {
+  const num: Node[] = [];
+  const den: Node[] = [];
+  let neg = false;
+  const walk = (m: Node, inDen: boolean) => {
+    if (m.t === 'bin' && m.op === '*') {
+      walk(m.l, inDen);
+      walk(m.r, inDen);
+    } else if (m.t === 'bin' && m.op === '/') {
+      walk(m.l, inDen);
+      walk(m.r, !inDen);
+    } else if (m.t === 'neg' && !inDen) {
+      neg = !neg;
+      walk(m.e, inDen);
+    } else (inDen ? den : num).push(m);
+  };
+  walk(n, false);
+  const isI = (m: Node) => m.t === 'name' && m.v === 'I';
+  if (!num.some(isI) || den.some((d) => d.t !== 'num')) {
+    return { ...n, l: complexOrder(n.l), r: complexOrder(n.r) };
+  }
+  const coef: Node[] = num.filter((m) => m.t === 'num');
+  const rest = num.filter((m) => m.t !== 'num' && !isI(m)).map(complexOrder);
+  const mul = (a: Node, b: Node): Node => ({ t: 'bin', op: '*', l: a, r: b });
+  let c: Node | null = coef.length ? coef.reduce(mul) : null;
+  if (den.length) c = { t: 'bin', op: '/', l: c ?? { t: 'num', v: '1' }, r: den.reduce(mul) };
+  const nI = num.filter(isI).length;
+  let out: Node = c ? mul(c, { t: 'name', v: 'I' }) : { t: 'name', v: 'I' };
+  for (let k = 1; k < nI; k++) out = mul(out, { t: 'name', v: 'I' });
+  for (const r of rest) out = mul(out, r);
+  return neg ? negLeft(out) : out;
 }
 
 const escapeText = (s: string) =>
