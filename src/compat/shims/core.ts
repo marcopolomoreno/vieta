@@ -3,7 +3,7 @@
  * reescritas de chamadas (`seq(f, v in L)`, `solve` com conjunto de incógnitas).
  */
 import { MAPLE_PACKAGES } from '../maple-names';
-import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, type Shim, UNSEQ } from './types';
+import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, RANGE, type Shim, UNSEQ } from './types';
 
 /**
  * Nomes livres no Maple (símbolos comuns em física) mas reservados no Giac: lá não se pode
@@ -52,6 +52,20 @@ function inForm(fn: 'seq' | 'add' | 'mul') {
  * pós-processador desfaz o embrulho na saída (procedimentos exibidos).
  */
 const unseq = (call: string) => `${UNSEQ}([${call}])`;
+
+/**
+ * No Maple, `seq` com um intervalo que anda no sentido errado (`k = 1..0`, ou passo negativo
+ * em `1..5`) não dá nada; o Giac conta para trás (`1, 0`). O intervalo passa por `calc_rng`,
+ * que nesse caso o troca por uma lista vazia e devolve qualquer outra coisa como veio.
+ */
+function guardRange(args: string[]): string[] {
+  const guard = (range: string, step = '1') => `${RANGE}(${range},${step})`;
+  // seq(a..b)
+  if (args.length === 1) return args[0].includes('..') ? [guard(args[0])] : args;
+  // seq(f, i = a..b) e seq(f, i = a..b, passo); listas e conjuntos passam direto
+  const m = /^(\s*[A-Za-z_]\w*\s*=)(?!\s*[[{])([\s\S]+)$/.exec(args[1] ?? '');
+  return m ? [args[0], m[1] + guard(m[2], args[2]), ...args.slice(2)] : args;
+}
 
 /**
  * `unassign('x', 'W[dc]')` → `purge`. No Giac a tabela continua existindo depois de apagar a
@@ -167,12 +181,29 @@ export const CORE: Shim[] = [
 
   {
     maple: 'seq',
-    call: (a) => unseq(inForm('seq')(a) ?? `seq(${a.join(',')})`),
+    call: (a) => unseq(inForm('seq')(a) ?? `seq(${guardRange(a).join(',')})`),
     // o elemento passa por um local: devolvido direto de calc_vl[1], continuaria sequência
     define: `${UNSEQ} := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}ve;
       if size(${HELPER_PREFIX}vl) = 1 then ${HELPER_PREFIX}ve := ${HELPER_PREFIX}vl[1]; return ${HELPER_PREFIX}ve fi;
-      op(${HELPER_PREFIX}vl) end proc`,
+      op(${HELPER_PREFIX}vl) end proc;
+    ${RANGE} := proc(${HELPER_PREFIX}vr, ${HELPER_PREFIX}vs) local ${HELPER_PREFIX}vd;
+      if string(sommet(${HELPER_PREFIX}vr)) <> string(sommet(1..2)) then return ${HELPER_PREFIX}vr fi;
+      ${HELPER_PREFIX}vd := string(sign(evalf((right(${HELPER_PREFIX}vr) - left(${HELPER_PREFIX}vr))*${HELPER_PREFIX}vs)));
+      if ${HELPER_PREFIX}vd = "-1" or ${HELPER_PREFIX}vd = "-1.0" then return [] fi;
+      ${HELPER_PREFIX}vr end proc`,
     examples: [
+      ['[seq(k, k=1..0)];', '[]'],
+      ['n := 0: [seq(k^2, k=1..n)];', '[]'],
+      ['L := []: [seq(L[i], i=1..nops(L))];', '[]'],
+      ['r := 3..1: [seq(k, k=r)];', '[]'],
+      ['[seq(1..0)];', '[]'],
+      ['[seq(k, k=1..5, -1)];', '[]'],
+      ['[seq(k, k=5..1, -2)];', '[5,3,1]'],
+      ['[seq(k, k=2..2)];', '[2]'],
+      ['[seq(k, k=-Pi..-1)];', '[-Pi,-Pi+1,-Pi+2]'],
+      ['add(seq(k, k=1..0));', '0'],
+      ['f := proc(n) local j; [seq(j, j=1..n)] end: f(0), f(2);', '[],[1,2]'],
+      ['[seq(seq([k, j], j=1..k-1), k=1..2)];', '[[2,1]]'],
       ['seq(v^2, v in [1,2,3]);', '1,4,9'],
       ['q := seq(k*y, k=1..1): int(q, y);', '1/2*y^2'],
       ['factor(seq(y^2-k, k=1..1));', '(y+1)*(y-1)'],

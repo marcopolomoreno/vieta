@@ -3,7 +3,7 @@
  * (`re` → `Re`, `Gamma__` → `Gamma`, `calc_trapezoid` → `trapezoid`).
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
-import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, UNSEQ } from './shims/types';
+import { ADDALL, HELPER_PREFIX, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
 import { matchGroup, skipBlank, tokenize } from './tokens';
 
 const INDEXED_READ = new RegExp(`${HELPER_PREFIX}ix\\(([A-Za-z_][A-Za-z0-9_]*),"[^"]*",\\[([^\\]]*)\\]\\)`, 'g');
@@ -47,14 +47,26 @@ export function hideOdeProcs(text: string): string {
 /** Embrulhos `calc_nome([…])` do pré-processador → o que fica no lugar do nome na saída. */
 const WRAPPERS = new Map([[UNSEQ, ''], [ADDALL, 'add']]);
 
-/** `calc_unseq([seq(…)])` (procedimentos exibidos, ecos de erro) volta a ser a chamada original. */
+/**
+ * `calc_unseq([seq(…)])` e `calc_rng(a..b,1)` (procedimentos exibidos, ecos de erro) voltam a
+ * ser o que o usuário escreveu.
+ */
 function unwrap(text: string): string {
   const tokens = tokenize(text);
   const out = tokens.map((t) => t.text);
   tokens.forEach((t, i) => {
+    const paren = skipBlank(tokens, i + 1);
+    if (t.text === RANGE && tokens[paren]?.text === '(') {
+      // fica só o primeiro argumento
+      const group = matchGroup(tokens, paren);
+      if (group?.args.length === 2) {
+        out[i] = out[paren] = '';
+        out.fill('', group.args[0][1], group.close + 1);
+      }
+      return;
+    }
     const name = WRAPPERS.get(t.text);
     if (name === undefined) return;
-    const paren = skipBlank(tokens, i + 1);
     const bracket = skipBlank(tokens, paren + 1);
     if (tokens[paren]?.text !== '(' || tokens[bracket]?.text !== '[') return;
     const outer = matchGroup(tokens, paren);
@@ -75,7 +87,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
   if (text.includes(`${HELPER_PREFIX}ix(`)) text = text.replace(INDEXED_READ, '$1[$2]');
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
-  if ([...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
+  if ([RANGE, ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
   return tokenize(text)
     .map((t) => {
       if (t.kind !== 'name') return t.text;

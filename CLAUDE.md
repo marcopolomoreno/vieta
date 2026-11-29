@@ -198,6 +198,8 @@ mexer no visual; configuração em `.claude/launch.json`.
   `calc_unseq([...])` (`compat/shims/core.ts`; o pós-processador desfaz o embrulho na saída). Como
   `add(4)` é erro no Giac, o `add` de um argumento só vira `calc_addall`. Shim que devolva
   sequência toma o mesmo cuidado.
+- O `seq` do Giac conta para trás num intervalo invertido (`seq(k, k=1..0)` → `1, 0`; no Maple,
+  nada): o intervalo passa por `calc_rng`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
   `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
 - **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro

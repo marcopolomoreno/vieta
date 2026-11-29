@@ -42,3 +42,5 @@ export const HELPER_PREFIX = 'calc_';
 export const UNSEQ = `${HELPER_PREFIX}unseq`;
 /** Auxiliar do `add` com um argumento só. */
 export const ADDALL = `${HELPER_PREFIX}addall`;
+/** Auxiliar que esvazia o intervalo do `seq` que anda no sentido errado. */
+export const RANGE = `${HELPER_PREFIX}rng`;

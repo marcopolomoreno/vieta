@@ -22,8 +22,10 @@ describe('preprocess', () => {
 
   it('reescreve chamadas, com argumentos já traduzidos', () => {
     expect(preprocess('seq(Re(v), v in L)')).toBe('calc_unseq([seq(re(v), v=[op(L)])])');
-    expect(preprocess('seq(v, v=1..3)')).toBe('calc_unseq([seq(v, v=1..3)])');
-    expect(preprocess('seq(op(L), v=1..3)')).toBe('calc_unseq([seq(calc_unseq([op(L)]), v=1..3)])');
+    expect(preprocess('seq(v, v=1..3)')).toBe('calc_unseq([seq(v, v=calc_rng(1..3,1))])');
+    expect(preprocess('seq(op(L), v=1..3)')).toBe('calc_unseq([seq(calc_unseq([op(L)]), v=calc_rng(1..3,1))])');
+    expect(preprocess('seq(v, v=5..1, -2)')).toBe('calc_unseq([seq(v, v=calc_rng(5..1, -2), -2)])');
+    expect(preprocess('seq(v, v=[1,2])')).toBe('calc_unseq([seq(v, v=[1,2])])');
     expect(preprocess('map(op, L)')).toBe('map(op, L)');
     expect(preprocess('trapezoid(f, x=0..1)')).toBe('calc_trapezoid(f, x=0..1,4)');
     expect(preprocess('student[trapezoid](f, x=0..1, N)')).toBe('calc_trapezoid(f, x=0..1, N)');
@@ -59,6 +61,7 @@ describe('postprocess', () => {
     expect(postprocess('proc(n) calc_unseq([seq(calc_unseq([op([i])]),i=(1 .. n))]) end proc'))
       .toBe('proc(n) seq(op([i]),i=(1 .. n)) end proc');
     expect(postprocess('proc(L) calc_addall([L]) end proc')).toBe('proc(L) add(L) end proc');
+    expect(postprocess('calc_unseq([seq(j,j=(calc_rng((1 .. n),1)))])')).toBe('seq(j,j=((1 .. n)))');
   });
 
   it('em texto livre só desfaz nomes inventados', () => {
