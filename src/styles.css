@@ -33,9 +33,13 @@ body {
 #toolbar .serif { font-family: "Times New Roman", serif; font-size: 16px; }
 #toolbar .stop { color: #b00; }
 body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
+#toolbar .font-btn { font: 600 14px "Times New Roman", serif; }
+#toolbar .font-btn.small { font-size: 12px; }
+#toolbar button:disabled { color: #bbb; border-color: transparent; background: transparent; }
 #toolbar .sep { width: 1px; height: 18px; background: #c4c4c4; margin: 0 6px; }
 
-#sheets { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* --fs: escala da fonte da worksheet (botões A+ e A−); os gráficos não mudam */
+#sheets { --fs: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sheet { flex: 1; overflow-y: auto; padding: 10px 22px 40vh 10px; }
 .sheet[hidden] { display: none; }
 
@@ -85,10 +89,10 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .ws-group.queued::before { border-color: #e0a000; }
 .ws-group.running::before, body.kernel-busy .ws-group.queued:first-of-type::before { border-color: #e06000; }
 .ws-input { display: flex; align-items: flex-start; }
-.ws-prompt { font: bold 14px/20px "Courier New", Courier, monospace; padding-right: 6px; color: #000; }
+.ws-prompt { font: bold calc(14px * var(--fs))/calc(20px * var(--fs)) "Courier New", Courier, monospace; padding-right: 6px; color: #000; }
 .ws-input textarea {
   flex: 1; border: 0; outline: 0; resize: none; overflow: hidden; padding: 0; margin: 0;
-  font: 14px/20px "Courier New", Courier, monospace; color: var(--input); background: transparent;
+  font: calc(14px * var(--fs))/calc(20px * var(--fs)) "Courier New", Courier, monospace; color: var(--input); background: transparent;
   caret-color: #000;
 }
 .ws-outputs:empty { display: none; }
@@ -107,7 +111,7 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 
 /* ---- texto ---- */
 .ws-text {
-  font: 15px/1.4 "Times New Roman", Times, serif; padding: 2px 4px 2px 12px; min-height: 1.4em; outline: none;
+  font: calc(15px * var(--fs))/1.4 "Times New Roman", Times, serif; padding: 2px 4px 2px 12px; min-height: 1.4em; outline: none;
   white-space: pre-wrap;
 }
 [data-placeholder]:empty::before { content: attr(data-placeholder); color: #b0b0b0; }
@@ -126,8 +130,8 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 }
 .ws-twisty::before { content: '▾'; }
 .ws-section.collapsed > .ws-section-head .ws-twisty::before { content: '▸'; }
-.ws-section-title { font: bold 17px/1.4 "Times New Roman", Times, serif; outline: none; flex: 1; padding: 1px 4px; }
-.ws-section .ws-section .ws-section-title { font-size: 15px; }
+.ws-section-title { font: bold calc(17px * var(--fs))/1.4 "Times New Roman", Times, serif; outline: none; flex: 1; padding: 1px 4px; }
+.ws-section .ws-section .ws-section-title { font-size: calc(15px * var(--fs)); }
 .ws-section.collapsed > .ws-section-body { display: none; }
 
 /* gráficos */

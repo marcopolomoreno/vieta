@@ -34,6 +34,8 @@ const FORMAT: Command[] = [
   { id: 'indent', text: 'Recuar (criar seção)', accel: 'CmdOrCtrl+]', run: (a) => a.indent() },
   { id: 'outdent', text: 'Desrecuar', accel: 'CmdOrCtrl+[', run: (a) => a.outdent() },
   { id: 'delete', text: 'Excluir elemento', accel: 'CmdOrCtrl+Shift+Backspace', run: (a) => a.deleteCurrent() },
+  { id: 'font-up', text: 'Aumentar fonte', accel: 'CmdOrCtrl+=', run: (a) => a.changeFont(1) },
+  { id: 'font-down', text: 'Diminuir fonte', accel: 'CmdOrCtrl+-', run: (a) => a.changeFont(-1) },
 ];
 const EVAL: Command[] = [
   { id: 'exec', text: 'Executar grupo', run: (a) => void a.executeCurrent() },
@@ -80,7 +82,7 @@ async function installNativeMenu(app: App): Promise<void> {
         items: [await pre('Undo'), await pre('Redo'), await sep(), await pre('Cut'), await pre('Copy'), await pre('Paste'), await pre('SelectAll'), await sep(), formatItems[2]],
       }),
       await Submenu.new({ text: 'Inserir', items: insertItems }),
-      await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1]] }),
+      await Submenu.new({ text: 'Formatar', items: [formatItems[0], formatItems[1], await sep(), formatItems[3], formatItems[4]] }),
       await Submenu.new({ text: 'Avaliar', items: [evalItems[0], evalItems[1], await sep(), evalItems[2], evalItems[3], await sep(), strict] }),
       await Submenu.new({ text: 'Janela', items: [await pre('Minimize'), await pre('Fullscreen'), await sep(), ...tabItems] }),
     ],

@@ -9,6 +9,10 @@ import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { TabList, baseName, tabLabels } from './tabs';
 
 const STRICT_KEY = 'vieta.strictTerminator';
+const FONT_KEY = 'vieta.fontLevel';
+/** Escalas da fonte da worksheet (botões A− e A+); o nível 1 (100%) é o padrão. */
+export const FONT_LEVELS = [0.85, 1, 1.15, 1.3, 1.5];
+const DEFAULT_FONT_LEVEL = 1;
 
 export class App implements SheetHost {
   /**
@@ -18,6 +22,7 @@ export class App implements SheetHost {
   strictTerminator = localStorage.getItem(STRICT_KEY) === '1';
   private readonly tabs = new TabList<Sheet>();
   private untitled = 0;
+  private fontLevel = clampLevel(Number(localStorage.getItem(FONT_KEY) ?? DEFAULT_FONT_LEVEL));
 
   constructor(
     private readonly tabBar: HTMLElement,
@@ -30,6 +35,7 @@ export class App implements SheetHost {
       // roda vertical do mouse rola as abas na horizontal
       if (e.deltaY !== 0 && e.deltaX === 0) this.tabBar.scrollLeft += e.deltaY;
     }, { passive: true });
+    this.applyFont();
     // o primeiro kernel sobe já, para a primeira execução não esperar a compilação do .wasm
     this.addTab(true);
   }
@@ -72,6 +78,27 @@ export class App implements SheetHost {
   deleteCurrent = () => this.sheet.deleteCurrent();
   save = () => this.sheet.save();
   saveAs = () => this.sheet.saveAs();
+
+  /** A+ / A−: muda a fonte de todas as abas, um nível por vez (vale também nas próximas sessões). */
+  changeFont(delta: number): void {
+    const level = clampLevel(this.fontLevel + delta);
+    if (level === this.fontLevel) return;
+    this.fontLevel = level;
+    localStorage.setItem(FONT_KEY, String(level));
+    this.applyFont();
+    this.tabs.active?.view.relayout(); // as outras abas medem de novo quando forem ativadas
+    this.statusRight.textContent = `Fonte: ${Math.round(FONT_LEVELS[level] * 100)}%`;
+  }
+
+  private applyFont(): void {
+    this.sheets.style.setProperty('--fs', String(FONT_LEVELS[this.fontLevel]));
+    const set = (cmd: string, on: boolean) => {
+      const b = document.querySelector<HTMLButtonElement>(`#toolbar [data-cmd="${cmd}"]`);
+      if (b) b.disabled = !on;
+    };
+    set('font-down', this.fontLevel > 0);
+    set('font-up', this.fontLevel < FONT_LEVELS.length - 1);
+  }
 
   setStrictTerminator(on: boolean): void {
     this.strictTerminator = on;
@@ -274,6 +301,10 @@ export class App implements SheetHost {
     }
     return true;
   }
+}
+
+function clampLevel(n: number): number {
+  return Number.isInteger(n) ? Math.min(FONT_LEVELS.length - 1, Math.max(0, n)) : DEFAULT_FONT_LEVEL;
 }
 
 /** O foco está num lugar que recebe texto? */
