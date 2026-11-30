@@ -6,12 +6,13 @@ import { IO } from './io';
 import { LINALG } from './linalg';
 import { ORTHOPOLY } from './orthopoly';
 import { PLOTS } from './plots';
+import { SERIES } from './series';
 import { STUDENT } from './student';
 import { HELPER_PREFIX, INERT_SUM, SUM_INDEX, type Shim } from './types';
 
 export type { Shim } from './types';
 
-export const SHIMS: readonly Shim[] = [...CORE, ...ASSUME, ...IO, ...DSOLVE, ...LINALG, ...STUDENT, ...PLOTS, ...ORTHOPOLY];
+export const SHIMS: readonly Shim[] = [...CORE, ...SERIES, ...ASSUME, ...IO, ...DSOLVE, ...LINALG, ...STUDENT, ...PLOTS, ...ORTHOPOLY];
 
 export interface ShimIndex {
   /** Por nome do Maple. */

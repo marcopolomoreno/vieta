@@ -18,7 +18,10 @@ export const HISTORY_DEFINE = [
   // locais com prefixo: o Giac tem escopo dinâmico e o resultado pode conter nomes como e, V
   // eval antes do regroup: uma segunda passada achata quocientes aninhados (2*Pi/(10*sqrt(3)/3)
   // → 3/5*Pi/sqrt(3); sem ela o regroup deixa 6*1/10*Pi/sqrt(3))
-  `${P}simp := proc(${P}ve) if type(${P}ve) = DOM_SYMBOLIC or type(${P}ve) = DOM_LIST then regroup(eval(${P}ve)) else ${P}ve fi end proc;`,
+  // uma série fica como o Giac a escreve: o regroup invertia os termos e deixava o O(...) na frente
+  `${P}simp := proc(${P}ve)
+    if type(${P}ve) = DOM_SYMBOLIC then if contains(string(${P}ve), "order_size") > 0 then return ${P}ve fi fi;
+    if type(${P}ve) = DOM_SYMBOLIC or type(${P}ve) = DOM_LIST then regroup(eval(${P}ve)) else ${P}ve fi end proc;`,
   `${P}hpush := proc(${P}vV, ${P}vw) global ${P}h1, ${P}h2, ${P}h3; local ${P}vR;
     ${P}vR := map(${P}simp, ${P}vV);
     if nops(${P}vR) > 0 then ${P}h3 := ${P}h2; ${P}h2 := ${P}h1; ${P}h1 := ${P}vR fi;
