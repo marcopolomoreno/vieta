@@ -43,6 +43,8 @@ export class Sheet {
   /** Dica no rodapé enquanto há itens selecionados. */
   private selectionHint: string | null = null;
   kernelBusy = false;
+  /** Atualiza o "Tempo:" do rodapé enquanto um cálculo roda. */
+  private clock: number | undefined;
   /** Rolagem guardada enquanto a aba está escondida. */
   scrollTop = 0;
   /** Estado antes da última exclusão, enquanto nada mais foi editado (⌘Z desfaz). */
@@ -107,6 +109,7 @@ export class Sheet {
 
   dispose(): void {
     this.runToken++;
+    window.clearInterval(this.clock);
     this.kernel.dispose();
     this.view.destroy();
   }
@@ -201,9 +204,25 @@ export class Sheet {
   }
 
   private onKernelStatus(s: KernelStatus, info?: string): void {
-    const label = { starting: 'Iniciando o kernel…', ready: 'Pronto', busy: 'Avaliando…' }[s];
+    const label = { starting: 'Iniciando o kernel…', ready: 'Pronto', busy: 'Calculando…' }[s];
     this.kernelBusy = s === 'busy';
+    // 'busy' vem no começo de cada grupo: o relógio recomeça com ele
+    window.clearInterval(this.clock);
+    if (this.kernelBusy) this.startClock();
     this.setStatus((info ? `${label} — ${info}` : label));
+  }
+
+  /** Segundos corridos no rodapé; ao terminar, `run` troca pelo tempo medido no kernel. */
+  private startClock(): void {
+    const start = performance.now();
+    const show = () => {
+      const text = `Tempo: ${Math.floor((performance.now() - start) / 1000)}s`;
+      if (text === this.statusRight) return;
+      this.statusRight = text;
+      this.host.footerChanged(this);
+    };
+    show();
+    this.clock = window.setInterval(show, 200);
   }
 
   private setStatus(left?: string, right?: string): void {

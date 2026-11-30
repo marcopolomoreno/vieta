@@ -179,7 +179,9 @@ export class App implements SheetHost {
   }
 
   footerChanged(sheet: Sheet): void {
-    if (sheet === this.tabs.active) this.statusLeft.textContent = sheet.footer;
+    if (sheet !== this.tabs.active) return;
+    this.statusLeft.textContent = sheet.footer;
+    this.statusRight.textContent = sheet.statusRight;
   }
 
   /** Título da janela, rodapé e botão de interromper, conforme a aba ativa. */
