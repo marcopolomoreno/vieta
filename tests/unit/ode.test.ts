@@ -69,6 +69,56 @@ describe('dsolve numérico além dos 1000 passos do odesolve do Giac', () => {
   });
 });
 
+describe('dsolve numérico sem a lista das funções e com o sistema em variáveis', () => {
+  let engine: Engine;
+  beforeAll(async () => {
+    engine = new Engine(await loadGiacNode());
+  });
+  const last = (src: string) => {
+    const out = engine.evaluate(`restart; ${src}`).at(-1)!;
+    return 'text' in out ? out.text : out.kind;
+  };
+
+  it('as funções saem das derivadas, em ordem alfabética', () => {
+    expect(last('s := dsolve({diff(y(t),t)=y(t), y(0)=1}, numeric): s(1);')).toBe('[t=1.0,y(t)=2.718281828]');
+    expect(last('s := dsolve({diff(x(u),u,u)=0, x(0)=1, D(x)(0)=2}, numeric): s(1);')).toBe('[u=1.0,x(u)=3.0,diff(x(u),u)=2.0]');
+    expect(last('s := dsolve({diff(x(t),t)=v(t), diff(v(t),t)=-x(t), x(0)=1, v(0)=0}, type=numeric): s(1);'))
+      .toBe('[t=1.0,v(t)=-0.8414709848,x(t)=0.5403023059]');
+  });
+
+  it('x(0) escrito no dsolve é condição inicial, apesar de para o Giac valer 0', () => {
+    expect(last('s := dsolve({diff(x(t),t,t)=-x(t), x(0)=1, D(x)(0)=0}, numeric): s(1);'))
+      .toBe('[t=1.0,x(t)=0.5403023059,diff(x(t),t)=-0.8414709848]');
+    expect(last('s := dsolve({diff(x(t),t)=-x(t)} union {x(0)=2}, numeric): s(0);')).toBe('[t=0.0,x(t)=2.0]');
+  });
+
+  it('equações e condições guardadas em variáveis, com ou sem a lista', () => {
+    const eqs = 'eq := diff(y(t),t)=-y(t): ic := y(0)=2:';
+    for (const vars of ['', 'y(t), ']) {
+      expect(last(`${eqs} s := dsolve({eq, ic}, ${vars}numeric): s(1);`)).toBe('[t=1.0,y(t)=0.7357588823]');
+    }
+    expect(last('sys := {diff(z(t),t)=-y(t), diff(y(t),t)=z(t)}: ics := {y(0)=1, z(0)=0}: s := dsolve(sys union ics, numeric): s(1);'))
+      .toBe('[t=1.0,y(t)=0.5403023059,z(t)=-0.8414709848]');
+    expect(last('sys := diff(y(t),t,t)=-y(t), y(0)=1, D(y)(0)=0: s := dsolve({sys}, numeric): s(1);'))
+      .toBe('[t=1.0,y(t)=0.5403023059,diff(y(t),t)=-0.8414709848]');
+    expect(last('V := [x(t), v(t)]: s := dsolve({diff(x(t),t)=v(t), diff(v(t),t)=-x(t), x(0)=1, v(0)=0}, V, numeric): s(1);'))
+      .toBe('[t=1.0,x(t)=0.5403023059,v(t)=-0.8414709848]');
+  });
+
+  it('listprocedure e eventos também sem a lista', () => {
+    expect(last('s := dsolve([diff(a(u),u)=1, a(0)=1], numeric, output=listprocedure): A := subs(s, a(u)): A(1);')).toBe('2.0');
+    expect(last('s := dsolve({diff(y(t),t)=1, y(0)=0}, numeric, events=[[y(t)=2, halt]]): s(1);')).toBe('[t=1.0,y(t)=1.0]');
+  });
+
+  it('o que não dá para entender é apontado', () => {
+    const error = (src: string) => last(src).replace('Error, (in dsolve/numeric) ', '');
+    expect(error('dsolve({y(0)=1}, numeric);')).toBe('no derivative of an unknown function was found');
+    expect(error('dsolve({diff(y(t),t)=z(s), diff(z(s),s)=1}, numeric);')).toBe('the unknown functions must depend on one and the same variable');
+    expect(error('dsolve({diff(y(t),t)=1, y(0)=0, z(0)=2}, numeric);')).toBe('invalid initial condition for z');
+    expect(error('dsolve({diff(y(t),t)=1, y(0)=0, y(t)+z(t)=1}, numeric);')).toBe('invalid equation or initial condition: y(t)+z(t)=1');
+  });
+});
+
 describe('eventos no dsolve numérico', () => {
   let engine: Engine;
   beforeAll(async () => {

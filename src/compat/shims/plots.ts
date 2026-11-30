@@ -50,7 +50,10 @@ const DEFINE = `${P}np := 0;
     r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k][1], L[k][2], L[k][3]))] od; r end proc`;
 
 /**
- * dsolve numérico. eqs: equações (sem condições iniciais); fs: funções [x, y]; ics: listas
+ * dsolve numérico. `calc_dsauto` recebe o sistema como veio (itens, que podem ser conjuntos
+ * guardados em variáveis; a lista das funções, que pode faltar; e as condições escritas na
+ * chamada, marcadas pelo shim), separa equações de condições e chama o `calc_dsnum`.
+ * No `calc_dsnum`, eqs: equações (sem condições iniciais); fs: funções [x, y]; ics: listas
  * [j, ordem, ponto, valor] da função fs[j]. listproc: 0 = procedimento sol(t); 1 = lista de
  * procedimentos (output=listprocedure); 2 = só o número do sistema, com condições que faltam
  * valendo 0 (DEplot, que pode desenhar o campo sem curvas). Para cada função, troca diff(f(t),t,k) por
@@ -60,6 +63,76 @@ const DEFINE = `${P}np := 0;
  */
 const ODE_DEFINE = `${P}odes := [];
   ${P}odemem := [];
+  ${P}dsflat := proc(items) local r, a;
+    r := [];
+    for a in items do
+      if type(a) = DOM_LIST then r := [op(r), op(${P}dsflat(a))] else r := append(r, a) fi
+    od;
+    r end proc;
+  ${P}dsfind := proc(e, acc) local r, k, a, g;
+    r := acc;
+    if type(e) = DOM_LIST then for a in e do r := ${P}dsfind(a, r) od; return r fi;
+    k := string(sommet(e));
+    if k = "'id'" then return r fi;
+    if k = "'diff'" then
+      g := [op(e)][1];
+      while string(sommet(g)) = "'diff'" do g := [op(g)][1] od;
+      if string(sommet(g)) = "'of'" then r := append(r, [op(g)]) fi;
+      return r
+    fi;
+    for a in [op(e)] do r := ${P}dsfind(a, r) od;
+    r end proc;
+  ${P}dsauto := proc(items, vars, marks, listproc, events) local E, pairs, names, fs, eqs, ics, e, p, a, g, j, m, t;
+    E := ${P}dsflat(items);
+    if size(vars) > 0 then
+      pairs := [];
+      for a in ${P}dsflat(vars) do
+        if string(sommet(a)) <> "'of'" then error "(in dsolve/numeric) the unknowns must be functions, like y(t)" fi;
+        pairs := append(pairs, [op(a)])
+      od
+    else
+      pairs := ${P}dsfind(E, [])
+    fi;
+    if size(pairs) = 0 then error "(in dsolve/numeric) no derivative of an unknown function was found" fi;
+    t := pairs[1][2];
+    names := [];
+    for p in pairs do
+      if type(p[2]) <> DOM_IDENT or string(p[2]) <> string(t) then
+        error "(in dsolve/numeric) the unknown functions must depend on one and the same variable" fi;
+      if contains(names, string(p[1])) = 0 then names := append(names, string(p[1])) fi
+    od;
+    # sem a lista, a ordem é a alfabética
+    if size(vars) = 0 then names := sort(names) fi;
+    fs := [];
+    for a in names do
+      j := 0;
+      for p in pairs do if j = 0 and string(p[1]) = a then fs := append(fs, p[1]); j := 1 fi od
+    od;
+    eqs := []; ics := [];
+    for e in E do
+      if size(${P}dsfind(e, [])) > 0 then eqs := append(eqs, e)
+      else
+        # condição inicial guardada numa variável: f(a) = v ou D(f)(a) = v
+        j := 0;
+        if string(sommet(e)) = string(sommet(1=2)) then
+          a := lhs(e);
+          if string(sommet(a)) = "'of'" then
+            p := [op(a)]; g := p[1]; m := 0;
+            if string(sommet(g)) = "'function_diff'" then g := op(g); m := 1 fi;
+            j := contains(names, string(g));
+            if j > 0 then if has(p[2], t) then j := 0 fi fi
+          fi
+        fi;
+        if j = 0 then error "(in dsolve/numeric) invalid equation or initial condition: " + string(e) fi;
+        ics := append(ics, [j, m, p[2], rhs(e)])
+      fi
+    od;
+    for a in marks do
+      j := contains(names, a[1]);
+      if j = 0 or has(a[3], t) then error "(in dsolve/numeric) invalid initial condition for " + a[1] fi;
+      ics := append(ics, [j, a[2], a[3], a[4]])
+    od;
+    ${P}dsnum(eqs, fs, t, ics, listproc, events) end proc;
   ${P}dsnum := proc(eqs, fs, t, ics, listproc, events) global ${P}odes, ${P}odemem; local E, j, k, f, m, ord, S, q, H, sol, Y, F, Y0, t0, p, c, v, n, R, ev, acts, e, g;
     E := eqs; ord := []; S := []; ev := events;
     for j from 1 to size(fs) do
@@ -333,7 +406,7 @@ function prefixLocals(code: string, names: string[]): string {
 /** Locais dos auxiliares de amostragem (o Giac tem escopo dinâmico: `s(t)` do usuário veria um local `s`). */
 const SAMPLE_LOCALS = ['kind', 'L', 'R', 'i', 'e', 'v', 'u', 'r', 'k', 'f', 's'];
 
-const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e', 'a', 'y', 'keep', 'tc', 'yc', 'path', 'block', 'span', 'tol', 'way', 'count', 'good', 'events', 'ev', 'acts', 'g', 'z', 'ya', 'yz', 'side', 'lo', 'ylo', 'hi', 'yhi', 'limit', 'g0', 'g1', 'off', 'hit', 'best', 'at', 'last', 'stop', 'tm', 'ym', 'halted', 'soon'];
+const ODE_LOCALS = ['items', 'vars', 'marks', 'acc', 'pairs', 'names', 'eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e', 'a', 'y', 'keep', 'tc', 'yc', 'path', 'block', 'span', 'tol', 'way', 'count', 'good', 'events', 'ev', 'acts', 'g', 'z', 'ya', 'yz', 'side', 'lo', 'ylo', 'hi', 'yhi', 'limit', 'g0', 'g1', 'off', 'hit', 'best', 'at', 'last', 'stop', 'tm', 'ym', 'halted', 'soon'];
 
 /**
  * Opções cujo valor é uma palavra (`color=red`, `style=point`). No Giac várias dessas palavras

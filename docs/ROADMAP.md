@@ -140,9 +140,13 @@ Em andamento desde 2026-11-27.
 12. ✅ `implicitplot3d` (equações, conjuntos e funções; `grid`, 20 pontos por direção), com
     malha de triângulos própria (2026-11-30).
 
+13. ✅ `dsolve(sys, numeric)` sem a lista das funções (saem das derivadas, em ordem alfabética);
+    equações e condições iniciais guardadas em variáveis, com ou sem a lista (2026-11-30).
+    Falta: condições guardadas em variáveis para funções chamadas `x` ou `t` (o Giac avalia
+    `x(0)` como 0).
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
-`shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas);
-`dsolve(sys, numeric)` sem a lista das funções.
+`shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).
 
 ## Depois
 

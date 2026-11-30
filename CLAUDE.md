@@ -294,6 +294,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   vai um trecho mínimo (1e-8) até ele voltar a valer, e saltos a menos de 1e-6 um do outro viram
   erro (bola quicando para sempre). O `#` dentro de uma string vira `//` no código dos
   auxiliares: usar `char(35)`.
+- **`x` e `t` aplicados a um argumento** são, para o Giac, a identidade: `x(0)` vale 0 e
+  `x(t+h)` vira `t+h` (`gen::operator()` em `gen.cc`; ainda não corrigido no nosso build). No
+  `dsolve` numérico as condições escritas na chamada são marcadas pelo shim antes de o Giac
+  avaliar; as guardadas em variáveis (`ic := x(0)=1`) dão erro.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O

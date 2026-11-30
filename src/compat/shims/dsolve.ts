@@ -5,18 +5,24 @@
  * Sistemas (`{x(t), y(t)}`) lineares de 1ª ordem com coeficientes constantes passam pela forma
  * matricial Y' = A*Y + b, a única que o Giac resolve. `numeric` fica em `plots.ts`.
  */
-import { listItems } from '../tokens';
+import { detokenize, listItems, matchGroup, tokenize } from '../tokens';
 import { HELPER_PREFIX, type Shim } from './types';
 
 const P = HELPER_PREFIX;
 const NAME = '[A-Za-z_][A-Za-z0-9_]*';
+
+/** `(a)` → `a`; null se não for um par de parênteses só, com um argumento. */
+function point(code: string): string | null {
+  const tokens = tokenize(code.trim());
+  const group = tokens[0]?.text === '(' ? matchGroup(tokens, 0) : null;
+  return group && group.close === tokens.length - 1 && group.args.length === 1 ? detokenize(tokens.slice(1, -1)) : null;
+}
 
 /** Condição inicial: [ordem da derivada, ponto, valor], ou null se for uma equação. */
 function initialCondition(item: string, f: string): [number, string, string] | null {
   const eq = splitEquation(item);
   if (!eq) return null;
   const [lhs, rhs] = eq;
-  const point = (rest: string) => /^\((.*)\)$/s.exec(rest.trim())?.[1];
   const forms: [RegExp, (m: RegExpExecArray) => number][] = [
     [new RegExp(`^${f}\\s*(\\(.*\\))$`, 's'), () => 0],
     [new RegExp(`^D\\s*\\(\\s*${f}\\s*\\)\\s*(\\(.*\\))$`, 's'), () => 1],
@@ -27,7 +33,7 @@ function initialCondition(item: string, f: string): [number, string, string] | n
     const m = re.exec(lhs.trim());
     if (!m) continue;
     const at = point(m[m.length - 1]);
-    if (at === undefined) continue;
+    if (at === null) continue;
     return [order(m), at, rhs.trim()];
   }
   return null;
@@ -116,14 +122,58 @@ function parseSystem(args: string[]): System | null {
   return { eqs, fs, t, ics };
 }
 
-/** dsolve(sistema, funções, numeric): sistema de 1ª ordem resolvido pelo odesolve do Giac. */
-function dsolveNumeric(args: string[], listproc: boolean, events: string | undefined): string | null {
-  const sys = parseSystem(args);
-  if (!sys) return null;
-  const { eqs, fs, t, ics } = sys;
+/** `a union b` separado nas parcelas do nível de cima. */
+function unionParts(code: string): string[] {
+  const tokens = tokenize(code);
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  tokens.forEach((token, i) => {
+    if (token.kind === 'op' && '([{'.includes(token.text)) depth++;
+    else if (token.kind === 'op' && ')]}'.includes(token.text)) depth--;
+    else if (depth === 0 && token.kind === 'name' && token.text === 'union') {
+      parts.push(detokenize(tokens.slice(start, i)));
+      start = i + 1;
+    }
+  });
+  return [...parts, detokenize(tokens.slice(start))];
+}
+
+/** As equações e condições escritas no sistema, abrindo conjuntos, listas e uniões. */
+function systemItems(code: string): string[] {
+  const parts = unionParts(code);
+  if (parts.length > 1) return parts.flatMap(systemItems);
+  return items(code)?.flatMap(systemItems) ?? [code.trim()];
+}
+
+/**
+ * Condição inicial escrita na própria chamada → `["x", ordem, ponto, valor]`. Assim o Giac não
+ * avalia o `x(0)`, que para ele vale 0.
+ */
+function literalCondition(item: string): string | null {
+  const m = new RegExp(`^(?:\\(\\s*D\\s*@@\\s*\\d+\\s*\\)\\s*\\(\\s*|(?:D\\s*\\(\\s*)+)?(${NAME})`).exec(item);
+  if (!m || m[1] === 'D' || /\bdiff\s*\(/.test(item)) return null;
+  const ic = initialCondition(item, m[1]);
+  return ic && `["${m[1]}",${ic.join(',')}]`;
+}
+
+/**
+ * dsolve(sistema, numeric): sistema de 1ª ordem resolvido pelo odesolve do Giac. A lista das
+ * funções é opcional, e o sistema pode vir de variáveis: quem separa equações de condições e
+ * acha as funções é o `calc_dsauto` (`plots.ts`).
+ */
+function dsolveNumeric(args: string[], listproc: boolean, events: string | undefined): string {
+  const unknowns = args.slice(1).find((a) => a.trim() !== 'numeric' && !splitEquation(a)) ?? '';
+  const eqs: string[] = [];
+  const ics: string[] = [];
+  for (const item of systemItems(args[0])) {
+    const ic = literalCondition(item);
+    if (ic) ics.push(ic);
+    else eqs.push(item);
+  }
   const list = events === undefined ? '[]' : eventList(events);
   if (list === null) return `${P}dsnoevent()`;
-  return `${P}dsnum([${eqs.join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],${listproc ? 1 : 0},${list})`;
+  return `${P}dsauto([${eqs.join(',')}],[${unknowns}],[${ics.join(',')}],${listproc ? 1 : 0},${list})`;
 }
 
 /** Sistema simbólico; a resposta sai em conjunto ou lista, como vieram as funções. */
@@ -145,11 +195,9 @@ function dsolveSystem(args: string[]): string | null {
 }
 
 function dsolve(args: string[]): string | null {
-  if (args.length > 2) {
-    const o = numericOptions(args.slice(2));
-    return o.numeric ? dsolveNumeric(args, o.listproc, o.events) : null; // method=…: deixa com o Giac
-  }
-  if (args.length !== 2) return null;
+  const o = numericOptions(args.slice(1));
+  if (o.numeric) return dsolveNumeric(args, o.listproc, o.events);
+  if (args.length !== 2) return null; // method=…: deixa com o Giac
   const unknown = new RegExp(`^\\s*(${NAME})\\s*\\(\\s*(${NAME})\\s*\\)\\s*$`).exec(args[1]);
   if (!unknown) return dsolveSystem(args);
   const [, f, t] = unknown;
