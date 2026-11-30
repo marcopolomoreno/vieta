@@ -46,6 +46,13 @@ const EVAL: Command[] = [
 ];
 const ALL = [...FILE, ...INSERT, ...FORMAT, CLEAR, ...EVAL, ...TABS];
 
+/** Texto do painel "Sobre o Vieta" (o `comments` do Tauri não aparece no macOS, só `credits`). */
+const ABOUT_CREDITS = [
+  'Álgebra simbólica em worksheets, sem internet.',
+  'Motor: Giac, de B. Parisse e R. De Graeve.\nUsa GMP, MPFR, KaTeX, three.js e Tauri.',
+  'Licença GPL-3.0 ou posterior, sem garantia.',
+].join('\n\n');
+
 export async function installMenus(app: App): Promise<void> {
   if (inTauri) await installNativeMenu(app);
   else installKeyboardFallback(app);
@@ -66,13 +73,18 @@ async function installNativeMenu(app: App): Promise<void> {
     checked: app.strictTerminator,
     action: () => void strict.isChecked().then((on) => app.setStrictTerminator(on)),
   });
+  const { getVersion } = await import('@tauri-apps/api/app');
+  const about = await PredefinedMenuItem.new({
+    text: 'Sobre o Vieta',
+    // shortVersion vazio: sem ele o painel repete a versão entre parênteses
+    item: { About: { name: 'Vieta', version: await getVersion(), shortVersion: '', credits: ABOUT_CREDITS } },
+  });
   const menu = await Menu.new({
     items: [
       await Submenu.new({
         text: 'Vieta',
         items: [
-          await PredefinedMenuItem.new({ item: { About: { name: 'Vieta', version: '0.1.0', comments: 'Motor simbólico: Giac (GPL-3.0), de B. Parisse e R. De Graeve.' } } }),
-          await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(),
+          about, await sep(), await pre('Hide'), await pre('HideOthers'), await pre('ShowAll'), await sep(),
           // item próprio (não o predefinido) para perguntar sobre alterações não salvas
           await MenuItem.new({ id: 'quit', text: 'Encerrar Vieta', accelerator: 'CmdOrCtrl+Q', action: () => void app.quit() }),
         ],
