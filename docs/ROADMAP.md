@@ -74,7 +74,7 @@ Prioridade 2: comandos frequentes
 7. ✅ `with(pacote)`: lista de funções e ativação; `student` (`trapezoid`, `simpson`, `leftsum`…),
    `LinearAlgebra` (`Matrix`, `Vector`, de lista e de tabela), `linalg`, `VectorCalculus`
    (`Gradient`).
-8. ✅ (falta `sprintf`) `printf`/`sprintf`/`lprint`/`print` com `%d %g %f %e %s`, inclusive dentro de laços e
+8. ✅ `printf`/`sprintf`/`lprint`/`print` com `%d %g %f %e %s`, inclusive dentro de laços e
    procedimentos (hoje o que é impresso dentro de um laço some, e `printf` não substitui `%`).
 9. ✅ (falta `numeric` e `odeplot`) `dsolve` devolvendo `x(t) = …` (para `rhs` funcionar); `dsolve(…, numeric)` como
    procedimento; `odeplot`.

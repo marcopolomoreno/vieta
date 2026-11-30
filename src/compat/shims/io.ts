@@ -46,6 +46,94 @@ export const IO: Shim[] = [
       ['printf("%.4f %a %g\\n", sqrt(2), sqrt(2), 1/4);', '1.4142 sqrt(2) 0.25'],
     ],
   },
+  {
+    maple: 'sprintf',
+    // devolve a string dentro do próprio Giac (em laços, procedimentos, `title=sprintf(…)`), por
+    // isso a formatação é refeita lá; o `format` dele segue o C em %f, %e e %g
+    call: (args) => (args.length === 0 ? null : `${P}sprintf(${args[0]},[${args.slice(1).join(',')}])`),
+    define: `${P}plain := proc(${P}item) local ${P}txt, ${P}at;
+        ${P}txt := string(${P}item);
+        ${P}at := inString(${P}txt, "__");
+        while ${P}at > 0 do
+          ${P}txt := mid(${P}txt, 1, ${P}at - 1) + mid(${P}txt, ${P}at + 2, size(${P}txt) - ${P}at - 1);
+          ${P}at := inString(${P}txt, "__") od;
+        if mid(${P}txt, 1, 1) = "+" then ${P}txt := mid(${P}txt, 2, size(${P}txt) - 1) fi;
+        ${P}txt end proc;
+      ${P}sprintf := proc(${P}fmt, ${P}vals)
+      local ${P}out, ${P}pos, ${P}char, ${P}flags, ${P}wid, ${P}prec, ${P}next, ${P}item, ${P}num, ${P}part, ${P}isnum;
+      ${P}out := ""; ${P}pos := 1; ${P}next := 1;
+      while ${P}pos <= size(${P}fmt) do
+        ${P}char := mid(${P}fmt, ${P}pos, 1); ${P}pos := ${P}pos + 1;
+        if ${P}char <> "%" then ${P}out := ${P}out + ${P}char
+        else
+          ${P}flags := ""; ${P}wid := 0; ${P}prec := -1;
+          while ${P}pos <= size(${P}fmt) and inString("-+ 0#", mid(${P}fmt, ${P}pos, 1)) > 0 do
+            ${P}flags := ${P}flags + mid(${P}fmt, ${P}pos, 1); ${P}pos := ${P}pos + 1 od;
+          if mid(${P}fmt, ${P}pos, 1) = "*" then ${P}wid := ${P}vals[${P}next]; ${P}next := ${P}next + 1; ${P}pos := ${P}pos + 1
+          else while ${P}pos <= size(${P}fmt) and inString("0123456789", mid(${P}fmt, ${P}pos, 1)) > 0 do
+            ${P}wid := 10*${P}wid + inString("0123456789", mid(${P}fmt, ${P}pos, 1)) - 1; ${P}pos := ${P}pos + 1 od fi;
+          if mid(${P}fmt, ${P}pos, 1) = "." then
+            ${P}pos := ${P}pos + 1; ${P}prec := 0;
+            if mid(${P}fmt, ${P}pos, 1) = "*" then ${P}prec := ${P}vals[${P}next]; ${P}next := ${P}next + 1; ${P}pos := ${P}pos + 1
+            else while ${P}pos <= size(${P}fmt) and inString("0123456789", mid(${P}fmt, ${P}pos, 1)) > 0 do
+              ${P}prec := 10*${P}prec + inString("0123456789", mid(${P}fmt, ${P}pos, 1)) - 1; ${P}pos := ${P}pos + 1 od fi
+          fi;
+          ${P}char := mid(${P}fmt, ${P}pos, 1); ${P}pos := ${P}pos + 1;
+          ${P}part := ""; ${P}isnum := 0;
+          if ${P}char = "%" then ${P}part := "%"
+          elif ${P}next <= size(${P}vals) then
+            ${P}item := ${P}vals[${P}next]; ${P}next := ${P}next + 1;
+            if ${P}char = "s" or ${P}char = "c" or ${P}char = "a" or ${P}char = "q" then
+              if type(${P}item) = DOM_STRING and ${P}char <> "a" and ${P}char <> "q" then ${P}part := ${P}item
+              elif type(${P}item) = DOM_STRING then ${P}part := "\\"" + ${P}item + "\\""
+              else ${P}part := ${P}plain(${P}item) fi;
+              if ${P}char = "s" and ${P}prec >= 0 and size(${P}part) > ${P}prec then ${P}part := mid(${P}part, 1, ${P}prec) fi;
+              if ${P}char = "c" then ${P}part := mid(${P}part, 1, 1) fi
+            else
+              ${P}num := evalf(${P}item);
+              if type(${P}item) = DOM_STRING then ${P}part := ${P}item
+              elif type(${P}num) <> DOM_FLOAT and type(${P}num) <> DOM_INT then ${P}part := ${P}plain(${P}item)
+              else
+                ${P}isnum := 1;
+                if ${P}char = "d" or ${P}char = "i" or ${P}char = "u" then
+                  if type(${P}item) = DOM_INT then ${P}part := string(${P}item) else ${P}part := string(trunc(${P}num)) fi
+                else
+                  if ${P}prec < 0 then ${P}prec := 6 fi;
+                  if ${P}char = "G" then ${P}char := "g" elif ${P}char = "E" then ${P}char := "e" fi;
+                  if ${P}char = "g" and ${P}prec = 0 then ${P}prec := 1 fi;
+                  ${P}part := format(${P}num, ${P}char + string(${P}prec))
+                fi;
+                if mid(${P}part, 1, 1) <> "-" then
+                  if inString(${P}flags, "+") > 0 then ${P}part := "+" + ${P}part
+                  elif inString(${P}flags, " ") > 0 then ${P}part := " " + ${P}part fi
+                fi
+              fi
+            fi
+          fi;
+          if size(${P}part) < ${P}wid then
+            if inString(${P}flags, "-") > 0 then
+              while size(${P}part) < ${P}wid do ${P}part := ${P}part + " " od
+            elif ${P}isnum = 1 and inString(${P}flags, "0") > 0 then
+              if inString("+- ", mid(${P}part, 1, 1)) > 0 then
+                ${P}char := mid(${P}part, 1, 1); ${P}part := mid(${P}part, 2, size(${P}part) - 1) else ${P}char := "" fi;
+              while size(${P}char) + size(${P}part) < ${P}wid do ${P}part := "0" + ${P}part od;
+              ${P}part := ${P}char + ${P}part
+            else
+              while size(${P}part) < ${P}wid do ${P}part := " " + ${P}part od
+            fi
+          fi;
+          ${P}out := ${P}out + ${P}part
+        fi
+      od;
+      ${P}out end proc`,
+    examples: [
+      ['sprintf("%d %g|%5.2f|%-4d|%+.3e", 3, 2.5, 3.14159, 7, 12345.678);', '"3 2.5| 3.14|7   |+1.235e+04"'],
+      ['s := sprintf("x=%a, %s, %.4f", x^2+1, "abc", sqrt(2)): s;', '"x=x^2+1, abc, 1.4142"'],
+      ['sprintf("%05d|%06.2f|%*d|100%%", -42, -1.5, 4, 7);', '"-0042|-01.50|   7|100%"'],
+      ['sprintf("%s %g %d", Gamma, infinity, 2^80);', '"Gamma infinity 1208925819614629174706176"'],
+    ],
+    note: 'sem %x, %o e %Zg; números complexos e simbólicos saem na forma linear',
+  },
   { maple: 'lprint', call: emit('lprint'), examples: [['lprint(x^2+1, y);', 'x^2+1, y']] },
   {
     maple: 'print',
