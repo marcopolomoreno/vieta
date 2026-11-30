@@ -3,6 +3,7 @@
  * no comportamento do Maple 6. Não conhece DOM nem worker: roda igual no Web Worker
  * do app e em Node (testes e relatório headless).
  */
+import { splitAssuming } from '../compat/assuming';
 import { bracketError } from '../compat/brackets';
 import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
@@ -302,7 +303,29 @@ export class Engine {
     outputs.push(o);
   }
 
+  /** Uma instrução, com as hipóteses do `assuming` valendo só durante ela. */
   private runStatement(stmt: Statement, outputs: Output[], tracing: boolean): StatementTrace {
+    const hypotheses = splitAssuming(stmt.code, (c) => preprocess(c, SHIM_INDEX, this.loaded));
+    if (!hypotheses) return this.execute(stmt, outputs, tracing);
+    const failed = (error: string): StatementTrace => {
+      this.push(outputs, { kind: 'error', text: error });
+      return { code: stmt.code, outcome: 'error', message: error };
+    };
+    if ('error' in hypotheses) return failed(hypotheses.error);
+    try {
+      for (const command of hypotheses.enter) {
+        const raw = this.giac.caseval(command);
+        const detected = detectError(raw, this.giac.takeLog(), stmt.terminator!);
+        if (detected) return failed(postprocess(detected));
+      }
+      return { ...this.execute({ ...stmt, code: hypotheses.code }, outputs, tracing), code: stmt.code };
+    } finally {
+      for (const command of hypotheses.leave) this.giac.caseval(command);
+      this.giac.takeLog();
+    }
+  }
+
+  private execute(stmt: Statement, outputs: Output[], tracing: boolean): StatementTrace {
     const { code, terminator } = stmt;
     const show = terminator === ';';
 

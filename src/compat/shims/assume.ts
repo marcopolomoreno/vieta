@@ -68,21 +68,33 @@ const TYPED = /^\s*([A-Za-z_]\w*)\s*::\s*'*([^]+?)'*\s*$/;
  * `assume(a>0, n::posint)` → uma chamada ao Giac por hipótese, a segunda sobre o mesmo nome já
  * como `additionally`. Um nome com valor fica como está (o `assume` do Giac apagaria o valor).
  */
+/** Uma hipótese para o Giac e o nome de que ela fala. */
+export interface Fact {
+  name: string | null;
+  fact: string;
+}
+
+/** Os argumentos de um `assume` como hipóteses do Giac; `null` com um tipo que não conhecemos. */
+export function factsOf(args: readonly string[]): Fact[] | null {
+  // assume(x, tipo): o segundo argumento não é uma hipótese por si
+  const pair = args.length === 2 && NAME.test(args[0]) && !/[<>=]|::/.test(args[1]);
+  const facts: Fact[] = [];
+  for (const arg of pair ? [`${args[0]}::${args[1]}`] : args) {
+    const m = TYPED.exec(arg);
+    if (!m) facts.push({ name: subject(arg), fact: arg.trim() });
+    else {
+      const known = property(m[1], m[2]);
+      if (!known) return null;
+      facts.push(...known.map((fact) => ({ name: m[1], fact })));
+    }
+  }
+  return facts;
+}
+
 function assumption(first: 'assume' | 'additionally') {
   return (args: string[]): string | null => {
-    // assume(x, tipo): o segundo argumento não é uma hipótese por si
-    const pair = args.length === 2 && NAME.test(args[0]) && !/[<>=]|::/.test(args[1]);
-    const facts: { name: string | null; fact: string }[] = [];
-    for (const arg of pair ? [`${args[0]}::${args[1]}`] : args) {
-      const m = TYPED.exec(arg);
-      if (!m) facts.push({ name: subject(arg), fact: arg.trim() });
-      else {
-        const known = property(m[1], m[2]);
-        if (!known) return null;
-        facts.push(...known.map((fact) => ({ name: m[1], fact })));
-      }
-    }
-    if (facts.length === 0) return null;
+    const facts = factsOf(args);
+    if (!facts || facts.length === 0) return null;
     const seen = new Set<string>();
     const calls = facts.map(({ name, fact }) => {
       const fn = name && seen.has(name) ? 'additionally' : first;
