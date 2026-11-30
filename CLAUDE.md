@@ -298,7 +298,8 @@ mexer no visual; configuração em `.claude/launch.json`.
   `x(t+h)` virava `t+h`, sem aviso (`gen::operator()` em `gen.cc`). Corrigido no nosso build,
   só no modo Maple; o giacjs 1.9 (`--giacjs`) segue assim.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
-  ver `compat/shims/dsolve.ts`.
+  ver `compat/shims/dsolve.ts`. Dentro dos argumentos ele troca o nome `y` por `y(t)`: nomes de
+  funções passados a um auxiliar ali vão como texto.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O
   shim monta `u := unapply(...)` em texto: chamado direto dentro de um auxiliar, o `unapply`
   usa o nome do local como variável. Argumento de `proc` com `a = 2` chega sem avaliar o lado

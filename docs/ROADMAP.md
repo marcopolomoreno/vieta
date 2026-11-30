@@ -141,7 +141,8 @@ Em andamento desde 2026-11-27.
     malha de triângulos própria (2026-11-30).
 
 13. ✅ `dsolve(sys, numeric)` sem a lista das funções (saem das derivadas, em ordem alfabética);
-    equações e condições iniciais guardadas em variáveis, com ou sem a lista (2026-11-30).
+    equações e condições iniciais guardadas em variáveis, com ou sem a lista, também no
+    `dsolve` simbólico (2026-11-30).
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
 `shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).

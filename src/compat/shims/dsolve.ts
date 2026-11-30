@@ -1,7 +1,9 @@
 /**
  * `dsolve` simbólico no formato do Maple: devolve `x(t) = ...` (para `rhs` funcionar) e aceita
  * condições iniciais `x(0)=a`, `D(x)(0)=b`, `(D@@2)(x)(0)=c`, que o Giac 1.9 não entende.
- * O auxiliar resolve a solução geral, impõe as condições e acha as constantes.
+ * O auxiliar resolve a solução geral, impõe as condições e acha as constantes. Equações e
+ * condições podem vir de variáveis: o que não é condição escrita na chamada é separado pelo
+ * `calc_dsode` e pelo `calc_dsics` durante o cálculo.
  * Sistemas (`{x(t), y(t)}`) lineares de 1ª ordem com coeficientes constantes passam pela forma
  * matricial Y' = A*Y + b, a única que o Giac resolve. `numeric` fica em `plots.ts`.
  */
@@ -112,7 +114,7 @@ function parseSystem(args: string[]): System | null {
   if (fs.length === 0) return null;
   const eqs: string[] = [];
   const ics: string[] = [];
-  for (const item of listItems(args[0])) {
+  for (const item of systemItems(args[0])) {
     const j = fs.findIndex((f) => initialCondition(item, f));
     if (j >= 0) {
       const [order, at, value] = initialCondition(item, fs[j])!;
@@ -147,8 +149,8 @@ function systemItems(code: string): string[] {
 }
 
 /**
- * Condição inicial escrita na própria chamada → `["x", ordem, ponto, valor]`, antes de o Giac a
- * avaliar: ele não guarda a forma de `(D@@2)(x)(0)`.
+ * Condição inicial escrita na própria chamada → `["x", ordem, ponto, valor]`. Reconhecida no
+ * texto, não depende da forma em que o Giac a guarda (o giacjs 1.9 calcula `x(0)` como 0).
  */
 function literalCondition(item: string): string | null {
   const m = new RegExp(`^(?:\\(\\s*D\\s*@@\\s*\\d+\\s*\\)\\s*\\(\\s*|(?:D\\s*\\(\\s*)+)?(${NAME})`).exec(item);
@@ -176,6 +178,14 @@ function dsolveNumeric(args: string[], listproc: boolean, events: string | undef
   return `${P}dsauto([${eqs.join(',')}],[${unknowns}],[${ics.join(',')}],${listproc ? 1 : 0},${list})`;
 }
 
+/**
+ * Itens, funções e variável para o `calc_dsode` e o `calc_dsics`. As funções vão como texto:
+ * nos argumentos, o `dsolve` do Giac troca o nome `y` por `y(t)`.
+ */
+function writtenSystem(items: string[], fs: string[], t: string): string {
+  return `[${items.join(',')}],[${fs.map((f) => `"${f}"`).join(',')}],${t}`;
+}
+
 /** Sistema simbólico; a resposta sai em conjunto ou lista, como vieram as funções. */
 function dsolveSystem(args: string[]): string | null {
   const open = args[1].trim()[0];
@@ -187,11 +197,12 @@ function dsolveSystem(args: string[]): string | null {
     const single = dsolve([args[0], `${fs[0]}(${t})`]);
     if (single !== null) return open === '{' ? `{${single}}` : `[${single}]`;
   }
-  const list = `[${eqs.join(',')}],[${fs.join(',')}],${t}`;
+  const written = writtenSystem(eqs, fs, t);
+  const list = `${P}dsode(${written}),[${fs.join(',')}],${t}`;
   const y = `${P}Y(${t})`;
   // como no caso de uma equação, o desolve é chamado fora dos auxiliares
   const general = `desolve(diff(${y},${t})=${P}dsmat(${list},1)*${y}+${P}dsmat(${list},2),${y})`;
-  return `${P}dsys(${general},${list},[${ics.join(',')}],${open === '{' ? 1 : 0})`;
+  return `${P}dsys(${general},${list},${P}dsics(${written},[${ics.join(',')}]),${open === '{' ? 1 : 0})`;
 }
 
 function dsolve(args: string[]): string | null {
@@ -203,14 +214,16 @@ function dsolve(args: string[]): string | null {
   const [, f, t] = unknown;
   const eqs: string[] = [];
   const ics: string[] = [];
-  for (const item of listItems(args[0])) {
+  for (const item of systemItems(args[0])) {
     const ic = initialCondition(item, f);
-    if (ic) ics.push(`[${ic.join(',')}]`);
+    if (ic) ics.push(`[1,${ic.join(',')}]`);
     else eqs.push(item);
   }
-  if (eqs.length !== 1) return null;
+  if (eqs.length === 0) return null;
+  const written = writtenSystem(eqs, [f], t);
+  const ode = `${P}dsode1(${written})`;
   // o dsolve do Giac recusa variáveis que são parâmetros de proc: chamado fora do auxiliar
-  return `${f}(${t})=${P}dsolve(dsolve(${eqs[0]},${f}(${t})),${eqs[0]},${t},[${ics.join(',')}])`;
+  return `${f}(${t})=${P}dsolve(dsolve(${ode},${f}(${t})),${ode},${t},${P}dsics(${written},[${ics.join(',')}]))`;
 }
 
 /*
@@ -222,10 +235,56 @@ function dsolve(args: string[]): string | null {
  * esconderia o `b` das equações.
  */
 const V = `${P}v`;
-const SYSTEM_DEFINE = `${P}dseqs := proc(${V}eqs) local ${V}e, ${V}r;
+const SYSTEM_DEFINE = `${P}dsflat := proc(${V}items) local ${V}r, ${V}a;
       ${V}r := [];
-      for ${V}e in ${V}eqs do
-        if type(${V}e) = DOM_LIST then ${V}r := [op(${V}r), op(${V}e)] else ${V}r := [op(${V}r), ${V}e] fi
+      for ${V}a in ${V}items do
+        if type(${V}a) = DOM_LIST then ${V}r := [op(${V}r), op(${P}dsflat(${V}a))] else ${V}r := append(${V}r, ${V}a) fi
+      od;
+      ${V}r end proc;
+    ${P}dscond := proc(${V}e, ${V}names, ${V}t) local ${V}a, ${V}p, ${V}g, ${V}h, ${V}k, ${V}m, ${V}j;
+      if string(sommet(${V}e)) <> string(sommet(1=2)) then return [] fi;
+      ${V}a := lhs(${V}e);
+      if string(sommet(${V}a)) <> "'of'" then return [] fi;
+      ${V}p := [op(${V}a)]; ${V}g := ${V}p[1]; ${V}m := 0;
+      # D(f) fica como function_diff(f); D(D(f)) e (D@@k)(f), como (function_diff@@k)(f)
+      if string(sommet(${V}g)) = "'function_diff'" then
+        ${V}g := op(${V}g); ${V}m := 1
+      else
+        if string(sommet(${V}g)) = "'of'" then
+          ${V}h := [op(${V}g)];
+          if string(sommet(${V}h[1])) = "'@@'" then
+            ${V}k := [op(${V}h[1])];
+            if string(${V}k[1]) = "'function_diff'" then ${V}m := ${V}k[2]; ${V}g := ${V}h[2] fi
+          fi
+        fi
+      fi;
+      ${V}j := contains(${V}names, string(${V}g));
+      if ${V}j = 0 then return [] fi;
+      if has(${V}p[2], ${V}t) then return [] fi;
+      [${V}j, ${V}m, ${V}p[2], rhs(${V}e)] end proc;
+    ${P}dsnames := proc(${V}fs) local ${V}r, ${V}a;
+      ${V}r := [];
+      for ${V}a in ${V}fs do
+        if type(${V}a) = DOM_STRING then ${V}r := append(${V}r, ${V}a) else ${V}r := append(${V}r, string(${V}a)) fi
+      od;
+      ${V}r end proc;
+    ${P}dsode := proc(${V}items, ${V}fs, ${V}t) local ${V}r, ${V}e, ${V}names;
+      ${V}names := ${P}dsnames(${V}fs);
+      ${V}r := [];
+      for ${V}e in ${P}dsflat(${V}items) do
+        if size(${P}dscond(${V}e, ${V}names, ${V}t)) = 0 then ${V}r := append(${V}r, ${V}e) fi
+      od;
+      ${V}r end proc;
+    ${P}dsode1 := proc(${V}items, ${V}fs, ${V}t) local ${V}r;
+      ${V}r := ${P}dsode(${V}items, ${V}fs, ${V}t);
+      if size(${V}r) = 1 then return ${V}r[1] fi;
+      ${V}r end proc;
+    ${P}dsics := proc(${V}items, ${V}fs, ${V}t, ${V}written) local ${V}r, ${V}e, ${V}c, ${V}names;
+      ${V}names := ${P}dsnames(${V}fs);
+      ${V}r := ${V}written;
+      for ${V}e in ${P}dsflat(${V}items) do
+        ${V}c := ${P}dscond(${V}e, ${V}names, ${V}t);
+        if size(${V}c) > 0 then ${V}r := append(${V}r, ${V}c) fi
       od;
       ${V}r end proc;
     ${P}dserr := "";
@@ -243,7 +302,7 @@ const SYSTEM_DEFINE = `${P}dseqs := proc(${V}eqs) local ${V}e, ${V}r;
       ${V}row end proc;
     ${P}dslin := proc(${V}eqs, ${V}fs, ${V}t)
       local ${V}E, ${V}n, ${V}i, ${V}j, ${V}k, ${V}e, ${V}f, ${V}d, ${V}y, ${V}row, ${V}M, ${V}K, ${V}c, ${V}zero, ${V}all;
-      ${V}E := ${P}dseqs(${V}eqs);
+      ${V}E := ${P}dsflat(${V}eqs);
       ${V}n := size(${V}fs);
       if size(${V}E) <> ${V}n then return "the numbers of equations and of unknown functions differ" fi;
       ${V}d := []; ${V}y := []; ${V}zero := [];
@@ -301,7 +360,7 @@ const SYSTEM_DEFINE = `${P}dseqs := proc(${V}eqs) local ${V}e, ${V}r;
       ${V}b := ${P}dslin(${V}eqs, ${V}fs, ${V}t)[2];
       # o Giac escreve as raízes sqrt(delta^2) como abs(delta), e a solução é par nelas. Fica como
       # veio se as equações já têm abs ou se há termos em t (a integral deles pode gerar ln(abs(t)))
-      if contains(string(${P}dseqs(${V}eqs)), "abs(") = 0 and not has(${V}b, ${V}t) then
+      if contains(string(${P}dsflat(${V}eqs)), "abs(") = 0 and not has(${V}b, ${V}t) then
         ${V}g := expr(replace(${V}s, "abs(", "(")) fi;
       if size(${V}ics) > 0 then
         # coeficientes e termos constantes e um só ponto inicial: resolve em t - a, e as
@@ -330,7 +389,7 @@ const SYSTEM_DEFINE = `${P}dseqs := proc(${V}eqs) local ${V}e, ${V}r;
         if type(${V}s[1]) = DOM_LIST then ${V}s := ${V}s[1] fi;
         ${V}g := subs(${V}s, ${V}g)
       fi;
-      ${V}float := string(exact([${P}dseqs(${V}eqs), ${V}ics])) <> string([${P}dseqs(${V}eqs), ${V}ics]);
+      ${V}float := string(exact([${P}dsflat(${V}eqs), ${V}ics])) <> string([${P}dsflat(${V}eqs), ${V}ics]);
       ${V}r := [];
       for ${V}j from 1 to ${V}n do
         # ratnormal cancela os fatores sem trocar exp(3*t) por exp(t)^3, como faria o normal
@@ -355,13 +414,14 @@ export const DSOLVE: Shim[] = [
     call: dsolve,
     // recebe a solução geral g já calculada e impõe as condições iniciais
     define: `${P}dsolve := proc(g0, eq, t, ics) local g, e, k, conds, cs, s;
+      if type(eq) = DOM_LIST then error "(in dsolve) expected one differential equation for one unknown function" fi;
       g := g0;
       if type(g)==DOM_LIST and size(g) = 0 then error "unable to solve the ODE" fi;
       if size(ics) > 0 then
         conds := [];
         for k from 1 to nops(ics) do
-          if ics[k][1] == 0 then e := g else e := diff(g, t, ics[k][1]) fi;
-          conds := [op(conds), subs(t = ics[k][2], e) = ics[k][3]];
+          if ics[k][2] == 0 then e := g else e := diff(g, t, ics[k][2]) fi;
+          conds := [op(conds), subs(t = ics[k][3], e) = ics[k][4]];
         od;
         cs := [op({op(lname(g))} minus {op(lname(eq)), t})];
         s := solve(conds, cs);
@@ -380,6 +440,13 @@ export const DSOLVE: Shim[] = [
       ['dsolve({diff(x(t),t,t)=-x(t), x(0)=1, (D@@1)(x)(0)=0}, x(t));', 'x(t)=(cos(t))'],
       ['s := dsolve({diff(x(t),t)=-2*x(t), x(0)=3}, x(t)): rhs(s);', '3*exp(-2*t)'],
       ['dsolve({diff(x(t),t$2)=-9.8, x(0)=10, D(x)(0)=0}, x(t));', 'x(t)=(-4.9*t^2+10)'],
+      // equações e condições guardadas em variáveis, sozinhas ou unidas
+      ['eq := diff(x(t),t)=-x(t): ic := x(0)=2: dsolve({eq, ic}, x(t));', 'x(t)=(2*exp(-t))'],
+      ['s := {diff(y(t),t,t)=-y(t), y(0)=0, D(y)(0)=1}: dsolve(s, y(t));', 'y(t)=(sin(t))'],
+      ['ic := y(0)=1, D(y)(0)=0, (D@@2)(y)(0)=2: dsolve({diff(y(t),t,t,t)=0, ic}, y(t));', 'y(t)=(t^2+1)'],
+      ['k := 3: ic := y(0)=k: dsolve({diff(y(t),t)=-k*y(t)} union {ic}, y(t));', 'y(t)=(3*exp(-3*t))'],
+      ['sys := {diff(x(t),t)=y(t), diff(y(t),t)=-x(t)}: ics := {x(0)=1, y(0)=0}: dsolve(sys union ics, [x(t), y(t)]);', '[x(t)=(cos(t)),y(t)=(-sin(t))]'],
+      ['dsolve({diff(y(t),t)=y(t), diff(y(t),t)=2*y(t)}, y(t));', 'ERRO: Error, (in dsolve) expected one differential equation for one unknown function'],
       // sistemas: equações de Bloch com relaxação, equações guardadas em variáveis
       [
         'q1 := diff(u(t),t)=delta*v(t)-u(t)/T12: q2 := diff(v(t),t)=-delta*u(t)-v(t)/T12: q3 := diff(w(t),t)=-(w(t)-1)/T22: dsolve({q1, q2, q3, u(0)=u0, v(0)=v0, w(0)=w0}, {u(t), v(t), w(t)});',

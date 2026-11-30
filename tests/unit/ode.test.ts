@@ -94,6 +94,8 @@ describe('dsolve numérico sem a lista das funções e com o sistema em variáve
     for (const vars of ['', 'x(t), ']) {
       expect(last(`${stored} s := dsolve({eq, ic}, ${vars}numeric): s(1);`)).toContain('x(t)=0.5403023059');
     }
+    expect(last('ic := y(0)=1, D(y)(0)=0, (D@@2)(y)(0)=2: s := dsolve({diff(y(t),t,t,t)=0, ic}, numeric): s(1);'))
+      .toBe('[t=1.0,y(t)=2.0,diff(y(t),t)=2.0,diff(y(t),t,2)=2.0]');
   });
 
   it('equações e condições guardadas em variáveis, com ou sem a lista', () => {

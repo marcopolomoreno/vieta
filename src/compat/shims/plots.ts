@@ -63,12 +63,6 @@ const DEFINE = `${P}np := 0;
  */
 const ODE_DEFINE = `${P}odes := [];
   ${P}odemem := [];
-  ${P}dsflat := proc(items) local r, a;
-    r := [];
-    for a in items do
-      if type(a) = DOM_LIST then r := [op(r), op(${P}dsflat(a))] else r := append(r, a) fi
-    od;
-    r end proc;
   ${P}dsfind := proc(e, acc) local r, k, a, g;
     r := acc;
     if type(e) = DOM_LIST then for a in e do r := ${P}dsfind(a, r) od; return r fi;
@@ -82,7 +76,7 @@ const ODE_DEFINE = `${P}odes := [];
     fi;
     for a in [op(e)] do r := ${P}dsfind(a, r) od;
     r end proc;
-  ${P}dsauto := proc(items, vars, marks, listproc, events) local E, pairs, names, fs, eqs, ics, e, p, a, g, j, m, t;
+  ${P}dsauto := proc(items, vars, marks, listproc, events) local E, pairs, names, fs, eqs, ics, e, p, a, j, c, t;
     E := ${P}dsflat(items);
     if size(vars) > 0 then
       pairs := [];
@@ -112,19 +106,10 @@ const ODE_DEFINE = `${P}odes := [];
     for e in E do
       if size(${P}dsfind(e, [])) > 0 then eqs := append(eqs, e)
       else
-        # condição inicial guardada numa variável: f(a) = v ou D(f)(a) = v
-        j := 0;
-        if string(sommet(e)) = string(sommet(1=2)) then
-          a := lhs(e);
-          if string(sommet(a)) = "'of'" then
-            p := [op(a)]; g := p[1]; m := 0;
-            if string(sommet(g)) = "'function_diff'" then g := op(g); m := 1 fi;
-            j := contains(names, string(g));
-            if j > 0 then if has(p[2], t) then j := 0 fi fi
-          fi
-        fi;
-        if j = 0 then error "(in dsolve/numeric) invalid equation or initial condition: " + string(e) fi;
-        ics := append(ics, [j, m, p[2], rhs(e)])
+        # condição inicial guardada numa variável
+        c := ${P}dscond(e, names, t);
+        if size(c) = 0 then error "(in dsolve/numeric) invalid equation or initial condition: " + string(e) fi;
+        ics := append(ics, c)
       fi
     od;
     for a in marks do
