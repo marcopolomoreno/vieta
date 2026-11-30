@@ -214,9 +214,32 @@ export class Engine {
       } else if (path) this.files.push({ path: path.text, text });
       return null;
     }
-    const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
-    outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
+    const linear = (args: Emitted['args']) => args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
+    if (e.kind === 'lprint') {
+      outputs.push({ kind: 'text', text: linear(e.args) });
+      return null;
+    }
+    // print: um gráfico é desenhado; os outros argumentos saem juntos, antes ou depois dele
+    let others: Emitted['args'] = [];
+    for (const a of e.args) {
+      const plot = a.isString ? undefined : this.plotNamed(a.text);
+      if (!plot) {
+        others.push(a);
+        continue;
+      }
+      if (others.length > 0) outputs.push(printOutput(linear(others)));
+      others = [];
+      outputs.push({ kind: 'plot', plot });
+    }
+    // print() sem argumentos continua dando a linha vazia
+    if (others.length > 0 || e.args.length === 0) outputs.push(printOutput(linear(others)));
     return null;
+  }
+
+  /** O gráfico guardado, se `text` é o marcador dele (`calc_PLOT(n)`). */
+  private plotNamed(text: string): PlotData | undefined {
+    const id = PLOT_RESULT.exec(text)?.[1];
+    return id === undefined ? undefined : this.plots.get(Number(id));
   }
 
   private readonly plotHost = {
@@ -306,9 +329,8 @@ export class Engine {
     for (const w of warned) this.push(outputs, { kind: 'warning', text: w });
     if (!show || text === 'NULL' || text === '') return text ? { ...base, result: text } : base;
 
-    const plotId = PLOT_RESULT.exec(text);
-    if (plotId) {
-      const plot = this.plots.get(Number(plotId[1]));
+    if (PLOT_RESULT.test(text)) {
+      const plot = this.plotNamed(text);
       if (plot) this.push(outputs, { kind: 'plot', plot });
       return { ...base, result: 'PLOT(...)', graphic: true };
     }

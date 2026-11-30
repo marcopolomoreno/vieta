@@ -192,6 +192,17 @@ describe('Engine: saída impressa', () => {
     expect(out[0]).toEqual({ kind: 'text', text: 'x=3' });
   });
 
+  it('print de um gráfico desenha o gráfico, também dentro de um laço', () => {
+    const shown = (src: string) => run(`restart; ${src}`).map((o) => (o.kind === 'plot' ? 'gráfico' : 'text' in o ? o.text : o.kind));
+    expect(shown('for k to 2 do print(plot(x^k, x=0..1)) od:')).toEqual(['gráfico', 'gráfico']);
+    // gráfico guardado antes: sai durante o laço
+    expect(shown('p := plot(x, x=0..1): for k to 2 do print(p) od:')).toEqual(['gráfico', 'gráfico']);
+    expect(shown('p := plot(x, x=0..1): print("a", p, 3);')).toEqual(['"a"', 'gráfico', '3']);
+    expect(shown('print(plot3d(x*y, x=0..1, y=0..1));')).toEqual(['gráfico']);
+    const [first, second] = run('restart; for k to 2 do print(plot(k*x, x=0..1)) od:');
+    expect(first.kind === 'plot' && second.kind === 'plot' && first.plot !== second.plot).toBe(true);
+  });
+
   it('lprint em forma linear com os nomes do Maple', () => {
     expect(run('Gamma[1] := 2: lprint(Gamma[1]*x, epsilon, GAMMA(t));')).toEqual([{ kind: 'text', text: '2*x, epsilon, GAMMA(t)' }]);
   });
