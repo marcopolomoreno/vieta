@@ -3,12 +3,13 @@
  * Trabalha sobre tokens, então strings, comentários e nomes entre crases ficam intactos, e
  * as trocas valem também dentro de laços e procedimentos.
  */
+import { rewriteLoops } from './loops';
 import { MAPLE_PACKAGES } from './maple-names';
 import { type Shim, SHIM_INDEX, type ShimIndex } from './shims';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
 export function preprocess(code: string, index: ShimIndex = SHIM_INDEX): string {
-  const tokens = splitQuotedSequences(tokenize(code));
+  const tokens = rewriteLoops(splitQuotedSequences(tokenize(code)));
   return rewrite(tokens, 0, tokens.length, index);
 }
 

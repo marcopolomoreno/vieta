@@ -72,7 +72,7 @@ src/
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
-               echo.ts ✓ (resultados dentro de laços e if),
+               echo.ts ✓ (resultados dentro de laços e if), loops.ts ✓ (formas de laço),
                printf.ts ✓, history.ts ✓ (% e simplificação automática)
                shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
@@ -230,7 +230,12 @@ mexer no visual; configuração em `.claude/launch.json`.
   instrução do corpo ganha uma chamada a `calc_echo`. A expressão vai primeiro, sozinha, para
   `calc_ev`: dentro de `[...]` o Giac transforma um erro em valor e o laço seguiria. E a sintaxe
   é conferida dentro de um `if` falso, porque entre parênteses o Giac aceita `(k +)`.
-  O Giac não entende `to n do`, `from a do` nem `do` sozinho, e lê `` `if`(…) `` como texto.
+- **Formas de laço** (`compat/loops.ts`): o Giac não entende `to n do`, `from a do`, `do` sozinho
+  nem `to`/`in` junto com `while`. Os sem `for` ganham o contador `calc_loopN`, declarado local no
+  `proc` em volta (global, uma recursão mexeria no laço de quem chamou); a condição do `while`
+  vira um `break` no começo do corpo. Laço sem fim usa `for calc_loopN do`: com `while true` o
+  Giac exibe `repeat … until`.
+- O Giac lê `` `if`(…) `` como texto.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam

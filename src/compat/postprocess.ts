@@ -3,6 +3,7 @@
  * (`re` → `Re`, `Gamma__` → `Gamma`, `calc_trapezoid` → `trapezoid`).
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
+import { LOOP_COUNTER } from './loops';
 import { ADDALL, DESUM, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
 import { matchGroup, skipBlank, tokenize } from './tokens';
 
@@ -90,6 +91,17 @@ function unwrap(text: string): string {
   return out.join('');
 }
 
+/** Tira dos procedimentos exibidos o contador escondido dos laços sem `for` (`compat/loops.ts`). */
+function hideCounters(text: string): string {
+  const counter = `${LOOP_COUNTER}\\d+`;
+  return text
+    // laço sem fim: o Giac o exibe como `for calc_loop1 from 1 while 1 do`
+    .replace(new RegExp(`\\bfor\\s+${counter}\\s+from\\s+1\\s+while\\s+1\\s+(?=do\\b)`, 'g'), '')
+    .replace(new RegExp(`\\bfor\\s+${counter}\\s+(?:from\\s+1\\s+(?=to\\b))?`, 'g'), '')
+    .replace(new RegExp(`\\blocal\\s+${counter}(?:\\s*,\\s*${counter})*\\s*;\\s*`, 'g'), '')
+    .replace(new RegExp(`\\b${counter}\\s*,\\s*`, 'g'), '');
+}
+
 export type PostMode = 'math' | 'text';
 
 export function postprocess(text: string, mode: PostMode = 'math', index: ShimIndex = SHIM_INDEX): string {
@@ -97,6 +109,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
   if (text.includes(`${HELPER_PREFIX}ix(`)) text = text.replace(INDEXED_READ, '$1[$2]');
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
+  if (text.includes(LOOP_COUNTER)) text = hideCounters(text);
   if ([...RANGES.keys(), ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
   return tokenize(text)
     .map((t) => {

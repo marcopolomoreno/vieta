@@ -90,7 +90,7 @@ export function echoBody(code: string): string | null {
         const q = skipBlank(tokens, i + 1);
         if (tokens[q]?.kind === 'name' && OPENERS.has(tokens[q].text)) i = q;
       }
-    } else if (OPENERS.has(word) && (from >= 0 || word !== 'do')) {
+    } else if (OPENERS.has(word) && (from >= 0 || depth > 0 || word !== 'do')) {
       depth++;
     }
   }
