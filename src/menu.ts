@@ -53,6 +53,13 @@ const ABOUT_CREDITS = [
   'Licença GPL-3.0 ou posterior, sem garantia.',
 ].join('\n\n');
 
+/** Rótulos dos itens que o sistema executa; o texto padrão do Tauri é em inglês. */
+const SYSTEM_ITEMS = {
+  Hide: 'Ocultar Vieta', HideOthers: 'Ocultar outros', ShowAll: 'Mostrar tudo',
+  Undo: 'Desfazer', Redo: 'Refazer', Cut: 'Recortar', Copy: 'Copiar', Paste: 'Colar', SelectAll: 'Selecionar tudo',
+  Minimize: 'Minimizar', Fullscreen: 'Tela cheia',
+} as const;
+
 export async function installMenus(app: App): Promise<void> {
   if (inTauri) await installNativeMenu(app);
   else installKeyboardFallback(app);
@@ -63,8 +70,7 @@ async function installNativeMenu(app: App): Promise<void> {
   const items = (cmds: Command[]) =>
     Promise.all(cmds.map((c) => MenuItem.new({ id: c.id, text: c.text, accelerator: c.accel, action: () => c.run(app) })));
   const sep = () => PredefinedMenuItem.new({ item: 'Separator' });
-  const pre = (item: 'Undo' | 'Redo' | 'Cut' | 'Copy' | 'Paste' | 'SelectAll' | 'Minimize' | 'Fullscreen' | 'Hide' | 'HideOthers' | 'ShowAll' | 'CloseWindow') =>
-    PredefinedMenuItem.new({ item });
+  const pre = (item: keyof typeof SYSTEM_ITEMS) => PredefinedMenuItem.new({ item, text: SYSTEM_ITEMS[item] });
 
   const [fileItems, insertItems, formatItems, evalItems, tabItems, [clearItem]] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL), items(TABS), items([CLEAR])]);
   const strict: Awaited<ReturnType<typeof CheckMenuItem.new>> = await CheckMenuItem.new({
