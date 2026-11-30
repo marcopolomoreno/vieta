@@ -87,8 +87,10 @@ vendor/        giacjs baixado (gitignored, SHA-256 conferido)
 Fluxo de uma execução: `view` (Enter) → `sheet.executeGroup` (a aba) → `kernel/client` da aba (fila) →
 worker → `engine.evaluate`: `split` em instruções → por instrução: `preprocess` (shims) →
 `rewriteIndexed` → `caseval` (com o giacjs 1.9: `evalAssignedValue` e `eval(...)` em volta) → erros traduzidos →
-`string(ans())` → `postprocess` → `giacToLatex` → `Output[]`; depois `calc_take()` recolhe o que
-printf/print/ExportMatrix emitiram → `render/outputs` (KaTeX). Arquivos a gravar voltam ao
+`string(ans())` → `postprocess` → `giacToLatex` → `Output[]` → `render/outputs` (KaTeX).
+printf/print/lprint saem durante o `caseval` (impressos entre marcas e apanhados por
+`watchLog`) e vão para a tela em mensagens `output`, assim como o resultado de cada instrução;
+gráficos e arquivos ficam numa lista que `calc_take()` recolhe no fim da instrução. Arquivos a gravar voltam ao
 app (`EvalResult.files`), que grava pelo Rust.
 
 Um shim novo = uma entrada em `compat/shims/*.ts` com `examples` (viram testes de ouro em
@@ -208,7 +210,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   num `proc` com `local j`, erro; `mul(a[j], j=1..3)` → `a[j]^3`). No intervalo o shim usa o
   `product`, que substitui primeiro; o pós-processador devolve o nome `mul`.
 - O `printf` do Giac 1.9 não substitui `%d`/`%g`, `lprint` não existe e `print(k)` num laço sai
-  `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`).
+  `k:1`: os três viram `calc_emit` e são formatados no TS (`compat/printf.ts`). O `print` do
+  Giac em WASM chega ao JS na hora, uma chamada por linha; é o que mostra um laço andando. Quem
+  trata essas linhas não pode chamar o `caseval` (ele está rodando).
 - **O Giac tem escopo dinâmico**: um local `s` de um auxiliar esconde o `s` do usuário dentro
   de chamadas feitas a partir dele. Auxiliares que avaliam código do usuário prefixam os locais
   (`prefixLocals` em `compat/shims/plots.ts`). Nomes terminados em `_l`, `_m`... podem ser

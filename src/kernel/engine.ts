@@ -9,7 +9,7 @@ import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from 
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
-import { type FileWrite, fileText, parseEmitted } from '../compat/shims/io';
+import { type Emitted, type FileWrite, emitReader, fileText, parseEmitted } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { parseGiac } from '../render/giac-parse';
@@ -38,6 +38,11 @@ export interface GiacBinding {
   caseval(cmd: string): string;
   /** Devolve e limpa o que o Giac imprimiu (stdout/stderr) desde a última chamada. */
   takeLog(): string[];
+  /**
+   * Mostra cada linha a `watcher` assim que o Giac a imprime, ainda durante o `caseval`; as
+   * linhas em que ele devolver `true` não entram no log. `null` desliga.
+   */
+  watchLog(watcher: ((line: string) => boolean) | null): void;
 }
 
 /** Mensagens do Giac que o Maple não mostraria. */
@@ -89,14 +94,34 @@ export class Engine {
 
   /**
    * Avalia um grupo de execução. `trace`, se passado, recebe o desfecho de cada instrução
-   * (usado pelo relatório headless do corpus).
+   * (usado pelo relatório headless do corpus). `progress` recebe, durante o cálculo, as saídas
+   * novas desde a chamada anterior: a cada printf/print e a cada instrução terminada. O que ele
+   * recebe é sempre o começo da lista devolvida no final.
    */
-  evaluate(src: string, trace?: (t: StatementTrace) => void, options?: EngineOptions): Output[] {
+  evaluate(
+    src: string,
+    trace?: (t: StatementTrace) => void,
+    options?: EngineOptions,
+    progress?: (added: Output[]) => void,
+  ): Output[] {
     const outputs: Output[] = [];
     this.printBuffer = '';
+    let shown = 0;
+    const report = () => {
+      if (!progress || outputs.length === shown) return;
+      progress(outputs.slice(shown));
+      shown = outputs.length;
+    };
+    this.giac.watchLog(
+      emitReader((e) => {
+        this.handleEmitted(e, outputs);
+        report();
+      }),
+    );
     try {
-      this.evaluateInto(src, outputs, trace, { ...this.options, ...options });
+      this.evaluateInto(src, outputs, { ...this.options, ...options }, trace, report);
     } finally {
+      this.giac.watchLog(null);
       this.flushPrintf(outputs);
     }
     return outputs;
@@ -116,7 +141,13 @@ export class Engine {
     return f;
   }
 
-  private evaluateInto(src: string, outputs: Output[], trace: ((t: StatementTrace) => void) | undefined, options: EngineOptions): void {
+  private evaluateInto(
+    src: string,
+    outputs: Output[],
+    options: EngineOptions,
+    trace: ((t: StatementTrace) => void) | undefined,
+    statementDone: () => void,
+  ): void {
     for (const stmt of splitStatements(src)) {
       if (stmt.terminator === null && options.implicitTerminator) stmt.terminator = ';';
       if (stmt.terminator === null) {
@@ -127,13 +158,14 @@ export class Engine {
       if (stmt.code === '') continue;
       const t = this.runStatement(stmt, outputs, trace !== undefined);
       trace?.(t);
+      statementDone();
       if (t.outcome === 'error') break; // como no Maple: um erro interrompe o resto do grupo
     }
   }
 
   /**
-   * Recolhe o que printf/lprint/print/gráficos guardaram durante a instrução (`calc_take`).
-   * Devolve a mensagem de erro se um gráfico não pôde ser montado.
+   * Recolhe o que ficou guardado durante a instrução (`calc_take`): gráficos, arquivos e o que
+   * foi impresso depois deles. Devolve a mensagem de erro se um gráfico não pôde ser montado.
    */
   private collectPrinted(outputs: Output[]): string | null {
     const raw = this.giac.caseval(`${HELPER_PREFIX}take()`);
@@ -141,43 +173,50 @@ export class Engine {
     if (raw === '[]' || !raw.startsWith('[')) return null;
     let error: string | null = null;
     for (const e of parseEmitted(raw)) {
-      if (e.kind === 'plot') {
-        // ["plot", n, tipo, args...]
-        const [id, kind, ...args] = e.args;
-        try {
-          this.storePlot(Number(id.text), buildPlot(kind.text, args, this.plotHost));
-        } catch (err) {
-          if (!(err instanceof PlotError)) throw err;
-          error ??= `Error, (in ${postprocess(kind.text)}) ${postprocess(err.message)}`;
-        }
-        continue;
-      }
-      if (e.kind === 'printf') {
-        // ["printf", fmt, n, a1..an, evalf(a1)..evalf(an)]
-        const [fmt, count, ...rest] = e.args;
-        if (!fmt) continue;
-        const n = Number(count?.text ?? 0);
-        const exprs = rest.slice(0, n).map((a, k) => (a.isString ? a : { ...a, text: postprocess(a.text), float: rest[n + k]?.text }));
-        this.printBuffer += formatPrintf(fmt.text, exprs);
-        const lines = this.printBuffer.split('\n');
-        this.printBuffer = lines.pop()!;
-        for (const line of lines) outputs.push({ kind: 'text', text: line });
-        continue;
-      }
-      this.flushPrintf(outputs);
-      if (e.kind === 'file') {
-        const [path, delim, ...rows] = e.args;
-        const text = fileText(rows.map((r) => r.text), delim?.text ?? '\t');
-        // writedata(terminal, ...) mostra na tela em vez de gravar
-        if (path && !path.isString && path.text === 'terminal') {
-          for (const line of text.trimEnd().split('\n')) outputs.push({ kind: 'text', text: line });
-        } else if (path) this.files.push({ path: path.text, text });
-        continue;
-      }
-      const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
-      outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
+      const failed = this.handleEmitted(e, outputs);
+      error ??= failed;
     }
     return error;
+  }
+
+  /** Um item emitido pelo `calc_emit`. Só os gráficos chamam o Giac e podem falhar. */
+  private handleEmitted(e: Emitted, outputs: Output[]): string | null {
+    if (e.kind === 'plot') {
+      // ["plot", n, tipo, args...]
+      const [id, kind, ...args] = e.args;
+      try {
+        this.storePlot(Number(id.text), buildPlot(kind.text, args, this.plotHost));
+      } catch (err) {
+        if (!(err instanceof PlotError)) throw err;
+        return `Error, (in ${postprocess(kind.text)}) ${postprocess(err.message)}`;
+      }
+      return null;
+    }
+    if (e.kind === 'printf') {
+      // ["printf", fmt, n, a1..an, evalf(a1)..evalf(an)]
+      const [fmt, count, ...rest] = e.args;
+      if (!fmt) return null;
+      const n = Number(count?.text ?? 0);
+      const exprs = rest.slice(0, n).map((a, k) => (a.isString ? a : { ...a, text: postprocess(a.text), float: rest[n + k]?.text }));
+      this.printBuffer += formatPrintf(fmt.text, exprs);
+      const lines = this.printBuffer.split('\n');
+      this.printBuffer = lines.pop()!;
+      for (const line of lines) outputs.push({ kind: 'text', text: line });
+      return null;
+    }
+    this.flushPrintf(outputs);
+    if (e.kind === 'file') {
+      const [path, delim, ...rows] = e.args;
+      const text = fileText(rows.map((r) => r.text), delim?.text ?? '\t');
+      // writedata(terminal, ...) mostra na tela em vez de gravar
+      if (path && !path.isString && path.text === 'terminal') {
+        for (const line of text.trimEnd().split('\n')) outputs.push({ kind: 'text', text: line });
+      } else if (path) this.files.push({ path: path.text, text });
+      return null;
+    }
+    const text = e.args.map((a) => (a.isString ? `"${a.text}"` : postprocess(a.text))).join(', ');
+    outputs.push(e.kind === 'lprint' ? { kind: 'text', text } : printOutput(text));
+    return null;
   }
 
   private readonly plotHost = {

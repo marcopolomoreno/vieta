@@ -28,6 +28,11 @@ export function renderOutputs(el: HTMLElement, outputs: Output[], resized?: () =
   el.replaceChildren(...outputs.map((o) => renderOne(o, resized)));
 }
 
+export function appendOutputs(el: HTMLElement, outputs: Output[], resized?: () => void): void {
+  // um a um: dezenas de milhares de argumentos numa chamada estouram a pilha
+  for (const o of outputs) el.append(renderOne(o, resized));
+}
+
 function renderOne(o: Output, resized?: () => void): HTMLElement {
   const div = document.createElement('div');
   div.className = `out out-${o.kind}`;

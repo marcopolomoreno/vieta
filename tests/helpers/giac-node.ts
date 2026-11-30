@@ -21,10 +21,14 @@ export function loadGiacNode(): Promise<GiacBinding> {
     const dir = path.resolve(process.env.CALC_GIAC_DIR ?? path.join(import.meta.dirname, '../../public/giac'));
     const g = globalThis as Record<string, unknown>;
     let log: string[] = [];
+    let watcher: ((line: string) => boolean) | null = null;
+    const printed = (s: string) => {
+      if (!watcher?.(s)) log.push(s);
+    };
     g.Module = {
       wasmBinary: readFileSync(path.join(dir, 'giac.wasm')),
-      print: (s: string) => log.push(s),
-      printErr: (s: string) => log.push(s),
+      print: printed,
+      printErr: printed,
       onAbort: (r: unknown) => reject(new Error(`Giac abortou: ${String(r)}`)),
       onRuntimeInitialized() {
         installWindowStub(g);
@@ -36,6 +40,9 @@ export function loadGiacNode(): Promise<GiacBinding> {
             const l = log;
             log = [];
             return l;
+          },
+          watchLog(w) {
+            watcher = w;
           },
         });
       },

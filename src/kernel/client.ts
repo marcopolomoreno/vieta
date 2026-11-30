@@ -24,6 +24,9 @@ interface Job {
   id: number;
   src: string;
   options?: EngineOptions;
+  onOutput?(added: Output[]): void;
+  /** Saídas recebidas até agora; ficam no resultado mesmo se o cálculo for interrompido. */
+  partial: Output[];
   resolve(r: EvalResult): void;
 }
 
@@ -59,9 +62,13 @@ export class Kernel {
     return this.running !== null || this.queue.length > 0;
   }
 
-  evaluate(src: string, options?: EngineOptions): Promise<EvalResult> {
+  /**
+   * `onOutput` recebe as saídas que chegarem com o cálculo em andamento; elas são o começo de
+   * `outputs` no resultado.
+   */
+  evaluate(src: string, options?: EngineOptions, onOutput?: (added: Output[]) => void): Promise<EvalResult> {
     return new Promise((resolve) => {
-      this.queue.push({ id: this.nextId++, src, options, resolve });
+      this.queue.push({ id: this.nextId++, src, options, onOutput, partial: [], resolve });
       if (!this.worker) this.spawn();
       this.pump();
     });
@@ -122,10 +129,18 @@ export class Kernel {
         this.notice = undefined;
         this.pump();
         break;
+      case 'output':
+        if (this.running?.id === m.id) {
+          for (const o of m.outputs) this.running.partial.push(o);
+          this.running.onOutput?.(m.outputs);
+        }
+        break;
       case 'result': {
         const job = this.running;
         this.running = null;
-        if (job && job.id === m.id) job.resolve({ outputs: m.outputs, files: m.files, ms: m.ms, heapBytes: m.heapBytes });
+        if (job && job.id === m.id) {
+          job.resolve({ outputs: job.partial.concat(m.outputs), files: m.files, ms: m.ms, heapBytes: m.heapBytes });
+        }
         this.pump();
         if (!this.running) this.emit('ready');
         break;
@@ -142,7 +157,7 @@ export class Kernel {
     const job = this.running;
     this.running = null;
     job?.resolve({
-      outputs: [{ kind: 'error', text: `Error, (in kernel) internal failure: ${message}` }],
+      outputs: [...job.partial, { kind: 'error', text: `Error, (in kernel) internal failure: ${message}` }],
       ms: 0,
       files: [],
       heapBytes: 0,
@@ -154,7 +169,7 @@ export class Kernel {
     const jobs = [...(this.running ? [this.running] : []), ...this.queue];
     this.running = null;
     this.queue = [];
-    for (const j of jobs) j.resolve({ outputs, files: [], ms: 0, heapBytes: 0 });
+    for (const j of jobs) j.resolve({ outputs: j.partial.concat(outputs), files: [], ms: 0, heapBytes: 0 });
   }
 
   /** Inicia o próximo da fila, se houver. Não anuncia "pronto" (quem chama decide). */

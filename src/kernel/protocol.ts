@@ -9,6 +9,9 @@ export type WorkerRequest =
 export type WorkerResponse =
   /** `module`: o .wasm que este worker compilou, para os próximos reaproveitarem. */
   | { type: 'ready'; ms: number; module?: WebAssembly.Module }
+  /** Saídas que ficaram prontas com o cálculo ainda em andamento (printf num laço). */
+  | { type: 'output'; id: number; outputs: Output[] }
+  /** Fim do cálculo; `outputs`: só as que não foram em mensagens `output`. */
   | { type: 'result'; id: number; outputs: Output[]; files: FileWrite[]; ms: number; heapBytes: number }
   /** O módulo WASM abortou ou lançou exceção: o worker não serve mais. */
   | { type: 'fatal'; message: string };

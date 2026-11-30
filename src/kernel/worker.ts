@@ -15,6 +15,10 @@ const post = (m: WorkerResponse) => (self as unknown as { postMessage(m: WorkerR
 const g = globalThis as unknown as { Module: Partial<GiacModule> & Record<string, unknown> };
 
 let log: string[] = [];
+let watcher: ((line: string) => boolean) | null = null;
+const printed = (line: string) => {
+  if (!watcher?.(line)) log.push(line);
+};
 let engine: Engine | null = null;
 
 /** Compila o .wasm (por streaming, se o servidor mandar o tipo certo). */
@@ -43,8 +47,8 @@ async function boot(shared: WebAssembly.Module | null): Promise<void> {
         WebAssembly.instantiate(compiled, imports).then(done, reject);
         return {};
       },
-      print: (s: string) => log.push(s),
-      printErr: (s: string) => log.push(s),
+      print: printed,
+      printErr: printed,
       onAbort: (r: unknown) => post({ type: 'fatal', message: String(r) }),
       onRuntimeInitialized: () => {
         installWindowStub(g);
@@ -64,6 +68,9 @@ async function boot(shared: WebAssembly.Module | null): Promise<void> {
       log = [];
       return l;
     },
+    watchLog(w) {
+      watcher = w;
+    },
   });
   const ms = performance.now() - t0;
   try {
@@ -82,9 +89,15 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   if (req.type !== 'eval' || !engine) return;
   const t0 = performance.now();
   try {
-    const outputs = engine.evaluate(req.src, undefined, req.options);
+    // as saídas que já seguiram durante o cálculo não vão de novo no resultado
+    let sent = 0;
+    const outputs = engine.evaluate(req.src, undefined, req.options, (added) => {
+      sent += added.length;
+      post({ type: 'output', id: req.id, outputs: added });
+    });
     const heapBytes = (g.Module as GiacModule).HEAP8?.length ?? 0;
-    post({ type: 'result', id: req.id, outputs, files: engine.takeFiles(), ms: performance.now() - t0, heapBytes });
+    const rest = outputs.slice(sent);
+    post({ type: 'result', id: req.id, outputs: rest, files: engine.takeFiles(), ms: performance.now() - t0, heapBytes });
   } catch (err) {
     post({ type: 'fatal', message: err instanceof Error ? err.message : String(err) });
   }

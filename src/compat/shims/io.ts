@@ -1,9 +1,14 @@
 /**
  * Saída impressa: `printf`, `lprint` e `print`. No Giac 1.9 o `printf` não substitui os `%`,
  * `lprint` não existe e `print(k)` num laço sai como `k:1`. Os três viram `calc_emit(...)`,
- * que guarda os argumentos já avaliados (em forma linear) numa lista global; o motor recolhe
- * a lista depois de cada instrução (`calc_take()`), o que funciona também dentro de laços e
- * procedimentos, e formata no TypeScript (`compat/printf.ts`).
+ * o que funciona também dentro de laços e procedimentos; o TypeScript formata
+ * (`compat/printf.ts`).
+ *
+ * Para as linhas de um laço longo aparecerem durante o cálculo, o `calc_emit` imprime o item
+ * na hora, entre marcas, e o motor o apanha na saída do Giac (`emitReader`) enquanto o
+ * `caseval` ainda roda. Gráficos e arquivos precisam de outras chamadas ao Giac: esses ficam
+ * numa lista global que o motor recolhe depois da instrução (`calc_take()`), e o que for
+ * impresso depois deles entra na mesma lista, para a ordem não mudar.
  */
 import { listItems } from '../tokens';
 import { HELPER_PREFIX, type Shim } from './types';
@@ -11,6 +16,9 @@ import { HELPER_PREFIX, type Shim } from './types';
 const P = HELPER_PREFIX;
 
 const emit = (kind: string) => (args: string[]) => `${P}emit(["${kind}",${args.join(',')}])`;
+
+const EMIT_OPEN = '<calc_emit>';
+const EMIT_CLOSE = '</calc_emit>';
 
 export const IO: Shim[] = [
   {
@@ -20,7 +28,12 @@ export const IO: Shim[] = [
     // porque, dentro de proc, seq(...) numa lista vira um elemento só.
     call: (args) => (args.length === 0 ? null : `${P}printf(${args[0]},[${args.slice(1).join(',')}])`),
     define: `${P}out := [];
-      ${P}emit := proc(L) global ${P}out; ${P}out := [op(${P}out), map(string, L)]; NULL end proc;
+      ${P}emit := proc(${P}item) global ${P}out; local ${P}text;
+        ${P}text := map(string, ${P}item);
+        if size(${P}out) = 0 and ${P}item[1] <> "plot" and ${P}item[1] <> "file" then
+          print("${EMIT_OPEN}" + string(${P}text) + "${EMIT_CLOSE}")
+        else ${P}out := [op(${P}out), ${P}text] fi;
+        NULL end proc;
       ${P}take := proc() global ${P}out; local r; r := ${P}out; ${P}out := []; r end proc;
       ${P}printf := proc(f, L) local R, i;
         R := ["printf", f, size(L)];
@@ -81,6 +94,28 @@ export function fileText(rows: string[], delimiter: string): string {
 export interface Emitted {
   kind: 'printf' | 'lprint' | 'print' | 'file' | 'plot';
   args: { text: string; isString: boolean }[];
+}
+
+/**
+ * Apanha, entre as linhas que o Giac imprime, os itens emitidos na hora. Devolve um tratador
+ * que responde `true` quando a linha é de um item (uma string com quebras de linha ocupa
+ * várias) e chama `onItem` quando ele está completo.
+ */
+export function emitReader(onItem: (e: Emitted) => void): (line: string) => boolean {
+  let pending: string | null = null;
+  return (line) => {
+    if (pending === null) {
+      const at = line.indexOf(EMIT_OPEN);
+      if (at < 0) return false;
+      pending = line.slice(at + EMIT_OPEN.length);
+    } else pending += `\n${line}`;
+    if (pending.endsWith(EMIT_CLOSE)) {
+      const list = pending.slice(0, -EMIT_CLOSE.length);
+      pending = null;
+      for (const e of parseEmitted(`[${list}]`)) onItem(e);
+    }
+    return true;
+  };
 }
 
 /**

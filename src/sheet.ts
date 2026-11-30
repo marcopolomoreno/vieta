@@ -5,6 +5,7 @@
 import { serialize } from './formats/cws';
 import { IMPORTED } from './formats/import';
 import { Kernel, type KernelStatus } from './kernel/client';
+import type { Output } from './kernel/engine';
 import * as platform from './platform';
 import {
   type Group, type Item, type Worksheet, emptyWorksheet, group, groups, inheritPlotSizes, insertAfter, insertBefore, isBlank, locate,
@@ -179,15 +180,17 @@ export class Sheet {
       return;
     }
     this.view.setState(g.id, 'queued');
-    const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.host.strictTerminator });
-    inheritPlotSizes(g.outputs, res.outputs);
-    g.outputs = res.outputs;
+    const live = new LiveOutputs(g, this.view, () => this.markDirty());
+    const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.host.strictTerminator }, (added) => live.add(added));
+    const shown = live.finish(res.outputs);
     for (const f of res.files) {
       const err = await this.writeDataFile(f.path, f.text);
       if (err) g.outputs.push({ kind: 'error', text: err });
     }
     this.view.setState(g.id, null);
-    this.view.setOutputs(g);
+    // o que apareceu durante o cálculo não é desenhado de novo
+    if (shown > 0) this.view.appendOutputs(g, g.outputs.slice(shown));
+    else this.view.setOutputs(g);
     this.markDirty();
     if (res.heapBytes > 0) this.setStatus(undefined, `Tempo: ${(res.ms / 1000).toFixed(2)}s`);
   }
@@ -406,5 +409,63 @@ export class Sheet {
 
   displayName(): string {
     return this.path ? baseName(this.path) : this.fallbackName();
+  }
+}
+
+/** De quanto em quanto tempo as saídas de um cálculo em andamento vão para a tela, em ms. */
+const LIVE_INTERVAL = 100;
+
+/**
+ * Saídas de um grupo que chegam com o cálculo em andamento: entram no modelo e na tela em
+ * lotes. As antigas só saem quando chega a primeira nova.
+ */
+class LiveOutputs {
+  private waiting: Output[] = [];
+  private timer: number | undefined;
+  /** A lista nova do grupo, depois do primeiro lote. */
+  private list: Output[] | null = null;
+  private before: Output[] = [];
+
+  constructor(
+    private readonly g: Group,
+    private readonly view: WorksheetView,
+    private readonly changed: () => void,
+  ) {}
+
+  add(added: Output[]): void {
+    for (const o of added) this.waiting.push(o);
+    this.timer ??= window.setTimeout(() => this.flush(), LIVE_INTERVAL);
+  }
+
+  private flush(): void {
+    this.timer = undefined;
+    if (!this.list) {
+      this.before = this.g.outputs;
+      this.list = this.g.outputs = [];
+      this.view.setOutputs(this.g);
+    }
+    const added = this.waiting.splice(0);
+    for (const o of added) this.list.push(o);
+    inheritPlotSizes(this.before, this.list);
+    this.view.appendOutputs(this.g, added);
+    this.changed();
+  }
+
+  /**
+   * Fim do cálculo: deixa no grupo todas as saídas de `all`. Devolve quantas, do começo, já
+   * estão na tela.
+   */
+  finish(all: Output[]): number {
+    window.clearTimeout(this.timer);
+    const shown = this.list?.length ?? 0;
+    if (this.list) {
+      for (let i = shown; i < all.length; i++) this.list.push(all[i]);
+      inheritPlotSizes(this.before, this.list);
+      this.g.outputs = this.list;
+    } else {
+      inheritPlotSizes(this.g.outputs, all);
+      this.g.outputs = all;
+    }
+    return shown;
   }
 }

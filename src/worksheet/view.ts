@@ -3,7 +3,7 @@
  * Mudanças de estrutura chamam `render()` de novo (barato para worksheets típicas);
  * saídas e estado de execução são atualizados por grupo.
  */
-import { renderOutputs } from '../render/outputs';
+import { appendOutputs, renderOutputs } from '../render/outputs';
 import { type Group, type Item, type Worksheet, itemsText, selectRange, stepSelection } from './model';
 
 export interface ViewHandlers {
@@ -291,8 +291,18 @@ export class WorksheetView {
   }
 
   setOutputs(g: Group): void {
-    const el = this.items.get(g.id)?.querySelector<HTMLElement>(':scope > .ws-outputs');
+    const el = this.outputsOf(g);
     if (el) renderOutputs(el, g.outputs, () => this.h.changed());
+  }
+
+  /** Acrescenta saídas às já desenhadas (cálculo em andamento). */
+  appendOutputs(g: Group, added: Group['outputs']): void {
+    const el = this.outputsOf(g);
+    if (el) appendOutputs(el, added, () => this.h.changed());
+  }
+
+  private outputsOf(g: Group): HTMLElement | null | undefined {
+    return this.items.get(g.id)?.querySelector<HTMLElement>(':scope > .ws-outputs');
   }
 
   setState(id: string, state: 'running' | 'queued' | null): void {

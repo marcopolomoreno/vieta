@@ -212,3 +212,68 @@ describe('Engine: avaliação completa no nível de cima', () => {
     expect(one('x+;')).toEqual({ kind: 'error', text: 'Syntax error, `;` unexpected' });
   });
 });
+
+describe('Engine: saídas durante o cálculo', () => {
+  /** Cada chamada de `progress` e as saídas devolvidas no final. */
+  const live = (src: string) => {
+    const steps: string[][] = [];
+    const text = (o: Output) => ('text' in o ? o.text : o.kind);
+    const outputs = engine.evaluate(`restart; ${src}`, undefined, undefined, (added) => steps.push(added.map(text)));
+    const all = outputs.map(text);
+    // o que foi mostrado no caminho é o começo da lista final
+    expect(steps.flat()).toEqual(all.slice(0, steps.flat().length));
+    return { steps, all };
+  };
+
+  it('cada linha de printf, print e lprint num laço sai na hora', () => {
+    expect(live('for k to 3 do printf("k=%d\\n", k) od:').steps).toEqual([['k=1'], ['k=2'], ['k=3']]);
+    expect(live('for k to 2 do print(k^2); lprint(k) od:').steps).toEqual([['1'], ['1'], ['4'], ['2']]);
+  });
+
+  it('chega durante o caseval, não depois dele', async () => {
+    const giac = await loadGiacNode();
+    const log: string[] = [];
+    const spy = new Engine({
+      caseval: (cmd) => {
+        const r = giac.caseval(cmd);
+        if (cmd.includes('for ')) log.push('fim do laço');
+        return r;
+      },
+      takeLog: () => giac.takeLog(),
+      watchLog: (w) => giac.watchLog(w),
+    });
+    log.length = 0; // as definições da inicialização também têm laços
+    spy.evaluate('for k to 2 do printf("%d\\n", k) od:', undefined, undefined, (added) => log.push((added[0] as { text: string }).text));
+    expect(log).toEqual(['1', '2', 'fim do laço']);
+  });
+
+  it('linha de printf só aparece quando termina', () => {
+    const { steps, all } = live('for k to 3 do printf("%d ", k) od: printf("fim\\n"):');
+    expect(all).toEqual(['1 2 3 fim']);
+    expect(steps).toEqual([['1 2 3 fim']]);
+  });
+
+  it('o resultado de cada instrução aparece antes da seguinte', () => {
+    expect(live('a:=1; b:=2;').steps).toEqual([['a := 1'], ['b := 2']]);
+  });
+
+  it('strings com aspas, quebras de linha e colchetes chegam inteiras', () => {
+    expect(live('printf("%s|\\n", "a\\"b\\n[c]\\n"):').all).toEqual(['a"b', '[c]', '|']);
+    expect(live('lprint("x]\\ny", "z"):').all).toEqual(['"x]\ny", "z"']);
+  });
+
+  it('o que foi impresso antes de um erro fica', () => {
+    const { steps, all } = live('for k to 3 do printf("%d\\n", k); if k=2 then error "parou" fi od:');
+    expect(steps[0]).toEqual(['1']);
+    expect(all).toEqual(['1', '2', 'Error, parou']);
+  });
+
+  it('depois de um gráfico, o impresso espera o fim da instrução e mantém a ordem', () => {
+    const outputs = engine.evaluate('restart; f := proc() printf("antes\\n"); writedata(terminal, [[1]]); printf("depois\\n") end proc: f():');
+    expect(outputs.map((o) => ('text' in o ? o.text : o.kind))).toEqual(['antes', '1.0', 'depois']);
+  });
+
+  it('variáveis com os nomes usados pelo auxiliar de impressão', () => {
+    expect(live('L:=5: r:=7: lprint(L, r): printf("%a\\n", L+r):').all).toEqual(['5, 7', '12']);
+  });
+});
