@@ -24,7 +24,68 @@ export const HISTORY_DEFINE = [
     if nops(${P}vR) > 0 then ${P}h3 := ${P}h2; ${P}h2 := ${P}h1; ${P}h1 := ${P}vR fi;
     if ${P}vw = 1 then string(${P}vR) else 0 fi
   end proc;`,
+  // resultado com aspas: o que está em calc_hnew é lido um nível só, sem avaliar de novo, e o
+  // regroup (calc_vg = 1) só quando não há chamadas, que ele executaria
+  `${P}hquote := proc(${P}vg, ${P}vw) global ${P}h1, ${P}h2, ${P}h3, ${P}hnew; local ${P}vR;
+    ${P}vR := eval(${P}hnew, 1);
+    if ${P}vg = 1 then
+      ${P}vR := map(${P}vq -> if type(${P}vq) = DOM_SYMBOLIC or type(${P}vq) = DOM_LIST then regroup(${P}vq) else ${P}vq fi, ${P}vR)
+    fi;
+    if nops(${P}vR) > 0 then ${P}h3 := ${P}h2; ${P}h2 := ${P}h1; ${P}h1 := ${P}vR fi;
+    if ${P}vw = 1 then string(${P}vR) else 0 fi
+  end proc;`,
 ];
+
+/**
+ * `x := 'x'` (ou `x, y := 'x', 'y'`), que no Maple desatribui: os nomes, ou `null`. O Giac
+ * devolve o valor antigo (ou "No such variable"), então o engine desatribui e mostra `x := x`.
+ */
+export function selfUnassigned(code: string): string[] | null {
+  const parts = tokenize(code).filter((t) => t.kind !== 'space' && t.kind !== 'comment');
+  const assign = parts.findIndex((t) => t.text === ':=');
+  const count = (assign + 1) / 2;
+  // nome (, nome)* := 'nome' (, 'nome')*
+  if (assign < 1 || !Number.isInteger(count) || parts.length !== assign + 4 * count) return null;
+  const names: string[] = [];
+  for (let k = 0; k < count; k++) {
+    const left = parts[2 * k];
+    const [open, right, close] = parts.slice(assign + 1 + 4 * k, assign + 4 + 4 * k);
+    const comma = k === count - 1 || (parts[2 * k + 1].text === ',' && parts[assign + 4 + 4 * k].text === ',');
+    if (!comma || left.kind !== 'name' || right.text !== left.text || open.text !== "'" || close.text !== "'") return null;
+    names.push(left.text);
+  }
+  return names;
+}
+
+/** Palavras reservadas antes de um `(`, que então não é uma chamada. */
+const NOT_CALLED = new Set([
+  'and', 'by', 'do', 'elif', 'else', 'from', 'if', 'in', 'intersect', 'minus', 'mod', 'not', 'or', 'then', 'to', 'union',
+  'while', 'xor',
+]);
+
+/**
+ * A instrução tem aspas de não-avaliação que chegam ao resultado (`'x'`, `y := 'x'`,
+ * `['a', 'b']`)? No Maple o resultado aparece como foi escrito; o `calc_simp` o avaliaria de
+ * novo. Aspas dentro de uma chamada ou de um índice (`sum('k', 'k'=1..3)`, `rho['a']`) não contam.
+ */
+export function isQuoted(code: string): boolean {
+  if (!code.includes("'")) return false;
+  const tokens = tokenize(code);
+  /** Para cada grupo aberto: é argumento de chamada ou índice? */
+  const open: boolean[] = [];
+  let before: Token | undefined;
+  for (const t of tokens) {
+    if (t.kind === 'space' || t.kind === 'comment') continue;
+    if (t.text === '(' || t.text === '[' || t.text === '{') {
+      const applied = t.text !== '{' && !!before &&
+        (((before.kind === 'name' || before.kind === 'qname') && !NOT_CALLED.has(before.text)) || before.text === ')' || before.text === ']');
+      open.push(applied);
+    } else if (t.text === ')' || t.text === ']' || t.text === '}') open.pop();
+    else if (t.text === "'" && !open.includes(true)) return true;
+    before = t;
+  }
+  return false;
+}
 
 /** Funções que, recebendo só `%`, se aplicam a cada elemento de uma sequência. */
 const MAPPED = new Set(['evalf']);

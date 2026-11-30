@@ -256,6 +256,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   gerado em texto. O `expr` que o cria copia para dentro dele o valor dos auxiliares chamados
   (`calc_rmget` aparece embutido), por isso o procedimento se reconhece pelo texto guardado. Locais
   como `calc_f`, `calc_g` ou `calc_s` são lidos como unidades ("unable to convert to integer").
+- **Aspas**: o `calc_simp` avalia de novo o que o usuário protegeu; resultado com aspas fora de
+  chamadas e índices vai por `calc_hquote` (`eval(…,1)`, sem `regroup` se houver chamadas).
+  `x := 'x'` o Giac devolve como o valor antigo: o engine faz `purge` e mostra os nomes. `'x'+'y'`
+  sem espaço é lido como o operador `'+'` (o pré-processador separa).
 - **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
   usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
   vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.

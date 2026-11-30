@@ -11,7 +11,7 @@ import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './token
 
 /** `loaded`: os nomes que um `with` anterior ligou (ver `loaded.ts`). */
 export function preprocess(code: string, index: ShimIndex = SHIM_INDEX, loaded: LoadedNames = new Map()): string {
-  const tokens = rewriteLoops(splitQuotedSequences(tokenize(code)));
+  const tokens = rewriteLoops(splitQuotedSequences(spaceAfterQuotes(tokenize(code))));
   const visible = new Map(loaded);
   if (visible.size > 0) for (const name of declaredNames(tokens)) visible.delete(name);
   return rewrite(tokens, 0, tokens.length, index, visible);
@@ -46,6 +46,19 @@ export function evalAssignedValue(code: string): string {
     else if (t.text === '->' && depth === 0) return code;
   }
   return `${detokenize(tokens.slice(0, start))}eval(${detokenize(tokens.slice(start)).trimEnd()})`;
+}
+
+/**
+ * `'x'+'y'` junto é, para o Giac, o operador entre aspas `'+'` (erro de sintaxe): ganha um
+ * espaço depois da aspa que fecha.
+ */
+function spaceAfterQuotes(tokens: Token[]): Token[] {
+  const closes = (t: Token | undefined) => !!t && (t.kind === 'name' || t.kind === 'num' || t.text === ')' || t.text === ']');
+  return tokens.flatMap((t, i) => {
+    const next = tokens[i + 1];
+    const quoted = t.text === "'" && closes(tokens[i - 1]) && next?.kind === 'op' && tokens[i + 2]?.text === "'";
+    return quoted && !"'),]}".includes(next.text) ? [t, { kind: 'space', text: ' ' } satisfies Token] : [t];
+  });
 }
 
 /**

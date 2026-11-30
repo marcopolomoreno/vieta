@@ -6,7 +6,7 @@
 import { bracketError } from '../compat/brackets';
 import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
-import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
+import { HISTORY_DEFINE, isQuoted, rewriteDitto, selfUnassigned } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
 import { assignedNames } from '../compat/loaded';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
@@ -324,8 +324,15 @@ export class Engine {
     // valor (`P := P(2, x)`) depois do lado direito
     const assigned = this.loaded.size > 0 ? assignedNames(code) : [];
     for (const a of assigned) if (a.call) this.loaded.delete(a.name);
-    const translated = rewriteIndexed(preprocess(rewriteDitto(code), SHIM_INDEX, this.loaded));
+    let translated = rewriteIndexed(preprocess(rewriteDitto(code), SHIM_INDEX, this.loaded));
     for (const a of assigned) this.loaded.delete(a.name);
+    // x := 'x' desatribui; o que se avalia (e mostra) são os próprios nomes
+    const unassigned = selfUnassigned(translated);
+    if (unassigned) {
+      this.giac.caseval(`purge(${unassigned.join(',')})`);
+      this.giac.takeLog();
+      translated = unassigned.map((n) => `'${n}'`).join(', ');
+    }
     // laço ou if terminado em `;`: o resultado de cada instrução do corpo é mostrado no caminho.
     // Só com a sintaxe certa: o que se põe em volta tornaria `k +` uma expressão aceita
     const body = show ? echoBody(translated) : null;
@@ -363,7 +370,11 @@ export class Engine {
     const kept = echoed !== null && echoed !== translated;
     const value = kept ? '' : write ? `${HELPER_PREFIX}val` : 'ans()';
     this.giac.caseval(`${HELPER_PREFIX}hnew := [${value}]`);
-    const pushed = unquote(this.giac.caseval(`${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${show || tracing ? 1 : 0})`));
+    const want = show || tracing ? 1 : 0;
+    const quoted = value === 'ans()' && !this.oneLevel && isQuoted(translated);
+    const pushed = unquote(
+      this.giac.caseval(quoted ? this.quotedPush(want) : `${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${want})`),
+    );
     const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
     this.giac.takeLog();
     const plotError = this.collectPrinted(outputs);
@@ -384,9 +395,20 @@ export class Engine {
       this.push(outputs, { kind: 'code', text: '[gráfico do Giac sem tradução]' });
       return { ...base, result: text, graphic: true };
     }
-    const lhs = write ? this.writeTarget(write) : ASSIGNMENT.exec(code)?.[1];
+    const lhs = write
+      ? this.writeTarget(write)
+      : unassigned
+        ? unassigned.map((n) => postprocess(n)).join(', ')
+        : ASSIGNMENT.exec(code)?.[1];
     this.push(outputs, resultOutput(text, lhs));
     return { ...base, result: text };
+  }
+
+  /** Como guardar no histórico um resultado com aspas (ver `calc_hquote`). */
+  private quotedPush(want: number): string {
+    const raw = this.giac.caseval(`string(eval(${HELPER_PREFIX}hnew, 1))`);
+    const regroup = /[A-Za-z_`]\(/.test(raw) ? 0 : 1;
+    return `${HELPER_PREFIX}hquote(${regroup}, ${want})`;
   }
 
   /** O Giac lê o código sem erro de sintaxe? Dentro de um `if` falso nada é executado. */
