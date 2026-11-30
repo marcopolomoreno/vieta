@@ -21,6 +21,30 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('solve(x^2-2=0,x);')).toMatchObject({ kind: 'math', text: '-sqrt(2),sqrt(2)' });
   });
 
+  // O ilaplace do Giac guardava uma hipótese sob um nome local, apagado em seguida: a tabela de
+  // variáveis ficava apontando para memória liberada (patch em scripts/giac-wasm/build-giac.sh)
+  it('ilaplace e dsolve de sistema não deixam nome solto na tabela de variáveis', async () => {
+    const giac = await loadGiacNode();
+    run('restart;');
+    run('dsolve({diff(x(t),t)=y(t), diff(y(t),t)=-x(t)}, {x(t), y(t)});');
+    giac.caseval('ilaplace(1/(s+1),s,t)');
+    // nome vazio ou com bytes soltos
+    const broken = () => giac.caseval('VARS()').slice(1, -1).split(',').filter((n) => !/^[ -~]+$/.test(n));
+    expect(broken()).toEqual([]);
+    // com exponencial no denominador (soma periódica), repetido e depois de um restart
+    for (const restart of [false, false, true]) {
+      if (restart) run('restart;');
+      giac.caseval('ilaplace(1/(s*(1-exp(-2*s))),s,t)');
+      expect(broken()).toEqual([]);
+    }
+    // no modo xcas a soma periódica chega ao fim, e é aí que a hipótese é feita
+    giac.caseval('maple_mode(0)');
+    for (let i = 0; i < 2; i++) expect(giac.caseval('ilaplace(1/(s*(1-exp(-2*s))),s,t)')).toContain('Heaviside(t-2)');
+    expect(broken()).toEqual([]);
+    run('restart;');
+    expect(run('assign(u(t)=2*t); u(3);').at(-1)).toMatchObject({ text: '6' });
+  });
+
   it('erro interno do Giac (exceção C++) não derruba o kernel (Giac 2.1, exceções exnref)', () => {
     // no giacjs 1.9 este linsolve abortava o módulo inteiro
     const out = one('linsolve([seq(add((i+j)^2*x[j],j=1..8)=i,i=1..8)],[seq(x[j],j=1..8)]);');

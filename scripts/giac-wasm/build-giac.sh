@@ -27,7 +27,7 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-PATCHES=2 # subir quando mudar algum patch abaixo
+PATCHES=3 # subir quando mudar algum patch abaixo
 STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
@@ -58,6 +58,13 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   sed -i '' -e 's/"Too many recursions)"/"too many levels of recursion"/' gen.cc
   sed -i '' -e 's/"Too many recursions"/"too many levels of recursion"/g' prog.cc
   grep -q 'calc: sem nr_eval' gen.cc || { echo "patch da recursão não aplicou" >&2; exit 1; }
+  # ilaplace (e o desolve de sistemas, que o usa): a hipótese "inteiro" ia para um nome local, e a
+  # tabela de variáveis guarda o ponteiro do nome: ficava apontando para memória liberada, e depois
+  # variáveis sumiam. Os nomes passam a durar, e a hipótese só é feita quando há o que somar.
+  perl -0pi -e 's/gen F,h,n=identificateur\(" n"\),k=identificateur\(" k"\);/gen F,h; static gen n=identificateur(" n"),k=identificateur(" k"); \/\/ calc: nomes que duram/' signalprocessing.cc
+  perl -0pi -e 's/(\n *sto\(gen\(makevecteur\(change_subtype\(2,1\)\),_ASSUME__VECT\),n,contextptr\);)(\n *orig=0;\n *expand_lt\(g,s,f,a,contextptr\);\n *if \(a\.empty\(\)\)\n *return false;)/$2$1/' signalprocessing.cc
+  grep -A1 'return false;' signalprocessing.cc | grep -q 'change_subtype(2,1)),_ASSUME__VECT),n,' &&
+    grep -q 'calc: nomes que duram' signalprocessing.cc || { echo "patch do ilaplace não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure

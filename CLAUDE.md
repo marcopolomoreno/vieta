@@ -33,7 +33,7 @@ também o formato antigo `"calc-worksheet"`.
 | # | Decisão | Por quê | Alternativa guardada |
 |---|---|---|---|
 | D1 | **Tauri 2** + TypeScript/Vite, sem framework de UI | `.app` de ~9 MB, abre rápido, WebKit do sistema | — |
-| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB, `-Oz`, patches no `caseval` e na recursão) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. `.wasm` de 9,9 MB; no app, WebContent ~124 MB depois da carga. Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
+| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB, `-Oz`, patches no `caseval`, na recursão e no `ilaplace`) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. `.wasm` de 9,9 MB; no app, WebContent ~124 MB depois da carga. Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
 | D3 | `.wasm` separado do JS e carregado por streaming (o build próprio já sai assim; `scripts/extract-wasm.mjs` só para o giacjs 1.9) | Cola de ~70 KB; menos memória e parse | — |
 | D4 | Reiniciar e interromper = `worker.terminate()` + novo worker | WASM não tem cancelamento; o restart sai barato | — |
 | D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
@@ -228,11 +228,12 @@ mexer no visual; configuração em `.claude/launch.json`.
   útil. `value`/`evalf` calculam (atribuindo `calc_Sum` por um instante, sem passar por texto);
   `diff`, `solve`, `fsolve` e os gráficos passam por `calc_desum`, senão o Giac devolve
   `diff(calc_Sum,0)` ou um gráfico vazio.
-- **Memória corrompida no Giac**: `ilaplace` (e o `desolve` de sistemas, que o usa) deixa na
-  tabela de variáveis um nome apontando para memória liberada (`VARS()` mostra um nome vazio ou
-  lixo), e o `restart` não o tira. Depois disso uma variável ou auxiliar pode sumir (`assign`
-  sem efeito), conforme o que ocupar aquela memória; reiniciar o kernel resolve. Um teste que
-  falha só na suíte inteira pode ser isso. Ainda sem correção (pede mudar o build do Giac).
+- **Nomes temporários no Giac**: a tabela de variáveis guarda o ponteiro do nome, não uma
+  cópia (`sto` em `prog.cc`). O `ilaplace` original (e o `desolve` de sistemas) fazia
+  `assume` sobre um nome local, apagado em seguida: depois uma variável ou auxiliar sumia
+  (`assign` sem efeito) e o `restart` não resolvia. Corrigido no nosso build; o giacjs 1.9
+  (`--giacjs`) segue assim. Um teste que falha só na suíte inteira pede olhar o `VARS()`: nome
+  vazio ou com bytes soltos é esse tipo de erro.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O

@@ -126,9 +126,8 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
 - ✅ `trapezoid`, `simpson` e as somas de Riemann com muitas partes e outras letras ficam
   indicadas, como no Maple: laços que somam e depois substituem terminam em ~1,5 min em vez de
   ~50 (2026-11-29).
-- Falta: o `ilaplace`/`dsolve` de sistemas do Giac deixa uma variável apontando para memória
-  liberada, e depois disso o `assign` pode não fazer nada até reiniciar o kernel (achado em
-  2026-11-29; corrigir no build do Giac).
+- ✅ Memória corrompida pelo `ilaplace`/`dsolve` de sistemas do Giac (depois deles o `assign`
+  podia não fazer nada até reiniciar o kernel), corrigida no build do Giac (2026-11-29).
 - ✅ Tamanho da fonte da worksheet (A−/A+, 5 níveis) e saídas sem barra de rolagem horizontal
   (2026-11-29).
 - ✅ `solve` com raízes complexas e cúbica pela fórmula de Cardano (2026-11-29). Falta: quártica

@@ -169,6 +169,20 @@ Node.
 **Também:** só "Too many )" e "Too many ]" contam como parêntese sobrando. Antes, qualquer
 "Too many …" do log virava erro de sintaxe com `` `)` ``.
 
+## 8. Nome liberado na tabela de variáveis (2026-11-29)
+
+**Sintoma.** Depois de um `dsolve` de sistema, o `VARS()` mostrava um nome vazio ou com bytes
+soltos, que o `restart` não tirava. Em seguida, conforme o que ocupasse aquela memória, uma
+variável ou um auxiliar deixava de ser encontrado (`assign(u(t)=…)` sem efeito).
+
+**Causa.** `ilaplace2` (`signalprocessing.cc`) criava o nome `" n"` numa variável local e fazia
+`assume(n, integer)` antes de saber se havia soma periódica. O `sto` guarda o ponteiro do nome
+na tabela, e o nome era apagado ao sair da função. O `desolve` de sistemas chama o `ilaplace`.
+
+**Patch** (em `build-giac.sh`): `n` e `k` passam a ser `static`, e o `assume` só é feito quando
+há soma periódica. Com ele, testes e corpus dão as mesmas saídas. Teste de regressão em
+`tests/unit/engine.test.ts`.
+
 ## Recomendação
 
 Atualizada depois da seção 6: adotar o build próprio **com exceções exnref** (mudar a D2,
@@ -183,7 +197,7 @@ Custos:
 - +4,7 MB de `.wasm`;
 - ~3 min de build com dependências (o binário não vai para o git: o `setup-giac.sh` passaria a
   baixar um artefato nosso ou a compilar);
-- manter três patches pequenos e os stubs.
+- manter os patches pequenos e os stubs.
 
 Próximos passos, se aprovado:
 1. ✅ medir no app (seção 6);
