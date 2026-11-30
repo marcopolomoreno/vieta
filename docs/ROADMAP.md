@@ -146,6 +146,7 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
 - ✅ Pacote `orthopoly`: `G`, `H`, `L`, `P` (Legendre e Jacobi), `T`, `U` (2026-11-30)
 - ✅ `infinity` como no Maple: integrais, limites e somas até o infinito (2026-11-30). Falta:
   gráficos com intervalo infinito
+- ✅ Parênteses, colchetes e chaves sem par: o erro diz o que falta ou sobra (2026-11-30)
 - ✅ "Limpar tudo" (barra e menu Editar): apaga a worksheet depois de perguntar Sim/Não; ⌘Z
   desfaz e o kernel não é reiniciado (2026-11-29).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,

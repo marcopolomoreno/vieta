@@ -73,7 +73,7 @@ src/
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
                echo.ts ✓ (resultados dentro de laços e if), loops.ts ✓ (formas de laço),
-               loaded.ts ✓ (nomes que o with liga), printf.ts ✓, history.ts ✓ (% e simplificação automática)
+               loaded.ts ✓ (nomes que o with liga), brackets.ts ✓ (parênteses sem par), printf.ts ✓, history.ts ✓ (% e simplificação automática)
                shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student, orthopoly;
                plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
@@ -251,6 +251,9 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
   usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
   vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.
+- **Parênteses sem par**: sem `;`, o Giac fecha o que falta ("adding 1 ) at end of input") e
+  calcula outra expressão; um `(` aberto também engole o `;` na separação das instruções. O engine
+  confere cada instrução antes (`compat/brackets.ts`) e não a manda ao Giac.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam

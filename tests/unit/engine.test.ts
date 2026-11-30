@@ -107,8 +107,17 @@ describe('Engine (Giac real em Node)', () => {
 
   it('erro de sintaxe no formato do Maple', () => {
     expect(one('x+;')).toEqual({ kind: 'error', text: 'Syntax error, `;` unexpected' });
-    expect(one('(x+1));')).toEqual({ kind: 'error', text: 'Syntax error, `)` unexpected' });
-    expect(one('[1,2]];')).toEqual({ kind: 'error', text: 'Syntax error, `]` unexpected' });
+  });
+
+  // o Giac fecharia o que falta e calcularia outra expressão
+  it('parênteses sem par: o erro diz o que falta ou sobra, e nada é calculado', () => {
+    const error = (text: string) => ({ kind: 'error', text });
+    expect(one('Int(exp(-x^2, x=-infinity..infinity)')).toEqual(error('Syntax error, missing 1 `)`'));
+    expect(one('Int(exp(-x^2, x=-infinity..infinity);')).toEqual(error('Syntax error, missing 1 `)`'));
+    expect(one('(x+1));')).toEqual(error('Syntax error, 1 extra `)`'));
+    expect(engine.evaluate('f((1', undefined, { implicitTerminator: false })).toEqual([error('Syntax error, missing 2 `)`')]);
+    // as instruções anteriores do grupo são executadas; as seguintes, não
+    expect(run('br1:=1; br2:=(2; br3:=3;').map((o) => (o as { text: string }).text)).toEqual(['br1 := 1', 'Syntax error, missing 1 `)`']);
   });
 
   it('error do usuário com %1', () => {

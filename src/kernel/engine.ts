@@ -3,6 +3,7 @@
  * no comportamento do Maple 6. Não conhece DOM nem worker: roda igual no Web Worker
  * do app e em Node (testes e relatório headless).
  */
+import { bracketError } from '../compat/brackets';
 import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
 import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
@@ -155,6 +156,13 @@ export class Engine {
     statementDone: () => void,
   ): void {
     for (const stmt of splitStatements(src)) {
+      // antes do terminador: um `(` aberto engole o `;` e o resto do grupo
+      const unmatched = bracketError(stmt.code);
+      if (unmatched) {
+        this.push(outputs, { kind: 'error', text: unmatched });
+        trace?.({ code: stmt.code, outcome: 'error', message: unmatched });
+        break;
+      }
       if (stmt.terminator === null && options.implicitTerminator) stmt.terminator = ';';
       if (stmt.terminator === null) {
         this.push(outputs, { kind: 'warning', text: 'Warning, premature end of input' });
