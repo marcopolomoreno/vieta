@@ -51,7 +51,11 @@ describe('assuming', () => {
     expect(texts('sqrt(a^2) assuming a::qualquer;')).toEqual(['Error, (in assuming) unsupported property']);
   });
 
-  it('dentro de uma chamada ou de um texto a palavra não conta', () => {
+  it('dentro de um laço ou procedimento dá erro em vez de um resultado errado', () => {
+    expect(texts('for k to 2 do sqrt(a^2) assuming a>0 od;')).toEqual(['Error, (in assuming) only supported at the top level of a statement']);
+  });
+
+  it('num texto a palavra não conta', () => {
     expect(texts('"assuming";')).toEqual(['"assuming"']);
   });
 });

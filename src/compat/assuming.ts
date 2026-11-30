@@ -27,7 +27,11 @@ export function splitAssuming(statement: string, translate: (code: string) => st
   if (!statement.includes('assuming')) return null;
   const tokens = tokenize(statement);
   const at = topLevel(tokens, 'assuming');
-  if (at === null) return null;
+  if (at === null) {
+    // dentro de um laço ou procedimento o Giac leria outra coisa, sem avisar
+    const nested = tokens.some((t) => t.kind === 'name' && t.text === 'assuming');
+    return nested ? { error: 'Error, (in assuming) only supported at the top level of a statement' } : null;
+  }
   const code = detokenize(tokens.slice(0, at)).trim();
   const clause = tokens.slice(at + 1);
   const error = { error: 'Error, (in assuming) unsupported property' };
