@@ -1,6 +1,6 @@
 /**
  * Geometria dos gráficos, sem Giac nem desenho: junta segmentos de curvas de nível, corta
- * superfícies em grade por planos z = c e monta tubos em volta de curvas.
+ * superfícies por planos z = c, monta tubos em volta de curvas e acha superfícies f = 0.
  */
 import type { Surface } from './types';
 
@@ -55,8 +55,8 @@ export function joinSegments(segs: readonly number[], dim: 2 | 3): number[] {
   return out;
 }
 
-/** Curva em que a superfície em grade corta o plano z = `level` (linhas separadas por NaN). */
-export function surfaceContour({ nu, nv, xyz }: Surface, level: number): number[] {
+/** Curva em que a superfície corta o plano z = `level` (linhas separadas por NaN). */
+export function surfaceContour({ nu, nv, xyz, tri }: Surface, level: number): number[] {
   const segs: number[] = [];
   const triangle = (corners: number[]) => {
     const v = corners.map((k) => xyz[3 * k + 2] - level);
@@ -75,6 +75,7 @@ export function surfaceContour({ nu, nv, xyz }: Surface, level: number): number[
     }
     if (cut.length === 6) segs.push(...cut);
   };
+  if (tri) for (let k = 0; k + 2 < tri.length; k += 3) triangle(tri.slice(k, k + 3));
   // os mesmos dois triângulos por célula que o desenho usa
   for (let i = 0; i + 1 < nu; i++) {
     for (let j = 0; j + 1 < nv; j++) {
@@ -138,4 +139,95 @@ export function tubeSurface(points: readonly Vec3[], tangents: readonly Vec3[], 
     }
   });
   return { nu: points.length, nv: sides + 1, xyz };
+}
+
+export interface Mesh {
+  /** x, y, z de cada vértice. */
+  xyz: number[];
+  /** Triângulos, orientados para o lado em que f cresce. */
+  tri: number[];
+  /** Arestas sobre as faces das células: as linhas da malha que se desenham. */
+  edges: number[];
+}
+
+/** Os seis tetraedros de um cubo em volta da diagonal 0–7 (os cantos são numerados por bits x, y, z). */
+const TETRAHEDRA = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]];
+
+/** As faces do cubo em que está um canto: um bit para cada uma das seis. */
+const faces = (corner: number) => [0, 1, 2].reduce((mask, axis) => mask | (1 << (2 * axis + ((corner >> axis) & 1))), 0);
+
+/**
+ * Superfície f = 0 a partir dos valores de f numa grade (o índice anda primeiro em x, depois em
+ * y, depois em z). Cada célula é cortada em tetraedros, que não têm casos ambíguos; os vértices
+ * são partilhados entre vizinhos, para o sombreamento ficar liso.
+ */
+export function isosurface(values: ArrayLike<number>, xs: readonly number[], ys: readonly number[], zs: readonly number[]): Mesh {
+  const nx = xs.length, ny = ys.length, nz = zs.length;
+  const total = nx * ny * nz;
+  const mesh: Mesh = { xyz: [], tri: [], edges: [] };
+  const index = new Map<number, number>();
+  const drawn = new Set<string>();
+  const place = (g: number): Vec3 => [xs[g % nx], ys[Math.floor(g / nx) % ny], zs[Math.floor(g / (nx * ny))]];
+  const cell = new Array<number>(8);
+  /** Vértice onde f se anula entre os cantos a e b da célula, e as faces em que ele está. */
+  const cut = (a: number, b: number) => {
+    // sempre do menor índice da grade: a célula vizinha acha exatamente o mesmo ponto
+    if (cell[a] > cell[b]) [a, b] = [b, a];
+    const va = values[cell[a]];
+    let t = va / (va - values[cell[b]]);
+    if (t < 1e-9) t = 0;
+    else if (t > 1 - 1e-9) t = 1;
+    const mask = t === 0 ? faces(a) : t === 1 ? faces(b) : faces(a) & faces(b);
+    const key = t === 0 ? cell[a] * total + cell[a] : t === 1 ? cell[b] * total + cell[b] : cell[a] * total + cell[b];
+    let at = index.get(key);
+    if (at === undefined) {
+      at = mesh.xyz.length / 3;
+      const p = place(cell[a]), q = place(cell[b]);
+      for (let c = 0; c < 3; c++) mesh.xyz.push((1 - t) * p[c] + t * q[c]);
+      index.set(key, at);
+    }
+    return { at, mask };
+  };
+  const point = (i: number): Vec3 => [mesh.xyz[3 * i], mesh.xyz[3 * i + 1], mesh.xyz[3 * i + 2]];
+  const middle = (corners: number[]) => {
+    const ps = corners.map((c) => place(cell[c]));
+    return [0, 1, 2].map((d) => ps.reduce((sum, p) => sum + p[d], 0) / ps.length) as Vec3;
+  };
+  const triangle = (vs: { at: number; mask: number }[], uphill: Vec3) => {
+    let [a, b, c] = vs;
+    if (a.at === b.at || b.at === c.at || a.at === c.at) return;
+    const p = point(a.at);
+    if (dot(cross(mix(point(b.at), 1, p, -1), mix(point(c.at), 1, p, -1)), uphill) < 0) [b, c] = [c, b];
+    mesh.tri.push(a.at, b.at, c.at);
+    for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+      if ((u.mask & v.mask) === 0) continue;
+      const key = u.at < v.at ? `${u.at},${v.at}` : `${v.at},${u.at}`;
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      mesh.edges.push(u.at, v.at);
+    }
+  };
+  for (let k = 0; k + 1 < nz; k++) {
+    for (let j = 0; j + 1 < ny; j++) {
+      for (let i = 0; i + 1 < nx; i++) {
+        for (let c = 0; c < 8; c++) cell[c] = i + (c & 1) + nx * (j + ((c >> 1) & 1) + ny * (k + ((c >> 2) & 1)));
+        for (const tet of TETRAHEDRA) {
+          if (!tet.every((c) => Number.isFinite(values[cell[c]]))) continue;
+          const below = tet.filter((c) => values[cell[c]] < 0);
+          const above = tet.filter((c) => !(values[cell[c]] < 0));
+          if (below.length === 0 || above.length === 0) continue;
+          const uphill = mix(middle(above), 1, middle(below), -1);
+          if (below.length === 2) {
+            const [p, q, r, s] = [cut(below[0], above[0]), cut(below[0], above[1]), cut(below[1], above[1]), cut(below[1], above[0])];
+            triangle([p, q, r], uphill);
+            triangle([p, r, s], uphill);
+          } else {
+            const [alone, others] = below.length === 1 ? [below[0], above] : [above[0], below];
+            triangle(others.map((c) => cut(alone, c)), uphill);
+          }
+        }
+      }
+    }
+  }
+  return mesh;
 }

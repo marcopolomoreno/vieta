@@ -23,8 +23,10 @@ também o formato antigo `"calc-worksheet"`.
   (ver `docs/ROADMAP.md`). Corpus do usuário em `tests/corpus/` (fora do git): 95% das
   instruções executam, nenhuma queda do kernel. Também: abrir `.mw` e aceitar instrução sem `;`.
 - Fase 4 (gráficos) em andamento desde 2026-11-27: plot, plot3d, display, animate, odeplot,
-  implicitplot, fieldplot, DEplot e afins; `dsolve(..., numeric)`. Código em `src/plot/`
-  (amostragem no worker, expressões compiladas para JS) e `render/plot2d.ts`/`plot3d.ts`.
+  implicitplot, fieldplot, DEplot e afins; contourplot3d, tubeplot e implicitplot3d; `shading` e
+  `lightmodel`; `dsolve(..., numeric)`, também com `events`. Código em `src/plot/` (amostragem
+  no worker, expressões compiladas para JS, geometria em `geometry.ts`) e
+  `render/plot2d.ts`/`plot3d.ts`.
   `.app` e `.dmg` gerados por `npx tauri build --bundles app,dmg`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 

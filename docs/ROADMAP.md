@@ -137,8 +137,12 @@ Em andamento desde 2026-11-27.
     `light1`…`light4`), `light` e `ambientlight` no 3D (2026-11-30). As cores e as luzes são
     aproximações; campos novos opcionais no .cws, aprovados.
 
+12. ✅ `implicitplot3d` (equações, conjuntos e funções; `grid`, 20 pontos por direção), com
+    malha de triângulos própria (2026-11-30).
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
-`shading` e `lightmodel`; `implicitplot3d`; `dsolve(sys, numeric)` sem a lista das funções.
+`shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas);
+`dsolve(sys, numeric)` sem a lista das funções.
 
 ## Depois
 

@@ -33,7 +33,8 @@ function frame(f: PlotFrame): string {
   }
   const parts = f.surfaces.map((s) => {
     const zs = finitePairs(s.xyz, 3).map((p) => p[2]);
-    return `surface ${s.nu}x${s.nv} z=${r(Math.min(...zs))}..${r(Math.max(...zs))}`;
+    const kind = s.tri ? `mesh ${s.tri.length / 3} triângulos` : `surface ${s.nu}x${s.nv}`;
+    return `${kind} z=${r(Math.min(...zs))}..${r(Math.max(...zs))}`;
   });
   for (const l of f.lines) {
     const pts = finitePairs(l.xyz, 3);

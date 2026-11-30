@@ -273,3 +273,17 @@ describe('luz dos gráficos 3D no .cws', () => {
     for (const field of ['lightmodel', 'lights', 'ambient']) expect(frame).not.toHaveProperty(field);
   });
 });
+
+describe('malha de triângulos no .cws', () => {
+  const mesh = (tri: unknown): Output => ({
+    kind: 'plot',
+    plot: { animated: false, frames: [{ dim: 3, surfaces: [{ nu: 0, nv: 0, xyz: [0, 0, 0, 1, 0, 0, 0, 1, 0], tri, edges: [0, 1] }], lines: [] }] },
+  } as unknown as Output);
+  const reopened = (out: Output) => (parse(serialize({ items: [group('p;', [out])] })).items[0] as { outputs: Output[] }).outputs;
+
+  it('vai e volta; índices que não existem descartam o gráfico', () => {
+    expect(reopened(mesh([0, 1, 2]))).toEqual([mesh([0, 1, 2])]);
+    expect(reopened(mesh([0, 1, 3]))).toEqual([]);
+    expect(reopened(mesh('x'))).toEqual([]);
+  });
+});

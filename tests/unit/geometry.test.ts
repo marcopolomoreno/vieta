@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Output } from '../../src/kernel/engine';
-import { type Vec3, joinSegments, surfaceContour, tubeSurface } from '../../src/plot/geometry';
+import { type Vec3, isosurface, joinSegments, surfaceContour, tubeSurface } from '../../src/plot/geometry';
 import type { Plot3D, Surface } from '../../src/plot/types';
 import { loadGiacNode } from '../helpers/giac-node';
 
@@ -82,6 +82,55 @@ describe('tubo', () => {
   });
 });
 
+describe('superfície f = 0', () => {
+  const axis = Array.from({ length: 12 }, (_, i) => -1.5 + (3 * i) / 11);
+  const sample = (f: (x: number, y: number, z: number) => number) => axis.flatMap((z) => axis.flatMap((y) => axis.map((x) => f(x, y, z))));
+  const sphere = isosurface(sample((x, y, z) => x * x + y * y + z * z - 1), axis, axis, axis);
+  const vertex = (i: number): Vec3 => [sphere.xyz[3 * i], sphere.xyz[3 * i + 1], sphere.xyz[3 * i + 2]];
+  const triangles = Array.from({ length: sphere.tri.length / 3 }, (_, k) => sphere.tri.slice(3 * k, 3 * k + 3));
+
+  it('os vértices estão sobre a esfera e são partilhados entre os triângulos', () => {
+    for (let i = 0; i < sphere.xyz.length / 3; i++) expect(Math.abs(Math.hypot(...vertex(i)) - 1)).toBeLessThan(0.03);
+    expect(sphere.xyz.length / 3).toBeLessThan(triangles.length);
+  });
+
+  it('é fechada e orientada: cada aresta percorrida uma vez em cada sentido', () => {
+    const directed = triangles.flatMap(([a, b, c]) => [`${a},${b}`, `${b},${c}`, `${c},${a}`]);
+    expect(new Set(directed).size).toBe(directed.length);
+    for (const edge of directed) expect(directed).toContain(edge.split(',').reverse().join(','));
+  });
+
+  it('as normais apontam para onde f cresce (para fora)', () => {
+    for (const [a, b, c] of triangles) {
+      const [p, q, r] = [a, b, c].map(vertex);
+      const u = q.map((v, i) => v - p[i]), w = r.map((v, i) => v - p[i]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      expect(n[0] * p[0] + n[1] * p[1] + n[2] * p[2]).toBeGreaterThan(-1e-12);
+    }
+  });
+
+  it('só se desenham as arestas sobre os planos da grade, sem as diagonais de dentro', () => {
+    const onPlane = (v: number) => axis.some((g) => Math.abs(g - v) < 1e-12);
+    for (let k = 0; k < sphere.edges.length; k += 2) {
+      const [p, q] = [vertex(sphere.edges[k]), vertex(sphere.edges[k + 1])];
+      expect([0, 1, 2].some((d) => onPlane(p[d]) && Math.abs(p[d] - q[d]) < 1e-12)).toBe(true);
+    }
+    expect(sphere.edges.length / 2).toBeLessThan((3 * triangles.length) / 2);
+  });
+
+  it('passando pelos pontos da grade não sobram triângulos nulos; onde f não é real, nada', () => {
+    const plane = isosurface(sample((_x, _y, z) => z - axis[3]), axis, axis, axis);
+    expect(plane.tri.length / 3).toBe(2 * 11 * 11);
+    expect(isosurface(sample(() => NaN), axis, axis, axis).tri).toEqual([]);
+  });
+
+  it('também se corta por curvas de nível', () => {
+    const line = surfaceContour({ nu: 0, nv: 0, ...sphere }, 0.3);
+    expect(line.filter(Number.isNaN)).toHaveLength(3);
+    for (const [x, y] of points(line)) expect(Math.hypot(x, y)).toBeCloseTo(Math.sqrt(1 - 0.09), 1);
+  });
+});
+
 describe('estilos de contorno e tubos no Giac real', () => {
   let engine: Engine;
   beforeAll(async () => {
@@ -117,5 +166,15 @@ describe('estilos de contorno e tubos no Giac real', () => {
     const last = points(f.surfaces[0].xyz).at(-1)!;
     expect(Math.hypot(last[0], last[1])).toBeCloseTo(1, 5);
     expect(frame('tubeplot({[t, 0, 0], [0, t, 0]}, t=0..1, color=[red, blue]);').surfaces.map((s) => s.color)).toHaveLength(2);
+  });
+
+  it('implicitplot3d: expressão, equações em conjunto e função que só o Giac calcula', () => {
+    const two = frame('implicitplot3d({x^2+y^2+z^2 = 1, z}, x=-1..1, y=-1..1, z=-1..1, color=[red, blue], grid=[8,8,8]);');
+    expect(two.surfaces.map((s) => [s.nu, s.color])).toEqual([[0, '#FF0000'], [0, '#0000FF']]);
+    expect(two.labels).toEqual(['x', 'y', 'z']);
+    const proc = frame('g := proc(a, b, c) if c > 0 then c - 0.5 else -1 fi end: implicitplot3d(g, 0..1, 0..1, 0..1, grid=[3,3,3]);');
+    const zs = points(proc.surfaces[0].xyz).map((p) => p[2]);
+    expect(zs.length).toBeGreaterThan(0);
+    for (const z of zs) expect(z).toBeCloseTo(0.5, 5);
   });
 });

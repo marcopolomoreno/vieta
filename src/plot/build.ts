@@ -7,7 +7,7 @@ import { HELPER_PREFIX } from '../compat/shims/types';
 import { tokenize } from '../compat/tokens';
 import { type Node, parseGiac } from '../render/giac-parse';
 import { type NumFn, compileNode } from './compile';
-import { type Vec3, joinSegments, surfaceContour, tubeSurface } from './geometry';
+import { type Vec3, isosurface, joinSegments, surfaceContour, tubeSurface } from './geometry';
 import { numText, printNode, substitute } from './print';
 import { SHADINGS } from './shading';
 import type { Axes, Curve, Lighting, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Shading, Style3D, Surface, Symbol, Text2D } from './types';
@@ -262,6 +262,12 @@ class Evaluator {
     if (a.node?.t === 'name') return this.fn2({ t: 'call', f: a.node, args: [{ t: 'name', v: `${P}x` }, { t: 'name', v: `${P}y` }] }, `${P}x`, `${P}y`);
     const text = a.text.replace(/;\s*$/, "");
     return (pts) => giacList(this.host.giac(`${P}sampf2(${text},[${pts.map(([p, q]) => `[${numText(p)},${numText(q)}]`).join(',')}])`), pts.length);
+  }
+
+  /** Procedimento de três variáveis (o texto do `proc`), calculado pelo Giac em lote. */
+  proc3(a: Arg): (pts: Vec3[]) => number[] {
+    const text = a.text.replace(/;\s*$/, '');
+    return (pts) => giacList(this.host.giac(`${P}sampf3(${text},[${pts.map((q) => `[${q.map(numText).join(',')}]`).join(',')}])`), pts.length);
   }
 
   giac(cmd: string): string {
@@ -1261,6 +1267,65 @@ function buildTubeplot(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
   return p;
 }
 
+/**
+ * implicitplot3d(f = 0, x=a..b, y=c..d, z=p..q), uma equação ou várias; também na forma de
+ * operador, implicitplot3d(f, a..b, c..d, p..q). `grid=[l,m,n]` pontos em cada direção.
+ */
+function buildImplicit3D(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
+  const p = emptyPlot3D();
+  const first = pos[0]?.node;
+  const named = [1, 2, 3].map((i) => namedRange(pos[i]?.node));
+  const operator = named.every((r) => r === null);
+  const boxes = [1, 2, 3].map((i) => anyRange(pos[i]?.node, ev));
+  // um procedimento chega como texto, sem nó: vale só na forma de operador
+  if (!pos[0] || (!first && !operator) || boxes.some((r) => !r) || (!operator && named.some((r) => r === null))) {
+    throw new PlotError('expecting an equation and ranges x = a..b, y = c..d, z = p..q');
+  }
+  const dflt = opts.has('numpoints') ? Math.cbrt(ev.number(opts.get('numpoints')!)) : 20;
+  const grid = opts.get('grid');
+  const [xs, ys, zs] = boxes.map((range, d) => {
+    const asked = grid?.t === 'list' && grid.items.length === 3 ? ev.number(grid.items[d]) : dflt;
+    const n = Math.max(2, Math.min(100, Math.round(asked)));
+    const [a, b] = range!;
+    return Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+  });
+  const colors = colorList(opts, ev);
+  const plane: [number, number][] = [];
+  for (const b of ys) for (const a of xs) plane.push([a, b]);
+  /** Valores no plano z = zs[k] de uma equação (ou de um procedimento, sem nó). */
+  const sampler = (item: Node | null): ((c: number) => ArrayLike<number>) => {
+    if (!item) {
+      const f = ev.proc3(pos[0]);
+      return (c) => f(plane.map(([a, b]) => [a, b, c]));
+    }
+    let names = operator ? [`${P}x`, `${P}y`, `${P}z`] : named.map((r) => r!.v);
+    let f = implicitExpr(item);
+    if (operator) {
+      const arrow = arrowOf(item);
+      if (arrow && arrow.params.length === 3) {
+        names = arrow.params;
+        f = implicitExpr(arrow.body);
+      } else if (item.t === 'name') f = { t: 'call', f: item, args: names.map((v): Node => ({ t: 'name', v })) };
+      else throw new PlotError('expecting a function of three variables');
+    }
+    const compiled = compileNode(f, names);
+    if (compiled) return (c) => plane.map(([a, b]) => compiled(a, b, c));
+    // o que não compila vai ao Giac, um plano por vez
+    return (c) => ev.fn2(substitute(f, new Map([[names[2], c]])), names[0], names[1])(plane);
+  };
+  const items = !first ? [null] : first.t === 'set' || first.t === 'list' ? first.items : [first];
+  p.surfaces = items.map((item, k) => {
+    const at = sampler(item);
+    const values = new Float64Array(plane.length * zs.length);
+    zs.forEach((c, i) => values.set(at(c), i * plane.length));
+    const color = colors?.[Math.min(k, colors.length - 1)];
+    return { nu: 0, nv: 0, ...isosurface(values, xs, ys, zs), ...(color ? { color } : {}) };
+  });
+  if (!operator) p.labels = named.map((r) => r!.v) as [string, string, string];
+  applyFrame3D(p, opts, ev);
+  return p;
+}
+
 /** f(u, v) avaliado ponto a ponto (compilado, ou pelo Giac numa grade, guardado em cache). */
 function pointFn2(n: Node, u: string, v: string, ev: Evaluator): (a: number, b: number) => number {
   const f = compileNode(n, [u, v]);
@@ -1452,6 +1517,7 @@ function buildKind(kind: string, args: Arg[], _ctx: { insequence: boolean }, ev:
     case 'spacecurve': return one(buildSpacecurve(pos, opts, ev));
     case 'contourplot3d': return one(buildContourplot3D(pos, opts, ev));
     case 'tubeplot': return one(buildTubeplot(pos, opts, ev));
+    case 'implicitplot3d': return one(buildImplicit3D(pos, opts, ev));
     case 'pointplot3d': return one(buildPointplot3D(pos, opts, ev));
     case 'display':
     case 'display3d':

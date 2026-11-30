@@ -65,6 +65,13 @@ export interface Surface {
   color?: string;
   /** Opção `shading`; ausente = cor pela altura (branca se o gráfico pede luzes). */
   shading?: Shading;
+  /**
+   * Malha solta (implicitplot3d): índices dos vértices de cada triângulo, de três em três.
+   * Quando presente, `nu` e `nv` são 0 e `xyz` guarda os vértices.
+   */
+  tri?: number[];
+  /** Linhas desenhadas sobre a malha: índices dos dois vértices, de dois em dois. */
+  edges?: number[];
 }
 
 /** Opções de luz de um gráfico 3D (ver `plot/shading.ts`). */

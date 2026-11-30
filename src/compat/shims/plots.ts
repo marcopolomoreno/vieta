@@ -22,6 +22,7 @@ const COMMANDS: [string, string | undefined][] = [
   ['textplot', 'plots'], ['polygonplot', 'plots'], ['logplot', 'plots'], ['semilogplot', 'plots'],
   ['loglogplot', 'plots'], ['spacecurve', 'plots'], ['contourplot', 'plots'], ['densityplot', 'plots'],
   ['complexplot', 'plots'], ['arrow', 'plots'], ['contourplot3d', 'plots'], ['tubeplot', 'plots'],
+  ['implicitplot3d', 'plots'],
   ['DEplot', 'DEtools'], ['phaseportrait', 'DEtools'], ['dfieldplot', 'DEtools'],
 ];
 
@@ -44,7 +45,9 @@ const DEFINE = `${P}np := 0;
   ${P}sampf := proc(f, L) local r, k;
     r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k]))] od; r end proc;
   ${P}sampf2 := proc(f, L) local r, k;
-    r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k][1], L[k][2]))] od; r end proc`;
+    r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k][1], L[k][2]))] od; r end proc;
+  ${P}sampf3 := proc(f, L) local r, k;
+    r := []; for k from 1 to size(L) do r := [op(r), evalf(f(L[k][1], L[k][2], L[k][3]))] od; r end proc`;
 
 /**
  * dsolve numérico. eqs: equações (sem condições iniciais); fs: funções [x, y]; ics: listas
@@ -422,6 +425,10 @@ const EXAMPLES: Record<string, [string, string][]> = {
   contourplot3d: [
     ['contourplot3d(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot3d[line #000000 (1,0,1)..(0,1,1)]'],
     ['contourplot3d(x, x=0..1, y=0..1, contours=[0.5], grid=[3,3], filled=true);', 'plot3d[surface 3x3 z=0..1; line #000000 (0.5,0,0.5)..(0.5,1,0.5)]'],
+  ],
+  implicitplot3d: [
+    ['implicitplot3d(z = 0.5, x=0..1, y=0..1, z=0..1, grid=[2,2,2]);', 'plot3d[mesh 8 triângulos z=0.5..0.5]'],
+    ['implicitplot3d((a, b, c) -> c - a, 0..1, 0..1, 0..1, grid=[2,2,2]);', 'plot3d[mesh 2 triângulos z=0..1]'],
   ],
   tubeplot: [
     ['tubeplot([t, 0, 0], t=0..1, radius=0.5, numpoints=3, tubepoints=4);', 'plot3d[surface 3x5 z=-0.5..0.5]'],
