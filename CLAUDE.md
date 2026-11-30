@@ -161,6 +161,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   `tsx/esm/api` e importa o script (`new Worker(código, { eval: true })`).
 - No .mws, `{SECT 1` foi interpretado como seção recolhida e `{SECT 0` como aberta (a seção raiz
   é sempre 0); não confirmado com o Maple.
+- O painel Sobre do macOS ignora `comments`, `authors`, `license` e `website`: o texto vai em
+  `credits`, curto para caber sem rolagem. `src-tauri/Info.plist` declara o app em pt-BR, o que
+  põe em português os textos do próprio macOS ("Versão", diálogos de arquivo).
 - No WebKit, um arrasto começado num `textarea` continua a seleção de texto nas outras entradas
   e lhes dá o foco, mesmo com `preventDefault` no `mousemove`: durante a seleção de linhas a view
   devolve o foco à worksheet (`worksheet/view.ts`). O Chromium do navegador embutido não faz
