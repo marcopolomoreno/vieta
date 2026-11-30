@@ -75,7 +75,7 @@ src/
                echo.ts ✓ (resultados dentro de laços e if), loops.ts ✓ (formas de laço),
                loaded.ts ✓ (nomes que o with liga), brackets.ts ✓ (parênteses sem par), printf.ts ✓, history.ts ✓ (% e simplificação automática)
                remember.ts ✓ (f(0) := 1)
-               shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student, orthopoly;
+               shims/ ✓ types, core, assume, io (printf/ExportMatrix), dsolve, linalg, student, orthopoly;
                plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
@@ -260,6 +260,9 @@ mexer no visual; configuração em `.claude/launch.json`.
   chamadas e índices vai por `calc_hquote` (`eval(…,1)`, sem `regroup` se houver chamadas).
   `x := 'x'` o Giac devolve como o valor antigo: o engine faz `purge` e mostra os nomes. `'x'+'y'`
   sem espaço é lido como o operador `'+'` (o pré-processador separa).
+- **Hipóteses** (`shims/assume.ts`): o `assume` do Giac apaga o valor de um nome atribuído (a
+  chamada vai num `ifte` que só roda com o nome livre) e `purge` dentro de um `proc` não remove a
+  hipótese (o `unassign` de nomes simples emite o `purge` no nível de cima).
 - **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
   usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
   vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.

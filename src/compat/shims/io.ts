@@ -180,8 +180,11 @@ export function fileText(rows: string[], delimiter: string): string {
 }
 
 export interface Emitted {
-  /** `show`: resultado de uma instrução dentro de laço ou `if` (`compat/echo.ts`). */
-  kind: 'printf' | 'lprint' | 'print' | 'show' | 'file' | 'plot';
+  /**
+   * `show`: resultado de uma instrução dentro de laço ou `if` (`compat/echo.ts`); `about`: a
+   * resposta do `about` (`shims/assume.ts`).
+   */
+  kind: 'printf' | 'lprint' | 'print' | 'show' | 'about' | 'file' | 'plot';
   args: { text: string; isString: boolean }[];
 }
 
@@ -236,7 +239,7 @@ export function parseEmitted(raw: string): Emitted[] {
       const str = v.length >= 2 && v.startsWith('"') && v.endsWith('"');
       return { text: str ? v.slice(1, -1).replace(/""/g, '"') : v, isString: str };
     });
-    if (kind && /^(printf|lprint|print|show|file|plot)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
+    if (kind && /^(printf|lprint|print|show|about|file|plot)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
   }
   return out;
 }

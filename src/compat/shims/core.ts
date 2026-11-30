@@ -99,13 +99,15 @@ function accumulate(fn: 'add' | 'mul') {
  */
 function unassign(args: string[]): string | null {
   if (args.length === 0) return null;
-  const items = args
-    .map((a) => a.trim().replace(/^'([\s\S]*)'$/, '$1').trim())
-    .map((a) => {
-      const table = /^([A-Za-z_][A-Za-z0-9_]*)\s*\[/.exec(a)?.[1] ?? '';
-      // sem espaços, para bater com o símbolo `W[dc]` criado nas leituras
-      return `[${JSON.stringify(table ? a.replace(/\s+/g, '') : a)},"${table}"]`;
-    });
+  const names = args.map((a) => a.trim().replace(/^'([\s\S]*)'$/, '$1').trim());
+  const items = names.map((a) => {
+    const table = /^([A-Za-z_][A-Za-z0-9_]*)\s*\[/.exec(a)?.[1] ?? '';
+    // sem espaços, para bater com o símbolo `W[dc]` criado nas leituras
+    return `[${JSON.stringify(table ? a.replace(/\s+/g, '') : a)},"${table}"]`;
+  });
+  // um nome simples leva o purge aqui fora: dentro de um proc as hipóteses (`assume`) ficariam
+  const simple = names.every((a) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(a));
+  if (simple) return `${HELPER_PREFIX}quiet([${names.map((a) => `purge(${a})`).join(',')}])`;
   return `${HELPER_PREFIX}unassign([${items.join(',')}])`;
 }
 

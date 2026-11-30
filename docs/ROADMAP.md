@@ -83,7 +83,9 @@ Prioridade 2: comandos frequentes
 Prioridade 3: fidelidade da worksheet
 11. ✅ (falta o resto) `%`, `%%`, `%%%`, inclusive `evalf(%)` de sequência; simplificação automática
     (`a+a` → `2a`, `q*q` → `q^2`) com `regroup`. ✅ Aspas de não-avaliação: `'x'`, `y := 'x'` e
-    `x := 'x'` aparecem como no Maple (2026-11-30). Falta `assume`/`about`.
+    `x := 'x'` aparecem como no Maple (2026-11-30). ✅ `assume`, `additionally`, `about` e `is`,
+    com os tipos do Maple (`positive`, `posint`, `RealRange`…) (2026-11-30). Falta: o til em
+    `a~`, `assuming`, e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
 13. Saída: `ifactor` como `(274177) (67280421310721)`; ✅ `Int`/`Sum`/`Product` inertes (com `value` e
     `evalf`); ordem dos termos;

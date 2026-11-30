@@ -13,6 +13,7 @@ import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess'
 import { formatPrintf } from '../compat/printf';
 import { REMEMBERED_CONJUGATE, REMEMBER_DEFINE } from '../compat/remember';
 import { SHIM_INDEX } from '../compat/shims';
+import { describeAssumption } from '../compat/shims/assume';
 import { type Emitted, type FileWrite, emitReader, fileText, parseEmitted } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
@@ -227,6 +228,14 @@ export class Engine {
       const plot = this.plotNamed(text);
       if (plot) outputs.push({ kind: 'plot', plot });
       else if (text !== '' && text !== 'NULL') outputs.push(resultOutput(text, postprocess(name.text) || undefined));
+      return null;
+    }
+    if (e.kind === 'about') {
+      // ["about", nome como string, resposta do about do Giac]
+      const [name, answer] = e.args;
+      const known = describeAssumption(answer.text, postprocess);
+      const said = known === null ? 'nothing known about this object' : `is assumed to be: ${known}`;
+      outputs.push({ kind: 'text', text: `${postprocess(name.text)}:\n  ${said}` });
       return null;
     }
     if (e.kind === 'file') {
