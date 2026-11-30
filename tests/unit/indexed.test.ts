@@ -22,6 +22,11 @@ describe('rewriteIndexed', () => {
     expect(rewriteIndexed('A[2][1]')).toBe('A[2][1]');
   });
 
+  it('lista depois de palavra reservada não é índice', () => {
+    expect(rewriteIndexed('for z in [a, b] do [z] od')).toBe('for z in [a, b] do [z] od');
+    expect(rewriteIndexed('if x in {1} then [x] else [y] fi')).toBe('if x in {1} then [x] else [y] fi');
+  });
+
   it('em A[i][j] := v, que segue nativo, só o valor ganha o calc_keep', () => {
     expect(rewriteIndexed('A[2][1] := B[1]')).toBe('A[2][1] := calc_keep(calc_ix(B,"B",[1]))');
     expect(rewriteIndexed('for i to 3 do A[i][1] := 0 od')).toBe('for i to 3 do A[i][1] := 0 od');
@@ -41,6 +46,11 @@ describe('nomes indexados no Giac real', () => {
     engine = new Engine(await loadGiacNode());
   });
   const texts = (src: string) => engine.evaluate(src).map((o: Output) => ('text' in o ? o.text : ''));
+
+  it('for sobre uma lista escrita na hora', () => {
+    engine.evaluate('restart;');
+    expect(texts('s := 0: for z in [1, 2, 3] do s := s+z od: s;')).toEqual(['6']);
+  });
 
   it('uma atribuição indexada mostra o que foi atribuído, não a tabela', () => {
     engine.evaluate('restart;');

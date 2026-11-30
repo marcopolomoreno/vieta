@@ -40,6 +40,11 @@ export const INDEXED_DEFINE = `${P}at := proc(t, k) if size(k)=1 then t[k[1]] el
 const OPENERS = new Set(['proc', 'module', 'if', 'do', 'try', 'use']);
 const CLOSERS = new Set(['end', 'fi', 'od']);
 const END_QUALIFIERS = new Set(['proc', 'module', 'if', 'do', 'try', 'use']);
+/** Palavras reservadas que podem vir antes de uma lista: em `for z in [a, b]` não há índice. */
+const RESERVED = new Set([
+  'and', 'by', 'do', 'elif', 'else', 'from', 'if', 'implies', 'in', 'intersect', 'minus', 'mod', 'not', 'or',
+  'return', 'subset', 'then', 'to', 'union', 'while', 'xor',
+]);
 /** Palavras que terminam o lado direito de uma atribuição dentro de if/for. */
 const RHS_STOP = new Set(['od', 'fi', 'end', 'else', 'elif', 'then', 'do', 'catch', 'finally']);
 
@@ -109,7 +114,8 @@ function range(tokens: readonly Token[], from: number, to: number): string {
     }
     const prev = previous(tokens, i);
     const open = skipBlank(tokens, i + 1);
-    const group = tokens[open]?.text === '[' && prev !== ':-' && prev !== '.' ? matchGroup(tokens, open) : null;
+    const indexed = tokens[open]?.text === '[' && prev !== ':-' && prev !== '.' && !RESERVED.has(t.text);
+    const group = indexed ? matchGroup(tokens, open) : null;
     if (!group) {
       out += t.text;
       continue;
