@@ -283,6 +283,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   (`assign` sem efeito) e o `restart` não resolvia. Corrigido no nosso build; o giacjs 1.9
   (`--giacjs`) segue assim. Um teste que falha só na suíte inteira pede olhar o `VARS()`: nome
   vazio ou com bytes soltos é esse tipo de erro.
+- **O `odesolve` do Giac para depois de 1000 passos sem avisar** (sem `curve`, devolve
+  `[t_parado, estado]` no lugar do estado): o `calc_oderun` (`shims/plots.ts`) continua de onde
+  parou e, se o passo encolhe demais (singularidade), diz até onde foi. De dentro de um `proc` o
+  Giac não troca um elemento de uma lista global (`L[k] := v`): refazer a lista.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O

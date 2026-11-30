@@ -125,6 +125,10 @@ Em andamento desde 2026-11-27.
 8. ✅ `tubeplot`, com uma ou várias curvas, `radius` constante ou variando em `t`,
    `numpoints` e `tubepoints` (2026-11-30). Falta: cor como função.
 
+9. ✅ Corrigido (2026-11-30): no `dsolve` numérico o Giac parava depois de 1000 passos sem
+   avisar, e `sol(t)` e os gráficos saíam errados em intervalos longos ou sistemas rígidos
+   (`s(20)` de um oscilador dava 17,04). Numa singularidade sai um erro, e a curva termina ali.
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
 no 3D; `implicitplot3d`; eventos no `dsolve` numérico.
 

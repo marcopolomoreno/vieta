@@ -54,7 +54,8 @@ const DEFINE = `${P}np := 0;
  * calc_f_k, isola as derivadas mais altas e guarda o sistema de 1ª ordem em calc_odes.
  */
 const ODE_DEFINE = `${P}odes := [];
-  ${P}dsnum := proc(eqs, fs, t, ics, listproc) global ${P}odes; local E, j, k, f, m, ord, S, q, H, sol, Y, F, Y0, t0, p, c, v, n, R;
+  ${P}odemem := [];
+  ${P}dsnum := proc(eqs, fs, t, ics, listproc) global ${P}odes, ${P}odemem; local E, j, k, f, m, ord, S, q, H, sol, Y, F, Y0, t0, p, c, v, n, R;
     E := eqs; ord := []; S := [];
     for j from 1 to size(fs) do
       f := fs[j]; m := 0;
@@ -93,6 +94,7 @@ const ODE_DEFINE = `${P}odes := [];
       od
     od;
     ${P}odes := [op(${P}odes), [F, t, Y, t0, Y0, fs, ord]];
+    ${P}odemem := [op(${P}odemem), [t0, Y0]];
     n := size(${P}odes);
     if listproc = 2 then return n fi;
     if listproc = 0 then return expr(cat("(${P}arg)->${P}odeval(", n, ",${P}arg)")) fi;
@@ -108,7 +110,7 @@ const ODE_DEFINE = `${P}odes := [];
   ${P}odeval := proc(k, T) local d, t, r, R, j, i, p, f, x;
     d := ${P}odes[k]; t := d[2]; x := evalf(T);
     if type(x) <> DOM_FLOAT and type(x) <> DOM_INT then error "the argument must be numeric, got " + string(T) fi;
-    if x = d[4] then r := d[5] else r := odesolve(d[1], t = d[4] .. x, d[3], d[5]) fi;
+    r := ${P}odeat(k, x);
     R := [t = x]; p := 0;
     for j from 1 to size(d[6]) do
       f := d[6][j];
@@ -117,13 +119,42 @@ const ODE_DEFINE = `${P}odes := [];
       p := p + d[7][j]
     od;
     R end proc;
-  ${P}odecurve := proc(k, b) local d, t;
-    d := ${P}odes[k]; t := d[2];
-    odesolve(d[1], t = d[4] .. evalf(b), d[3], d[5], curve) end proc;
-  ${P}odeat := proc(k, b) local d, t;
-    d := ${P}odes[k]; t := d[2];
-    if evalf(b) = d[4] then return d[5] fi;
-    odesolve(d[1], t = d[4] .. evalf(b), d[3], d[5]) end proc;
+  ${P}oderun := proc(d, a, y, b, keep) local t, tc, yc, path, block, span, tol, way, count, q, good;
+    t := d[2]; tc := evalf(a); yc := y; path := [[tc, yc]];
+    span := abs(b - tc); tol := 1e-9 * max(1, abs(b));
+    if b >= tc then way := 1 else way := -1 fi;
+    good := 1; count := 0;
+    while good = 1 and way * (b - tc) > tol do
+      block := odesolve(d[1], t = tc .. b, d[3], yc, curve);
+      count := count + 1;
+      q := block[size(block)];
+      if way * (b - q[1]) > tol and (way * (q[1] - tc) <= 1e-7 * span or count >= 1000) then good := 0 fi;
+      if keep = 1 then path := [op(path), op(tail(block))] fi;
+      tc := q[1]; yc := q[2]
+    od;
+    [good, tc, yc, path] end proc;
+  ${P}odecurve := proc(k, b) local d, r;
+    d := ${P}odes[k];
+    r := ${P}oderun(d, d[4], d[5], evalf(b), 1);
+    [r[1], r[4]] end proc;
+  ${P}odeat := proc(k, b) global ${P}odemem; local d, x, q, r, v;
+    d := ${P}odes[k]; x := evalf(b);
+    if x = d[4] then return d[5] fi;
+    q := ${P}odemem[k];
+    # continua do último ponto calculado quando ele está no caminho até x
+    if (q[1] - d[4]) * (x - q[1]) < 0 then q := [d[4], d[5]] fi;
+    if x = q[1] then return q[2] fi;
+    r := ${P}oderun(d, q[1], q[2], x, 0);
+    if r[1] = 0 then
+      if x > d[4] then v := "right" else v := "left" fi;
+      error cat("(in dsolve/numeric) cannot evaluate the solution further ", v, " of ", string(r[2]), ", probably a singularity") fi;
+    # o Giac não troca um elemento de uma lista global de dentro de um proc: refaz a lista
+    q := [];
+    for v from 1 to size(${P}odemem) do
+      if v = k then q := append(q, [x, r[3]]) else q := append(q, ${P}odemem[v]) fi
+    od;
+    ${P}odemem := q;
+    r[3] end proc;
   ${P}odesubs := proc(k, e) local d, t, E, j, i, f, p;
     d := ${P}odes[k]; t := d[2]; E := e; p := 0;
     for j from 1 to size(d[6]) do
@@ -151,7 +182,7 @@ function prefixLocals(code: string, names: string[]): string {
 /** Locais dos auxiliares de amostragem (o Giac tem escopo dinâmico: `s(t)` do usuário veria um local `s`). */
 const SAMPLE_LOCALS = ['kind', 'L', 'R', 'i', 'e', 'v', 'u', 'r', 'k', 'f', 's'];
 
-const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e'];
+const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e', 'a', 'y', 'keep', 'tc', 'yc', 'path', 'block', 'span', 'tol', 'way', 'count', 'good'];
 
 /**
  * Opções cujo valor é uma palavra (`color=red`, `style=point`). No Giac várias dessas palavras

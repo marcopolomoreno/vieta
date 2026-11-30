@@ -755,7 +755,7 @@ function odeId(a: Arg): number | null {
 
 function giacJson(raw: string): unknown {
   try {
-    return JSON.parse(raw.replace(/\bundef\b/g, 'null').replace(/(?<![\w.])\.(\d)/g, '0.$1'));
+    return JSON.parse(raw.replace(/\bundef\b|[-+]?\binfinity\b/g, 'null').replace(/(?<![\w.])\.(\d)/g, '0.$1'));
   } catch {
     throw new PlotError(raw.replace(/^GIAC_ERROR:\s*/, '').replace(/\s+/g, ' ').trim() || 'unable to integrate the ODE');
   }
@@ -770,6 +770,31 @@ interface Trajectory {
   pts: [number, number[]][];
 }
 
+/**
+ * Um sistema rígido ou um intervalo longo dá dezenas de milhares de passos: ficam os pontos que
+ * se afastam do anterior no tempo ou em alguma das funções o bastante para aparecer no desenho.
+ */
+export function thinTrajectory(pts: [number, number[]][], limit = 2000): [number, number[]][] {
+  if (pts.length <= limit) return pts;
+  const reach = (values: number[]) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const v of values) {
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    return hi - lo || 1;
+  };
+  const dt = reach(pts.map((p) => p[0])) / (limit / 2);
+  const dy = pts[0][1].map((_, k) => reach(pts.map((p) => p[1][k])) / (limit / 5));
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [t, y] = pts[i];
+    const [t1, y1] = out[out.length - 1];
+    if (i === pts.length - 1 || Math.abs(t - t1) >= dt || y.some((v, k) => Math.abs(v - y1[k]) >= dy[k])) out.push(pts[i]);
+  }
+  return out;
+}
+
 /** Trajetória do sistema n de dsolve numérico na faixa (ou de t0 a t0+10). */
 function odeTrajectory(id: number, range: Range | undefined, ev: Evaluator): Trajectory & { range: Range } {
   const info = giacJson(ev.giac(`[${P}odes[${id}][4], size(${P}odes[${id}][3])]`)) as [number, number];
@@ -781,13 +806,15 @@ function odeTrajectory(id: number, range: Range | undefined, ev: Evaluator): Tra
   const traj: [number, number[]][] = [];
   const leg = (b: number) => {
     const tol = 1e-9 * Math.max(1, Math.abs(b));
-    const pts = (giacJson(ev.giac(`${P}odecurve(${id},${numText(b)})`)) as [number, number[]][]).filter(([t]) => (b >= t0 ? t <= b + tol : t >= b - tol));
-    // o último passo do RK45 pode parar antes do extremo (ou passar dele): ponto exato no fim
+    const [reached, all] = giacJson(ev.giac(`${P}odecurve(${id},${numText(b)})`)) as [number, [number, number[]][]];
+    // numa singularidade a curva termina onde a integração parou
+    const pts = all.filter(([t, y]) => (b >= t0 ? t <= b + tol : t >= b - tol) && y.every(Number.isFinite));
+    // o último passo do RK45 pode passar do extremo: ponto exato no fim
     const last = pts[pts.length - 1]?.[0];
-    if (last === undefined || Math.abs(last - b) > tol) {
+    if (reached === 1 && (last === undefined || Math.abs(last - b) > tol)) {
       pts.push([b, giacJson(ev.giac(`${P}odeat(${id},${numText(b)})`)) as number[]]);
     }
-    return pts;
+    return thinTrajectory(pts);
   };
   if (r[0] < t0) traj.push(...leg(r[0]).reverse());
   if (r[1] > t0) traj.push(...leg(r[1]).slice(r[0] < t0 ? 1 : 0));
