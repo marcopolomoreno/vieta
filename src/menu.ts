@@ -49,6 +49,7 @@ const ALL = [...FILE, ...INSERT, ...FORMAT, CLEAR, ...EVAL, ...TABS];
 /** Texto do painel "Sobre o Vieta" (o `comments` do Tauri não aparece no macOS, só `credits`). */
 const ABOUT_CREDITS = [
   'Álgebra simbólica em worksheets, sem internet.',
+  'Desenvolvido por Marco Polo Moreno de Souza\ncom o Claude Opus e Sonnet, da Anthropic.',
   'Motor: Giac, de B. Parisse e R. De Graeve.\nUsa GMP, MPFR, KaTeX, three.js e Tauri.',
   'Licença GPL-3.0 ou posterior, sem garantia.',
 ].join('\n\n');
