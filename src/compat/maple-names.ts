@@ -62,6 +62,7 @@ export const MAPLE_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
   ['student', words(STUDENT)],
   ['VectorCalculus', ['Curl', 'Divergence', 'Gradient', 'Jacobian', 'Laplacian']],
   ['DEtools', ['DEplot', 'dfieldplot', 'odeadvisor', 'phaseportrait']],
+  ['orthopoly', ['G', 'H', 'L', 'P', 'T', 'U']],
 ]);
 
 function words(s: string): string[] {

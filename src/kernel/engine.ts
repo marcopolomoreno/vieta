@@ -7,6 +7,7 @@ import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
 import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
+import { assignedNames } from '../compat/loaded';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { SHIM_INDEX } from '../compat/shims';
@@ -80,8 +81,12 @@ export class Engine {
     this.init();
   }
 
+  /** Nomes ligados por `with` (os do orthopoly), do Maple para o Giac. */
+  private readonly loaded = new Map<string, string>();
+
   /** Configuração inicial; repetida depois de `restart`. */
   private init(): void {
+    this.loaded.clear();
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
     for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines, ECHO_DEFINE]) this.giac.caseval(d);
@@ -296,11 +301,22 @@ export class Engine {
         this.push(outputs, { kind: 'error', text: r.error });
         return { code, outcome: 'error', message: r.error };
       }
+      for (const [name, giacName] of r.load ?? []) {
+        // como no Maple, o with toma o nome: um valor antigo da letra se perde
+        this.giac.caseval(`purge(${name})`);
+        this.giac.takeLog();
+        this.loaded.set(name, giacName);
+      }
       if (show && r.result) this.push(outputs, resultOutput(r.result));
       return { code, outcome: 'ok', result: r.result };
     }
 
-    const translated = rewriteIndexed(preprocess(rewriteDitto(code)));
+    // o que a instrução redefine deixa de ser do pacote: uma função (`T(x) := …`) já nela, um
+    // valor (`P := P(2, x)`) depois do lado direito
+    const assigned = this.loaded.size > 0 ? assignedNames(code) : [];
+    for (const a of assigned) if (a.call) this.loaded.delete(a.name);
+    const translated = rewriteIndexed(preprocess(rewriteDitto(code), SHIM_INDEX, this.loaded));
+    for (const a of assigned) this.loaded.delete(a.name);
     // laço ou if terminado em `;`: o resultado de cada instrução do corpo é mostrado no caminho.
     // Só com a sintaxe certa: o que se põe em volta tornaria `k +` uma expressão aceita
     const body = show ? echoBody(translated) : null;

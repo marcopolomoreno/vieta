@@ -23,7 +23,12 @@ export interface Shim {
    * Executa a instrução sem o Giac, quando ela é só esta chamada (`with(plots);`). Recebe os
    * argumentos originais e devolve o resultado em forma linear (vazio = NULL) ou um erro.
    */
-  native?: (args: string[]) => { result: string } | { error: string };
+  native?: (args: string[]) => { result: string; load?: [string, string][] } | { error: string };
+  /**
+   * Nome no Giac de um export que só vale chamado depois de `with(pkg)`, ou escrito `pkg[nome]`
+   * (ver `compat/loaded.ts`).
+   */
+  loaded?: string;
   /** Definições em linguagem Giac, carregadas no início do kernel e depois de `restart`. */
   define?: string;
   /** Testes de ouro: [entrada Maple, saída linear esperada (já no formato do Maple)]. */
@@ -40,6 +45,8 @@ export const HELPER_PREFIX = 'calc_';
 
 /** Auxiliar que desfaz as sequências de um elemento (ver o shim `seq`); também usado pelo `%`. */
 export const UNSEQ = `${HELPER_PREFIX}unseq`;
+/** Recorrência dos polinômios ortogonais; os exports são `calc_orthoP` etc. (`orthopoly.ts`). */
+export const ORTHO = `${HELPER_PREFIX}ortho`;
 /** Cada ramo de um `` `if`(c, a, b) `` vira `calc_branch([…])` (ver o shim em `core.ts`). */
 export const BRANCH = `${HELPER_PREFIX}branch`;
 /** Auxiliar do `add` com um argumento só. */

@@ -3,6 +3,7 @@
  * reescritas de chamadas (`seq(f, v in L)`, `solve` com conjunto de incógnitas).
  */
 import { MAPLE_PACKAGES } from '../maple-names';
+import { loadOrthopoly } from './orthopoly';
 import { matchGroup, skipBlank, tokenize } from '../tokens';
 import { ADDALL, DESUM, HELPER_PREFIX, INERT_SUM, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, SUM_INDEX, UNSEQ, BRANCH } from './types';
 
@@ -182,17 +183,27 @@ export const CORE: Shim[] = [
 
   {
     maple: 'with',
-    // todos os shims já estão ativos; with só responde com a lista do pacote, como o Maple
+    // os shims já estão ativos; with responde com a lista do pacote, como o Maple, e só no
+    // orthopoly há nomes a ligar (`Shim.loaded`)
     native: (args) => {
       const pkg = args[0]?.trim() ?? '';
       const exports = MAPLE_PACKAGES.get(pkg);
       if (!exports) return { error: `Error, (in with) invalid argument, ${pkg}` };
-      if (args.length === 1) return { result: `[${exports.join(', ')}]` };
-      const names = args.slice(1).map((a) => a.trim());
+      const names = args.length === 1 ? exports : args.slice(1).map((a) => a.trim());
       const missing = names.find((n) => !exports.includes(n));
-      return missing ? { error: `Error, (in with) ${missing} is not exported by ${pkg}` } : { result: `[${names.join(', ')}]` };
+      if (missing) return { error: `Error, (in with) ${missing} is not exported by ${pkg}` };
+      return { result: `[${names.join(', ')}]`, ...(pkg === 'orthopoly' ? { load: loadOrthopoly(names) } : {}) };
     },
-    examples: [['with(student, trapezoid);', '[trapezoid]']],
+    examples: [
+      ['with(student, trapezoid);', '[trapezoid]'],
+      ['with(orthopoly);', '[G, H, L, P, T, U]'],
+      // sem with, ou fora da lista pedida, o nome continua sendo do usuário
+      ['P(2, x);', 'P(2,x)'],
+      ['with(orthopoly, T): T(2, x), P(2, x);', '2*x^2-1,P(2,x)'],
+      ['orthopoly[P](2, x), P(2, x);', '3/2*x^2-1/2,P(2,x)'],
+      ['f := orthopoly[P]: f(2, x);', '3/2*x^2-1/2'],
+      ['with(orthopoly): restart: P(2, x);', 'P(2,x)'],
+    ],
   },
 
   {

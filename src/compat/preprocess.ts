@@ -3,14 +3,18 @@
  * Trabalha sobre tokens, então strings, comentários e nomes entre crases ficam intactos, e
  * as trocas valem também dentro de laços e procedimentos.
  */
+import { type LoadedNames, declaredNames } from './loaded';
 import { rewriteLoops } from './loops';
 import { MAPLE_PACKAGES } from './maple-names';
 import { type Shim, SHIM_INDEX, type ShimIndex } from './shims';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
-export function preprocess(code: string, index: ShimIndex = SHIM_INDEX): string {
+/** `loaded`: os nomes que um `with` anterior ligou (ver `loaded.ts`). */
+export function preprocess(code: string, index: ShimIndex = SHIM_INDEX, loaded: LoadedNames = new Map()): string {
   const tokens = rewriteLoops(splitQuotedSequences(tokenize(code)));
-  return rewrite(tokens, 0, tokens.length, index);
+  const visible = new Map(loaded);
+  if (visible.size > 0) for (const name of declaredNames(tokens)) visible.delete(name);
+  return rewrite(tokens, 0, tokens.length, index, visible);
 }
 
 /**
@@ -89,7 +93,7 @@ function splitQuotedSequences(tokens: Token[]): Token[] {
   return out;
 }
 
-function rewrite(tokens: readonly Token[], from: number, to: number, index: ShimIndex): string {
+function rewrite(tokens: readonly Token[], from: number, to: number, index: ShimIndex, visible: LoadedNames): string {
   let out = '';
   for (let i = from; i < to; i++) {
     const t = tokens[i];
@@ -102,6 +106,17 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
     let name = t.text;
     let end = i;
     const q = qualified(tokens, i);
+    const exported = q && index.loaded.get(`${name}[${q.name}]`);
+    if (exported) {
+      out += exported;
+      i = q.end;
+      continue;
+    }
+    const call = visible.get(name);
+    if (call && isCall(tokens, i)) {
+      out += call;
+      continue;
+    }
     if (q && index.byMaple.has(q.name)) [name, end] = [q.name, q.end];
 
     const shim = index.byMaple.get(name);
@@ -113,7 +128,7 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
     const group = shim.call && tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
     if (group) {
       const blank = group.args.length === 1 && skipBlank(tokens, group.args[0][0]) >= group.args[0][1];
-      const args = blank ? [] : group.args.map(([a, b]) => rewrite(tokens, a, b, index));
+      const args = blank ? [] : group.args.map(([a, b]) => rewrite(tokens, a, b, index, visible));
       out += shim.call!(args) ?? `${shim.giac ?? name}(${args.join(',')})`;
       i = group.close;
     } else {
@@ -122,6 +137,12 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
     }
   }
   return out;
+}
+
+/** O nome em `i` é chamado com algum argumento? */
+function isCall(tokens: readonly Token[], i: number): boolean {
+  const open = skipBlank(tokens, i + 1);
+  return tokens[open]?.text === '(' && tokens[skipBlank(tokens, open + 1)]?.text !== ')';
 }
 
 /** `pkg[fn]` com pkg conhecido → { name: fn, end: índice do `]` }. */

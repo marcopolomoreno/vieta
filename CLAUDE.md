@@ -73,8 +73,9 @@ src/
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
                echo.ts ✓ (resultados dentro de laços e if), loops.ts ✓ (formas de laço),
-               printf.ts ✓, history.ts ✓ (% e simplificação automática)
-               shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
+               loaded.ts ✓ (nomes que o with liga), printf.ts ✓, history.ts ✓ (% e simplificação automática)
+               shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student, orthopoly;
+               plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
                mw/xml.ts ✓ + mw/convert.ts ✓ (.mw XML), import.ts ✓ (abre qualquer formato)
@@ -239,6 +240,14 @@ mexer no visual; configuração em `.claude/launch.json`.
   que só avalia o ramo escolhido; o auxiliar deixa um ramo ser sequência ou NULL e impede que um
   `else 0` suma do procedimento exibido (o Giac o omite). Um laço instrumentado com o texto cru
   derrubava o WASM.
+- **`orthopoly`** (`shims/orthopoly.ts`): `G`, `H`, `L`, `P`, `T`, `U` são letras que o usuário
+  usa para outras coisas. Depois de `with(orthopoly)` só as chamadas `P(...)` são traduzidas
+  (`compat/loaded.ts`; atribuir à letra a devolve ao usuário), e `P` sozinho segue sendo um
+  símbolo: no Giac não há "último nome", e um procedimento guardado na letra faria `m*H` mostrar o
+  código dele. Com x decimal a recorrência anda sobre os valores, não sobre os coeficientes.
+- Armadilhas do Giac em `proc`: com um parâmetro só, ele recebe a sequência dos argumentos, mas
+  `f([x])` chega como lista de um elemento (guardar `[x]` numa variável antes); um corpo que começa
+  com `[` é lido como índice da lista de parâmetros; `else 0` some do `if`.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam
