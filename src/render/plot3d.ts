@@ -187,16 +187,21 @@ function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalize
   return objects;
 }
 
+/** Pontos soltos ou linha; um ponto não finito (NaN) interrompe a linha. */
 function lineObject(xyz: number[], color: string, style: 'line' | 'point', norm: ReturnType<typeof normalizer>): THREE.Object3D {
   const pts: number[] = [];
+  let previous: number[] | null = null;
   for (let i = 0; i + 2 < xyz.length; i += 3) {
-    if (![xyz[i], xyz[i + 1], xyz[i + 2]].every(Number.isFinite)) continue;
-    pts.push(...norm(xyz[i], xyz[i + 1], xyz[i + 2]));
+    const finite = [xyz[i], xyz[i + 1], xyz[i + 2]].every(Number.isFinite);
+    const p = finite ? norm(xyz[i], xyz[i + 1], xyz[i + 2]) : null;
+    if (p && style === 'point') pts.push(...p);
+    else if (p && previous) pts.push(...previous, ...p);
+    previous = p;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   if (style === 'point') return new THREE.Points(g, new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, color }));
-  return new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
 }
 
 function camera(orientation: [number, number], aspect: number): THREE.OrthographicCamera {

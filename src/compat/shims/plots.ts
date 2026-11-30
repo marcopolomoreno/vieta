@@ -21,7 +21,7 @@ const COMMANDS: [string, string | undefined][] = [
   ['implicitplot', 'plots'], ['odeplot', 'plots'], ['fieldplot', 'plots'], ['gradplot', 'plots'],
   ['textplot', 'plots'], ['polygonplot', 'plots'], ['logplot', 'plots'], ['semilogplot', 'plots'],
   ['loglogplot', 'plots'], ['spacecurve', 'plots'], ['contourplot', 'plots'], ['densityplot', 'plots'],
-  ['complexplot', 'plots'], ['arrow', 'plots'],
+  ['complexplot', 'plots'], ['arrow', 'plots'], ['contourplot3d', 'plots'],
   ['DEplot', 'DEtools'], ['phaseportrait', 'DEtools'], ['dfieldplot', 'DEtools'],
 ];
 
@@ -235,7 +235,11 @@ const EXAMPLES: Record<string, [string, string][]> = {
   ],
   phaseportrait: [['phaseportrait(diff(y(x),x)=-y(x), y(x), x=0..2, [[0,1]], arrows=NONE);', 'plot2d[line #0000FF (0,1)..(2,0.135)]']],
   dfieldplot: [['dfieldplot(diff(y(x),x)=1, y(x), x=0..1, y=0..1, dirgrid=[1,1]);', 'plot2d[line #FF0000 (0.253,0.253)..(0.673,0.525)]']],
-  contourplot: [['contourplot(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot2d[line #000000 (0,1)..(1,0)]']],
+  contourplot: [['contourplot(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot2d[line #000000 (1,0)..(0,1)]']],
+  contourplot3d: [
+    ['contourplot3d(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot3d[line #000000 (1,0,1)..(0,1,1)]'],
+    ['contourplot3d(x, x=0..1, y=0..1, contours=[0.5], grid=[3,3], filled=true);', 'plot3d[surface 3x3 z=0..1; line #000000 (0.5,0,0.5)..(0.5,1,0.5)]'],
+  ],
 };
 
 export const PLOTS: Shim[] = [

@@ -118,8 +118,12 @@ Em andamento desde 2026-11-27.
 5. ✅ `.app` e `.dmg` sem assinatura (abrir com Ctrl+clique → Abrir na primeira vez).
 6. ✅ Redimensionar o gráfico com o mouse (alça no canto); o tamanho vai para o `.cws` (`size`).
 
+7. ✅ `contourplot3d` (curvas de nível cada uma na sua altura; `filled=true` junta a
+   superfície) e `style=contour`/`patchcontour` no `plot3d` e no `display`, que não desenhavam
+   as curvas (2026-11-30). A junção das curvas de nível não se quebra mais perto de zero.
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
-no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numérico.
+no 3D; `tubeplot`, `implicitplot3d`; eventos no `dsolve` numérico.
 
 ## Depois
 

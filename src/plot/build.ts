@@ -7,6 +7,7 @@ import { HELPER_PREFIX } from '../compat/shims/types';
 import { tokenize } from '../compat/tokens';
 import { type Node, parseGiac } from '../render/giac-parse';
 import { type NumFn, compileNode } from './compile';
+import { joinSegments, surfaceContour } from './geometry';
 import { numText, printNode, substitute } from './print';
 import type { Axes, Curve, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Style3D, Surface, Symbol, Text2D } from './types';
 
@@ -573,7 +574,7 @@ function buildPolygon(pos: Arg[], opts: Options, ev: Evaluator): Plot2D {
 
 // ---------------------------------------------------------------- implícito e curvas de nível
 
-/** Segmentos da curva de nível f = level numa grade (marching squares), separados por NaN. */
+/** Curva de nível f = level numa grade (marching squares), em linhas separadas por NaN. */
 function contourSegments(vals: Float64Array, nx: number, ny: number, xs: number[], ys: number[], level: number): number[] {
   const out: number[] = [];
   const at = (i: number, j: number) => vals[j * nx + i] - level;
@@ -591,51 +592,17 @@ function contourSegments(vals: Float64Array, nx: number, ny: number, xs: number[
         [x0, y0, c[0], x1, y0, c[1]], [x1, y0, c[1], x1, y1, c[2]], [x1, y1, c[2], x0, y1, c[3]], [x0, y1, c[3], x0, y0, c[0]],
       ];
       for (const e of edges) if ((e[2] < 0) !== (e[5] < 0)) pts.push(cross(...e));
-      if (pts.length === 2) out.push(pts[0][0], pts[0][1], pts[1][0], pts[1][1], NaN, NaN);
+      if (pts.length === 2) out.push(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
       else if (pts.length === 4) {
         // sela: decide pelo centro
         const mid = (c[0] + c[1] + c[2] + c[3]) / 4;
         const [a, b, cc, d] = pts;
-        if ((mid < 0) === (c[0] < 0)) out.push(a[0], a[1], d[0], d[1], NaN, NaN, b[0], b[1], cc[0], cc[1], NaN, NaN);
-        else out.push(a[0], a[1], b[0], b[1], NaN, NaN, cc[0], cc[1], d[0], d[1], NaN, NaN);
+        if ((mid < 0) === (c[0] < 0)) out.push(...a, ...d, ...b, ...cc);
+        else out.push(...a, ...b, ...cc, ...d);
       }
     }
   }
-  return joinSegments(out);
-}
-
-/** Junta segmentos soltos (x0,y0,x1,y1,NaN,NaN) em polilinhas, para traços tracejados e leves. */
-function joinSegments(segs: number[]): number[] {
-  const list: [number, number, number, number][] = [];
-  for (let i = 0; i + 3 < segs.length; i += 6) list.push([segs[i], segs[i + 1], segs[i + 2], segs[i + 3]]);
-  if (list.length === 0) return [];
-  const key = (x: number, y: number) => `${x.toPrecision(9)},${y.toPrecision(9)}`;
-  const ends = new Map<string, number[]>();
-  list.forEach((s, k) => {
-    for (const e of [key(s[0], s[1]), key(s[2], s[3])]) (ends.get(e) ?? ends.set(e, []).get(e)!).push(k);
-  });
-  const used = new Uint8Array(list.length);
-  const out: number[] = [];
-  for (let k = 0; k < list.length; k++) {
-    if (used[k]) continue;
-    used[k] = 1;
-    const line: [number, number][] = [[list[k][0], list[k][1]], [list[k][2], list[k][3]]];
-    for (const dir of [1, 0]) {
-      for (;;) {
-        const tip = dir ? line[line.length - 1] : line[0];
-        const next = (ends.get(key(tip[0], tip[1])) ?? []).find((m) => !used[m]);
-        if (next === undefined) break;
-        used[next] = 1;
-        const s = list[next];
-        const other: [number, number] = key(s[0], s[1]) === key(tip[0], tip[1]) ? [s[2], s[3]] : [s[0], s[1]];
-        if (dir) line.push(other);
-        else line.unshift(other);
-      }
-    }
-    for (const [x, y] of line) out.push(x, y);
-    out.push(NaN, NaN);
-  }
-  return out;
+  return joinSegments(out, 2);
 }
 
 function grid2(opts: Options, ev: Evaluator, dflt: number): [number, number] {
@@ -1093,14 +1060,47 @@ function applyFrame3D(p: Plot3D, opts: Options, ev: Evaluator): void {
     if (b && isRange(b)) p.view.y = anyRange(b, ev);
     if (c && isRange(c)) p.view.z = anyRange(c, ev);
   } else if (view && isRange(view)) p.view.z = anyRange(view, ev);
+  if (st === 'contour' || st === 'patchcontour') addContours(p, opts, ev, st === 'contour');
 }
 
-function buildPlot3D(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
+/**
+ * Curvas de nível sobre as superfícies, na altura de cada nível (`contours=` número ou lista).
+ * `colored`: cor pela altura (ou `color=`); senão pretas, sobre a superfície pintada.
+ */
+function addContours(p: Plot3D, opts: Options, ev: Evaluator, colored: boolean): void {
+  let lo = Infinity, hi = -Infinity;
+  for (const s of p.surfaces) {
+    for (let i = 2; i < s.xyz.length; i += 3) {
+      const z = s.xyz[i];
+      if (!Number.isFinite(z)) continue;
+      if (z < lo) lo = z;
+      if (z > hi) hi = z;
+    }
+  }
+  if (!(lo <= hi)) return;
+  const c = opts.get('contours');
+  let levels: number[];
+  if (c?.t === 'list') levels = c.items.map((i) => ev.number(i));
+  else {
+    const k = c ? Math.max(1, Math.round(ev.number(c))) : 10;
+    levels = Array.from({ length: k }, (_, i) => lo + ((hi - lo) * (i + 1)) / (k + 1));
+  }
+  const colors = colorList(opts, ev);
+  const thickness = opts.has('thickness') ? ev.number(opts.get('thickness')!) : 0;
+  levels.forEach((level, k) => {
+    const xyz = p.surfaces.flatMap((s) => surfaceContour(s, level));
+    if (xyz.length === 0) return;
+    const color = !colored ? '#000000' : colors ? colors[k % colors.length] : hsv((0.7 * (1 - (level - lo) / (hi - lo || 1))) % 1, 1, 0.85);
+    p.lines.push({ xyz, color, thickness, style: 'line' });
+  });
+}
+
+function buildPlot3D(pos: Arg[], opts: Options, ev: Evaluator, points = 25): Plot3D {
   const p = emptyPlot3D();
   const n = pos[0]?.node;
   const ur = namedRange(pos[1]?.node);
   const vr = namedRange(pos[2]?.node);
-  const [nu, nv] = grid2(opts, ev, 25);
+  const [nu, nv] = grid2(opts, ev, points);
   const color = colorList(opts, ev);
   const coords = opts.word('coords');
   const surfaces: Surface[] = [];
@@ -1145,6 +1145,23 @@ function buildPlot3D(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
   }
   p.surfaces = surfaces;
   applyFrame3D(p, opts, ev);
+  return p;
+}
+
+/**
+ * contourplot3d: só as curvas de nível, cada uma na sua altura. Com `filled=true` ou
+ * `style=patchcontour` a superfície vai junto; outro `style` desenha como o plot3d.
+ */
+function buildContourplot3D(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
+  const p = buildPlot3D(pos, opts, ev, 49); // grade mais fina: as curvas saem lisas
+  const style = opts.word('style');
+  const filled = opts.bool('filled') === true;
+  if (style === undefined) addContours(p, opts, ev, !filled);
+  if (style === undefined && filled) p.style = 'patchcontour';
+  else if (style === undefined || style === 'contour') {
+    p.surfaces = [];
+    p.style = 'patch';
+  }
   return p;
 }
 
@@ -1334,6 +1351,7 @@ function buildKind(kind: string, args: Arg[], _ctx: { insequence: boolean }, ev:
     case 'odeplot': return one(buildOdeplot(pos, opts, ev));
     case 'plot3d': return one(buildPlot3D(pos, opts, ev));
     case 'spacecurve': return one(buildSpacecurve(pos, opts, ev));
+    case 'contourplot3d': return one(buildContourplot3D(pos, opts, ev));
     case 'pointplot3d': return one(buildPointplot3D(pos, opts, ev));
     case 'display':
     case 'display3d':

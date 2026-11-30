@@ -39,6 +39,7 @@ function frame(f: PlotFrame): string {
     const pts = finitePairs(l.xyz, 3);
     parts.push(`${l.style} ${l.color} (${pts[0]?.map(r).join(',')})..(${pts[pts.length - 1]?.map(r).join(',')})`);
   }
+  if (parts.length > 6) return `plot3d[${parts.slice(0, 2).join('; ')}; ... +${parts.length - 2}]`;
   return `plot3d[${parts.join('; ')}]`;
 }
 
