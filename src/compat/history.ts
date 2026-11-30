@@ -6,7 +6,7 @@
  * vira `calc_unseq(calc_h1)`: um resultado só sai como ele é, vários como sequência.
  */
 import { HELPER_PREFIX as P, UNSEQ } from './shims/types';
-import { detokenize, skipBlank, tokenize, type Token } from './tokens';
+import { detokenize, matchGroup, skipBlank, tokenize, type Token } from './tokens';
 
 /**
  * Guarda `V` (lista com o resultado) no histórico se não for vazia e devolve o resultado em
@@ -55,6 +55,18 @@ export function selfUnassigned(code: string): string[] | null {
     names.push(left.text);
   }
   return names;
+}
+
+/** A instrução é só um `ifactor(...)`, atribuído ou não? O produto não pode ser reavaliado. */
+export function isFactorization(code: string): boolean {
+  const tokens = tokenize(code);
+  let i = skipBlank(tokens, 0);
+  const next = skipBlank(tokens, i + 1);
+  if (tokens[i]?.kind === 'name' && tokens[next]?.text === ':=') i = skipBlank(tokens, next + 1);
+  if (tokens[i]?.text !== 'ifactor') return false;
+  const open = skipBlank(tokens, i + 1);
+  const call = tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
+  return call !== null && skipBlank(tokens, call.close + 1) >= tokens.length;
 }
 
 /** Palavras reservadas antes de um `(`, que então não é uma chamada. */

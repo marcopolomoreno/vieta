@@ -6,7 +6,7 @@
 import { bracketError } from '../compat/brackets';
 import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
-import { HISTORY_DEFINE, isQuoted, rewriteDitto, selfUnassigned } from '../compat/history';
+import { HISTORY_DEFINE, isFactorization, isQuoted, rewriteDitto, selfUnassigned } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
 import { assignedNames } from '../compat/loaded';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
@@ -17,6 +17,7 @@ import { describeAssumption } from '../compat/shims/assume';
 import { type Emitted, type FileWrite, emitReader, fileText, parseEmitted } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
+import { showFactors } from '../render/factors';
 import { parseGiac } from '../render/giac-parse';
 import { giacToLatex } from '../render/maple-latex';
 import { PlotError, buildPlot } from '../plot/build';
@@ -380,10 +381,16 @@ export class Engine {
     const value = kept ? '' : write ? `${HELPER_PREFIX}val` : 'ans()';
     this.giac.caseval(`${HELPER_PREFIX}hnew := [${value}]`);
     const want = show || tracing ? 1 : 0;
-    const quoted = value === 'ans()' && !this.oneLevel && isQuoted(translated);
-    const pushed = unquote(
-      this.giac.caseval(quoted ? this.quotedPush(want) : `${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${want})`),
-    );
+    // resultados que não podem ser reavaliados: entre aspas, e o produto do ifactor
+    const own = value === 'ans()' && !this.oneLevel;
+    const factored = own && isFactorization(translated);
+    const quoted = own && !factored && isQuoted(translated);
+    const push = factored
+      ? `${HELPER_PREFIX}hquote(0, ${want})`
+      : quoted
+        ? this.quotedPush(want)
+        : `${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${want})`;
+    const pushed = unquote(this.giac.caseval(push));
     const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
     this.giac.takeLog();
     const plotError = this.collectPrinted(outputs);
@@ -409,7 +416,15 @@ export class Engine {
       : unassigned
         ? unassigned.map((n) => postprocess(n)).join(', ')
         : ASSIGNMENT.exec(code)?.[1];
-    this.push(outputs, resultOutput(text, lhs));
+    const factors = factored ? showFactors(text) : null;
+    if (factors) {
+      const shown = factors.latex;
+      this.push(outputs, {
+        kind: 'math',
+        latex: lhs ? `${giacToLatex(lhs)}\\mathrel{:=}${shown}` : shown,
+        text: lhs ? `${lhs} := ${factors.text}` : factors.text,
+      });
+    } else this.push(outputs, resultOutput(text, lhs));
     return { ...base, result: text };
   }
 

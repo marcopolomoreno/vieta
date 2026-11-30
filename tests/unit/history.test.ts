@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { isQuoted, rewriteDitto, selfUnassigned } from '../../src/compat/history';
+import { isFactorization, isQuoted, rewriteDitto, selfUnassigned } from '../../src/compat/history';
+import { showFactors } from '../../src/render/factors';
 import { Engine } from '../../src/kernel/engine';
 import { loadGiacNode } from '../helpers/giac-node';
 
@@ -36,6 +37,22 @@ describe('aspas de não-avaliação', () => {
     expect(selfUnassigned("a, b := 'a', 'b'")).toEqual(['a', 'b']);
     for (const code of ["x := 'y'", "x := 'x' + 1", "a, b := 'b', 'a'", "x := x", "a[1] := 'a'", "x = 'x'", "x := 'x', 'y'"])
       expect(selfUnassigned(code)).toBeNull();
+  });
+});
+
+describe('ifactor', () => {
+  it('só quando a instrução é o próprio ifactor', () => {
+    for (const code of ['ifactor(360)', 'a := ifactor(n!)', ' ifactor( f(2) )']) expect(isFactorization(code)).toBe(true);
+    for (const code of ['expand(ifactor(8))', 'ifactor(8)+1', 'factor(x^2-1)', 'ifactors(8)', 'ifactor']) expect(isFactorization(code)).toBe(false);
+  });
+
+  it('mostra cada fator entre parênteses', () => {
+    expect(showFactors('2^3*3^2*5')).toEqual({
+      text: '(2)^3*(3)^2*(5)',
+      latex: '\\left(2\\right)^{3}\\,\\left(3\\right)^{2}\\,\\left(5\\right)',
+    });
+    expect(showFactors('-97')?.text).toBe('-(97)');
+    for (const other of ['1', '0', '-1', 'x', '2*x']) expect(showFactors(other)).toBeNull();
   });
 });
 
@@ -89,6 +106,16 @@ describe('histórico e simplificação automática (Giac real)', () => {
     expect(texts("x := 5: x := 'x'; x^2; x := 'x';")).toEqual(['x := x', 'x^2', 'x := x']);
     expect(texts("p := 1: q := 2: p, q := 'p', 'q'; p+q;")).toEqual(['p, q := p,q', 'p+q']);
     expect(texts("Gamma := 2: Gamma := 'Gamma'; Gamma;")).toEqual(['Gamma := Gamma', 'Gamma']);
+  });
+
+  it('ifactor aparece fatorado, e o expand multiplica de volta', () => {
+    engine.evaluate('restart;');
+    expect(texts('ifactor(360); expand(%); n := ifactor(2^64+1); ifactor(1);')).toEqual([
+      '(2)^3*(3)^2*(5)',
+      '360',
+      'n := (274177)*(67280421310721)',
+      '1',
+    ]);
   });
 
   it('restart limpa o histórico', () => {

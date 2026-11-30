@@ -87,7 +87,7 @@ Prioridade 3: fidelidade da worksheet
     com os tipos do Maple (`positive`, `posint`, `RealRange`…) (2026-11-30). Falta: o til em
     `a~`, `assuming`, e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
-13. Saída: `ifactor` como `(274177) (67280421310721)`; ✅ `Int`/`Sum`/`Product` inertes (com `value` e
+13. Saída: ✅ `ifactor` como `(274177) (67280421310721)` (2026-11-30); ✅ `Int`/`Sum`/`Product` inertes (com `value` e
     `evalf`); ordem dos termos;
     aviso "using implicit multiplication" traduzido.
 14. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) para a Fase 4.
