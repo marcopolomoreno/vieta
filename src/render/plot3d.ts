@@ -125,15 +125,16 @@ type Lights = LightSet | 'flat' | null;
 
 function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalizer>, box: Box3, lights: Lights): THREE.Object3D[] {
   const { nu, nv, xyz } = s;
-  const pos = new Float32Array(nu * nv * 3);
-  const col = new Float32Array(nu * nv * 3);
+  const count = s.tri ? xyz.length / 3 : nu * nv;
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
   const c = new THREE.Color();
   const fixed = s.color ? new THREE.Color(s.color) : null;
   // com luzes e sem shading nem color, a superfície branca mostra a cor das luzes
   const shading = s.shading ?? (lights && lights !== 'flat' ? 'none' : 'zhue');
   const within = (v: number, r: Range) => (v - r[0]) / (r[1] - r[0] || 1);
-  const ok = new Uint8Array(nu * nv);
-  for (let k = 0; k < nu * nv; k++) {
+  const ok = new Uint8Array(count);
+  for (let k = 0; k < count; k++) {
     const x = xyz[3 * k], y = xyz[3 * k + 1], z = xyz[3 * k + 2];
     ok[k] = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? 1 : 0;
     const p = ok[k] ? norm(x, y, z) : [0, 0, 0];
@@ -144,7 +145,8 @@ function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalize
   const objects: THREE.Object3D[] = [];
   const style = f.style;
   if (style === 'patch' || style === 'patchnogrid' || style === 'hidden' || style === 'patchcontour') {
-    const idx: number[] = [];
+    // malha solta (implicitplot3d) ou os dois triângulos de cada célula da grade
+    const idx: number[] = s.tri ? [...s.tri] : [];
     for (let i = 0; i + 1 < nu; i++) for (let j = 0; j + 1 < nv; j++) {
       const a = i * nv + j, b = (i + 1) * nv + j, cc = (i + 1) * nv + j + 1, d = i * nv + j + 1;
       if (ok[a] && ok[b] && ok[cc]) idx.push(a, b, cc);
@@ -174,6 +176,8 @@ function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalize
       if (black) segCol.push(0, 0, 0, 0, 0, 0);
       else segCol.push(col[3 * a], col[3 * a + 1], col[3 * a + 2], col[3 * b], col[3 * b + 1], col[3 * b + 2]);
     };
+    const edges = s.edges ?? [];
+    for (let k = 0; k + 1 < edges.length; k += 2) push(edges[k], edges[k + 1]);
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
       if (i + 1 < nu) push(i * nv + j, (i + 1) * nv + j);
       if (j + 1 < nv) push(i * nv + j, i * nv + j + 1);
@@ -266,7 +270,8 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientatio
 
 /** Luzes pedidas pelo gráfico, paradas em relação a ele (com intensidade π a cor sai como foi dada). */
 function sceneLights({ ambient, lights }: LightSet): THREE.Light[] {
-  const color = (rgb: number[]) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2]);
+  // lidas como cores de tela: como valores lineares tudo saía quase branco
+  const color = (rgb: number[]) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
   const directed = lights.map(([phi, theta, ...rgb]) => {
     const [p, t] = [phi, theta].map((d) => (d * Math.PI) / 180);
     const light = new THREE.DirectionalLight(color(rgb), Math.PI);
