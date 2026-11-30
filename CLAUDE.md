@@ -72,6 +72,7 @@ src/
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
                tokens.ts ✓, preprocess.ts ✓, postprocess.ts ✓, indexed.ts ✓ (W[ab] simbólico),
+               echo.ts ✓ (resultados dentro de laços e if),
                printf.ts ✓, history.ts ✓ (% e simplificação automática)
                shims/ ✓ types, core, io (printf/ExportMatrix), dsolve, linalg, student; plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
@@ -224,6 +225,12 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **`Int`/`Sum` do Giac não são inertes**: são `int`/`sum` adiados, que se calculam na avaliação
   seguinte (o `calc_simp` reavalia). Por isso `Int`, `Sum` e `Product` viram `Int__` etc. (nomes
   que o Giac não conhece); `value` e `evalf` trocam pelo texto (`subs` não troca nome de função).
+- **Resultados dentro de laços e `if`** (`compat/echo.ts`): como no Maple com `printlevel` 1,
+  o terminador de fora decide e só o primeiro nível aparece (`printlevel` não é lido). Cada
+  instrução do corpo ganha uma chamada a `calc_echo`. A expressão vai primeiro, sozinha, para
+  `calc_ev`: dentro de `[...]` o Giac transforma um erro em valor e o laço seguiria. E a sintaxe
+  é conferida dentro de um `if` falso, porque entre parênteses o Giac aceita `(k +)`.
+  O Giac não entende `to n do`, `from a do` nem `do` sozinho, e lê `` `if`(…) `` como texto.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam

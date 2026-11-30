@@ -3,6 +3,7 @@
  * no comportamento do Maple 6. Não conhece DOM nem worker: roda igual no Web Worker
  * do app e em Node (testes e relatório headless).
  */
+import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
 import { HISTORY_DEFINE, rewriteDitto } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
@@ -83,7 +84,7 @@ export class Engine {
   private init(): void {
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
-    for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines]) this.giac.caseval(d);
+    for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines, ECHO_DEFINE]) this.giac.caseval(d);
     const [a, b] = [`${HELPER_PREFIX}lv1`, `${HELPER_PREFIX}lv2`];
     this.giac.caseval(`${a} := ${b}`);
     this.giac.caseval(`${b} := 1`);
@@ -205,6 +206,15 @@ export class Engine {
       return null;
     }
     this.flushPrintf(outputs);
+    if (e.kind === 'show') {
+      // ["show", nome (vazio numa expressão), lista com o valor]
+      const [name, value] = e.args;
+      const text = postprocess(value.text.replace(/^\[([^]*)\]$/, '$1'));
+      const plot = this.plotNamed(text);
+      if (plot) outputs.push({ kind: 'plot', plot });
+      else if (text !== '' && text !== 'NULL') outputs.push(resultOutput(text, postprocess(name.text) || undefined));
+      return null;
+    }
     if (e.kind === 'file') {
       const [path, delim, ...rows] = e.args;
       const text = fileText(rows.map((r) => r.text), delim?.text ?? '\t');
@@ -291,9 +301,14 @@ export class Engine {
     }
 
     const translated = rewriteIndexed(preprocess(rewriteDitto(code)));
+    // laço ou if terminado em `;`: o resultado de cada instrução do corpo é mostrado no caminho.
+    // Só com a sintaxe certa: o que se põe em volta tornaria `k +` uma expressão aceita
+    const body = show ? echoBody(translated) : null;
+    const echoed = body !== null && this.parses(translated) && this.parses(body) ? body : null;
     // Giac 1.9: o caseval avalia um nível só; eval(...) em volta e no lado direito (ver oneLevel)
     const inner = this.oneLevel ? evalAssignedValue(translated) : translated;
-    let raw = this.giac.caseval(this.oneLevel ? `eval(${inner})` : inner);
+    const run = echoed ?? inner;
+    let raw = this.giac.caseval(this.oneLevel ? `eval(${run})` : run);
     let log = this.giac.takeLog();
 
     let detected = detectError(raw, log, terminator!);
@@ -317,7 +332,10 @@ export class Engine {
     // (em duas chamadas: calc_hpush([ans()]) derruba o Giac quando o resultado é NULL)
     // Numa atribuição indexada o resultado é o valor atribuído, não a tabela que o Giac devolve
     const write = indexedWrite(translated);
-    this.giac.caseval(`${HELPER_PREFIX}hnew := [${write ? `${HELPER_PREFIX}val` : 'ans()'}]`);
+    // num laço que mostrou o corpo, o `%` já foi guardado a cada instrução
+    const kept = echoed !== null && echoed !== translated;
+    const value = kept ? '' : write ? `${HELPER_PREFIX}val` : 'ans()';
+    this.giac.caseval(`${HELPER_PREFIX}hnew := [${value}]`);
     const pushed = unquote(this.giac.caseval(`${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${show || tracing ? 1 : 0})`));
     const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
     this.giac.takeLog();
@@ -327,7 +345,8 @@ export class Engine {
       return { code, outcome: 'error', message: plotError };
     }
     for (const w of warned) this.push(outputs, { kind: 'warning', text: w });
-    if (!show || text === 'NULL' || text === '') return text ? { ...base, result: text } : base;
+    // de um laço ou if só aparece o que o corpo mostrou, nada ao final
+    if (!show || echoed !== null || text === 'NULL' || text === '') return text ? { ...base, result: text } : base;
 
     if (PLOT_RESULT.test(text)) {
       const plot = this.plotNamed(text);
@@ -341,6 +360,12 @@ export class Engine {
     const lhs = write ? this.writeTarget(write) : ASSIGNMENT.exec(code)?.[1];
     this.push(outputs, resultOutput(text, lhs));
     return { ...base, result: text };
+  }
+
+  /** O Giac lê o código sem erro de sintaxe? Dentro de um `if` falso nada é executado. */
+  private parses(code: string): boolean {
+    this.giac.caseval(`if 1=0 then ${code} fi`);
+    return !this.giac.takeLog().some((l) => /syntax error/.test(l));
   }
 
   /** Lado esquerdo de uma atribuição indexada, com o índice já calculado (`a[i]` → `a[2]`). */
