@@ -1,10 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Output } from '../../src/kernel/engine';
-import { joinSegments, surfaceContour } from '../../src/plot/geometry';
+import { type Vec3, joinSegments, surfaceContour, tubeSurface } from '../../src/plot/geometry';
 import type { Plot3D, Surface } from '../../src/plot/types';
 import { loadGiacNode } from '../helpers/giac-node';
-
-type Vec3 = [number, number, number];
 
 /** Pontos finitos de uma lista plana x, y, z. */
 function points(xyz: number[]): Vec3[] {
@@ -50,7 +48,41 @@ describe('curvas de nível sobre uma superfície', () => {
   });
 });
 
-describe('estilos de contorno no Giac real', () => {
+describe('tubo', () => {
+  const circle = (n: number) => Array.from({ length: n }, (_, i): Vec3 => {
+    const t = (2 * Math.PI * i) / (n - 1);
+    return [2 * Math.cos(t), 2 * Math.sin(t), 0.3 * Math.sin(3 * t)];
+  });
+  const slope = (n: number) => Array.from({ length: n }, (_, i): Vec3 => {
+    const t = (2 * Math.PI * i) / (n - 1);
+    return [-2 * Math.sin(t), 2 * Math.cos(t), 0.9 * Math.cos(3 * t)];
+  });
+
+  it('cada anel fica à distância do raio e perpendicular à curva', () => {
+    const path = circle(30), tangents = slope(30);
+    const s = tubeSurface(path, tangents, path.map(() => 0.25), 8);
+    expect([s.nu, s.nv]).toEqual([30, 9]);
+    points(s.xyz).forEach((p, k) => {
+      const i = Math.floor(k / 9);
+      const d = p.map((v, c) => v - path[i][c]);
+      expect(Math.hypot(...d)).toBeCloseTo(0.25, 10);
+      expect(d.reduce((sum, v, c) => sum + v * tangents[i][c], 0)).toBeCloseTo(0, 10);
+    });
+  });
+
+  it('numa curva fechada as duas pontas coincidem vértice a vértice', () => {
+    const path = circle(60);
+    const ps = points(tubeSurface(path, slope(60), path.map(() => 0.2), 6).xyz);
+    for (let j = 0; j < 7; j++) ps[j].forEach((v, c) => expect(ps[59 * 7 + j][c]).toBeCloseTo(v, 8));
+  });
+
+  it('um trecho parado (tangente nula) usa a direção anterior', () => {
+    const s = tubeSurface([[0, 0, 0], [0, 0, 1], [0, 0, 1]], [[0, 0, 1], [0, 0, 1], [0, 0, 0]], [1, 1, 1], 4);
+    expect(points(s.xyz)).toHaveLength(15);
+  });
+});
+
+describe('estilos de contorno e tubos no Giac real', () => {
   let engine: Engine;
   beforeAll(async () => {
     engine = new Engine(await loadGiacNode());
@@ -77,5 +109,13 @@ describe('estilos de contorno no Giac real', () => {
   it('contourplot3d junta-se a uma superfície no display', () => {
     const f = frame('display(plot3d(0, x=0..1, y=0..1), contourplot3d(x+y, x=0..1, y=0..1, contours=4));');
     expect([f.style, f.surfaces.length, f.lines.length]).toEqual(['patch', 1, 4]);
+  });
+
+  it('tubeplot com raio variável e cor por curva', () => {
+    const f = frame('tubeplot([0, 0, t], t=0..1, radius=t, numpoints=5, tubepoints=6, color=red);');
+    expect(f.surfaces[0].color).toBe('#FF0000');
+    const last = points(f.surfaces[0].xyz).at(-1)!;
+    expect(Math.hypot(last[0], last[1])).toBeCloseTo(1, 5);
+    expect(frame('tubeplot({[t, 0, 0], [0, t, 0]}, t=0..1, color=[red, blue]);').surfaces.map((s) => s.color)).toHaveLength(2);
   });
 });

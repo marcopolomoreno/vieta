@@ -1,8 +1,10 @@
 /**
- * Geometria dos gráficos, sem Giac nem desenho: junta segmentos de curvas de nível e corta
- * superfícies em grade por planos z = c.
+ * Geometria dos gráficos, sem Giac nem desenho: junta segmentos de curvas de nível, corta
+ * superfícies em grade por planos z = c e monta tubos em volta de curvas.
  */
 import type { Surface } from './types';
+
+export type Vec3 = [number, number, number];
 
 /**
  * Junta segmentos soltos em polilinhas (para traços tracejados e leves). `segs` traz os dois
@@ -82,4 +84,58 @@ export function surfaceContour({ nu, nv, xyz }: Surface, level: number): number[
     }
   }
   return joinSegments(segs, 3);
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const mix = (a: Vec3, s: number, b: Vec3, t: number): Vec3 => [s * a[0] + t * b[0], s * a[1] + t * b[1], s * a[2] + t * b[2]];
+
+function unit(a: Vec3): Vec3 | null {
+  const n = Math.hypot(...a);
+  return n > 1e-12 && Number.isFinite(n) ? [a[0] / n, a[1] / n, a[2] / n] : null;
+}
+
+/** A parte de `n` perpendicular a `t`; sem ela, a do eixo menos alinhado com `t`. */
+function perpendicular(t: Vec3, n?: Vec3): Vec3 {
+  const kept = n && unit(mix(n, 1, t, -dot(n, t)));
+  if (kept) return kept;
+  const k = [0, 1, 2].reduce((best, i) => (Math.abs(t[i]) < Math.abs(t[best]) ? i : best), 0);
+  const axis: Vec3 = [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];
+  return unit(mix(axis, 1, t, -t[k]))!;
+}
+
+/**
+ * Tubo em volta de uma curva: um anel de `sides` lados e raio `radii[i]` em cada ponto. O
+ * referencial é carregado de um ponto ao seguinte sem girar em torno da curva (não torce como
+ * o de Frenet); numa curva fechada a sobra de rotação é distribuída para as pontas coincidirem.
+ */
+export function tubeSurface(points: readonly Vec3[], tangents: readonly Vec3[], radii: readonly number[], sides: number): Surface {
+  const ts: Vec3[] = [];
+  const ns: Vec3[] = [];
+  let t: Vec3 = [1, 0, 0];
+  let n: Vec3 | undefined;
+  for (const d of tangents) {
+    t = unit(d) ?? t;
+    n = perpendicular(t, n);
+    ts.push(t);
+    ns.push(n);
+  }
+  const last = points.length - 1;
+  let twist = 0;
+  if (last > 1) {
+    const reach = Math.max(1e-12, ...points.map((p) => Math.hypot(...mix(p, 1, points[0], -1))).filter(Number.isFinite));
+    const closed = Math.hypot(...mix(points[last], 1, points[0], -1)) < 1e-6 * reach && dot(ts[last], ts[0]) > 0.999;
+    if (closed) twist = Math.atan2(dot(cross(ns[last], ns[0]), ts[0]), dot(ns[last], ns[0]));
+  }
+  const xyz: number[] = [];
+  points.forEach((p, i) => {
+    const turn = last > 0 ? (twist * i) / last : 0;
+    const side = cross(ts[i], ns[i]);
+    for (let j = 0; j <= sides; j++) {
+      const a = turn + (2 * Math.PI * (j % sides)) / sides;
+      const offset = mix(ns[i], Math.cos(a), side, Math.sin(a));
+      xyz.push(...mix(p, 1, offset, radii[i]));
+    }
+  });
+  return { nu: points.length, nv: sides + 1, xyz };
 }

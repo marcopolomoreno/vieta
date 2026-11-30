@@ -21,7 +21,7 @@ const COMMANDS: [string, string | undefined][] = [
   ['implicitplot', 'plots'], ['odeplot', 'plots'], ['fieldplot', 'plots'], ['gradplot', 'plots'],
   ['textplot', 'plots'], ['polygonplot', 'plots'], ['logplot', 'plots'], ['semilogplot', 'plots'],
   ['loglogplot', 'plots'], ['spacecurve', 'plots'], ['contourplot', 'plots'], ['densityplot', 'plots'],
-  ['complexplot', 'plots'], ['arrow', 'plots'], ['contourplot3d', 'plots'],
+  ['complexplot', 'plots'], ['arrow', 'plots'], ['contourplot3d', 'plots'], ['tubeplot', 'plots'],
   ['DEplot', 'DEtools'], ['phaseportrait', 'DEtools'], ['dfieldplot', 'DEtools'],
 ];
 
@@ -239,6 +239,10 @@ const EXAMPLES: Record<string, [string, string][]> = {
   contourplot3d: [
     ['contourplot3d(x+y, x=0..1, y=0..1, contours=[1], color=black);', 'plot3d[line #000000 (1,0,1)..(0,1,1)]'],
     ['contourplot3d(x, x=0..1, y=0..1, contours=[0.5], grid=[3,3], filled=true);', 'plot3d[surface 3x3 z=0..1; line #000000 (0.5,0,0.5)..(0.5,1,0.5)]'],
+  ],
+  tubeplot: [
+    ['tubeplot([t, 0, 0], t=0..1, radius=0.5, numpoints=3, tubepoints=4);', 'plot3d[surface 3x5 z=-0.5..0.5]'],
+    ['tubeplot({[cos(t), sin(t), 0, t=0..2*Pi, radius=0.1], [0, 0, t, t=0..1]}, tubepoints=8);', 'plot3d[surface 50x9 z=-0.1..0.1; surface 50x9 z=0..1]'],
   ],
 };
 

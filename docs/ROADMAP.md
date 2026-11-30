@@ -122,8 +122,11 @@ Em andamento desde 2026-11-27.
    superfície) e `style=contour`/`patchcontour` no `plot3d` e no `display`, que não desenhavam
    as curvas (2026-11-30). A junção das curvas de nível não se quebra mais perto de zero.
 
+8. ✅ `tubeplot`, com uma ou várias curvas, `radius` constante ou variando em `t`,
+   `numpoints` e `tubepoints` (2026-11-30). Falta: cor como função.
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
-no 3D; `tubeplot`, `implicitplot3d`; eventos no `dsolve` numérico.
+no 3D; `implicitplot3d`; eventos no `dsolve` numérico.
 
 ## Depois
 

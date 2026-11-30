@@ -7,7 +7,7 @@ import { HELPER_PREFIX } from '../compat/shims/types';
 import { tokenize } from '../compat/tokens';
 import { type Node, parseGiac } from '../render/giac-parse';
 import { type NumFn, compileNode } from './compile';
-import { joinSegments, surfaceContour } from './geometry';
+import { type Vec3, joinSegments, surfaceContour, tubeSurface } from './geometry';
 import { numText, printNode, substitute } from './print';
 import type { Axes, Curve, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Style3D, Surface, Symbol, Text2D } from './types';
 
@@ -51,6 +51,7 @@ const OPTION_NAMES = new Set([
   'ambientlight', 'projection', 'resolution', 'adaptive', 'sample', 'align', 'transparency', 'caption',
   'size', 'method', 'stepsize', 'maxfun', 'refine', 'background', 'axis', 'colorscheme', 'glossiness',
   'linecolor', 'dirgrid', 'arrowsize', 'smartview', 'useunits', 'legendstyle', 'scene', 'animatecurves',
+  'radius', 'tubepoints',
 ]);
 
 class Options {
@@ -1165,6 +1166,54 @@ function buildContourplot3D(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
   return p;
 }
 
+/**
+ * tubeplot([x, y, z], t=a..b, radius=r) ou vários: tubeplot({[x, y, z, t=a..b, radius=r], ...}).
+ * O que vier dentro da lista de uma curva vale só para ela.
+ */
+function buildTubeplot(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
+  const p = emptyPlot3D();
+  const first = pos[0]?.node;
+  if (first?.t !== 'list' && first?.t !== 'set') throw new PlotError('expecting a space curve [x, y, z]');
+  const curves = first.items.every((i) => i.t === 'list') ? first.items : [first];
+  const colors = colorList(opts, ev);
+  p.surfaces = curves.map((curve, k) => {
+    if (curve.t !== 'list' || curve.items.length < 3) throw new PlotError('expecting a space curve [x, y, z]');
+    const local = new Options(curve.items.slice(3));
+    const option = (name: string) => local.get(name) ?? opts.get(name);
+    const range = [...curve.items.slice(3), pos[1]?.node].map((n) => namedRange(n)).find((r) => r !== null);
+    if (!range) throw new PlotError('expecting a range t = a..b');
+    const [a, b] = rangeValues(range.lo, range.hi, ev);
+    const count = (name: string, dflt: number, min: number) => {
+      const n = option(name);
+      return n ? Math.max(min, Math.round(ev.number(n))) : dflt;
+    };
+    const num = count('numpoints', 50, 2);
+    const sides = count('tubepoints', 10, 3);
+    const ts = Array.from({ length: num }, (_, i) => a + ((b - a) * i) / (num - 1));
+    const h = (b - a) * 1e-6;
+    const fs = curve.items.slice(0, 3).map((c) => ev.fn1(c, range.v));
+    const at = (values: number[]): Vec3[] => {
+      const cs = fs.map((f) => f(values));
+      return values.map((_, i) => [cs[0][i], cs[1][i], cs[2][i]]);
+    };
+    const here = at(ts);
+    const before = at(ts.map((t) => t - h));
+    const after = at(ts.map((t) => t + h));
+    // tangente por diferenças; onde a curva acaba (raiz, logaritmo), só do lado que existe
+    const tangents = here.map((q, i): Vec3 => {
+      const l = before[i].every(Number.isFinite) ? before[i] : q;
+      const r = after[i].every(Number.isFinite) ? after[i] : q;
+      return [r[0] - l[0], r[1] - l[1], r[2] - l[2]];
+    });
+    const radius = option('radius');
+    const radii = radius ? ev.fn1(radius, range.v)(ts) : ts.map(() => 1);
+    const color = colorList(local, ev)?.[0] ?? colors?.[Math.min(k, colors.length - 1)];
+    return { ...tubeSurface(here, tangents, radii, sides), ...(color ? { color } : {}) };
+  });
+  applyFrame3D(p, opts, ev);
+  return p;
+}
+
 /** f(u, v) avaliado ponto a ponto (compilado, ou pelo Giac numa grade, guardado em cache). */
 function pointFn2(n: Node, u: string, v: string, ev: Evaluator): (a: number, b: number) => number {
   const f = compileNode(n, [u, v]);
@@ -1352,6 +1401,7 @@ function buildKind(kind: string, args: Arg[], _ctx: { insequence: boolean }, ev:
     case 'plot3d': return one(buildPlot3D(pos, opts, ev));
     case 'spacecurve': return one(buildSpacecurve(pos, opts, ev));
     case 'contourplot3d': return one(buildContourplot3D(pos, opts, ev));
+    case 'tubeplot': return one(buildTubeplot(pos, opts, ev));
     case 'pointplot3d': return one(buildPointplot3D(pos, opts, ev));
     case 'display':
     case 'display3d':
