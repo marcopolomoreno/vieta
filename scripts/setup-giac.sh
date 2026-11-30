@@ -4,7 +4,8 @@
 # Padrão: compila o Giac stable 2.1.0 (decisão D2) com Emscripten 7.0.1, GMP 6.3.0 e MPFR 4.2.2,
 # com exceções capturáveis e memória que cresce. Todas as fontes têm SHA-256 conferido. A pasta
 # de trabalho (WORK, padrão ~/.cache/calc-giac) guarda emsdk, fontes e builds: a primeira vez leva
-# ~5 min e ~2 GB; depois, só o que mudou.
+# ~5 min e ~2 GB; depois, só o que mudou. Na primeira vez o emsdk pede Python 3.10 ou mais novo (o
+# do Xcode não serve): EMSDK_PYTHON=/opt/homebrew/bin/python3 ./scripts/setup-giac.sh
 #
 #   ./scripts/setup-giac.sh            # Giac 2.1.0 compilado aqui
 #   ./scripts/setup-giac.sh --giacjs   # giacjs 1.9.0 oficial (o motor anterior), sem compilar
