@@ -27,7 +27,7 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-PATCHES=4 # subir quando mudar algum patch abaixo
+PATCHES=5 # subir quando mudar algum patch abaixo
 STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
@@ -69,6 +69,14 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   # dava t+h, sem aviso). No modo Maple é uma função desconhecida, como com qualquer outro nome.
   perl -0pi -e 's/if \(\*this==x__IDNT_e \|\| \*this==t__IDNT_e\)\{/if (xcas_mode(contextptr)!=1 && (*this==x__IDNT_e || *this==t__IDNT_e)){ \/\/ calc: x(a) fica x(a)/' gen.cc
   grep -q 'calc: x(a) fica x(a)' gen.cc || { echo "patch do x(a) não aplicou" >&2; exit 1; }
+  # Uma lista com uma sequência dentro, passada direto a uma chamada (f([seq(i, i=1..3)]),
+  # f([op(L)])), chegava com um elemento só, e o procedimento calculava errado sem aviso. Os
+  # argumentos têm uma avaliação própria (eval_except_equal), que não desfazia a sequência. No
+  # modo Maple passa a desfazer dentro de listas e conjuntos, e o conjunto com repetidos os
+  # perde (só nesse caso ele é reordenado). Entre os argumentos soltos nada muda: auxiliares da
+  # camada de compatibilidade recebem uma sequência num argumento só (calc_set).
+  perl -0pi -e 's/(v\[i\]=eval_except_equal\(v\[i\],contextptr\);\n)(\s*return gen\(v,b\.subtype\);)/$1      if (xcas_mode(contextptr)==1 && b.subtype!=_SEQ__VECT){ \/\/ calc: sequências se desfazem nas listas\n\tvecteur w;\n\tfor (int i=0;i<int(v.size());++i){\n\t  if (v[i].type!=_VECT || v[i].subtype!=_SEQ__VECT){\n\t    w.push_back(v[i]);\n\t    continue;\n\t  }\n\t  for (int j=0;j<int(v[i]._VECTptr->size());++j)\n\t    w.push_back((*v[i]._VECTptr)[j]);\n\t}\n\tif (b.subtype==_SET__VECT){\n\t  vecteur u=w;\n\t  chk_set(u);\n\t  if (u.size()!=w.size())\n\t    return gen(u,b.subtype);\n\t}\n\treturn gen(w,b.subtype);\n      }\n$2/' usual.cc
+  grep -q 'calc: sequências se desfazem nas listas' usual.cc || { echo "patch das sequências não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure

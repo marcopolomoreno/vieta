@@ -89,6 +89,37 @@ describe('Engine (Giac real em Node)', () => {
     run('restart;');
   });
 
+  // o Giac original não desfazia a sequência numa lista passada direto a uma chamada: o
+  // procedimento via um elemento só e calculava errado, sem aviso
+  it('sequência numa lista passada a um procedimento se desfaz (patch em build-giac.sh)', () => {
+    run('restart;');
+    run('soma := proc(L) local s, k; s := 0; for k in L do s := s + k od; s end:');
+    run('n := L -> nops(L): id := L -> L: tres := (a, b, c) -> [a, b, c]:');
+    for (const [src, text] of [
+      ['soma([seq(i, i=1..4)]);', '10'],
+      ['L := [1,2,3]: soma([op(L)]);', '6'],
+      ['soma([$1..4]);', '10'],
+      ['soma([0, seq(i, i=1..4), 5]);', '15'],
+      ['soma({seq(i, i=1..4)});', '10'],
+      ['n([op([])]);', '0'],
+      ['n([solve(y^2=1, y)]);', '2'],
+      ['id([[seq(i, i=1..2)], [seq(i, i=3..4)]]);', '[[1,2],[3,4]]'],
+      // um item só que é uma lista continua um item
+      ['n([op([[p, q]])]);', '1'],
+      ['id([seq(i, i=1..0)]);', '[]'],
+      // no conjunto, os repetidos somem
+      ['p := q: n({p, q});', '1'],
+      ['tres([seq(i, i=1..2)], {op([c, d])}, 3);', '[[1,2],{c,d},3]'],
+      ['g([seq(i, i=1..3)]);', 'g([1,2,3])'],
+      // auxiliares da camada de compatibilidade recebem listas: também se beneficiam
+      ['eqs := p1=1, p2=2: assign(eqs): p1+p2;', '3'],
+      ['s := 1, 2: printf("%d %d", s);', '1 2'],
+    ]) {
+      expect(run(src).at(-1), src).toMatchObject({ text });
+    }
+    run('restart;');
+  });
+
   it('recursão funda dá erro em vez de lixo ou de travar (patch em build-giac.sh)', () => {
     run('rf := proc(n) if n=0 then 0 else rf(n-1)+1 fi end:');
     expect(one('rf(50);')).toMatchObject({ text: '50' });

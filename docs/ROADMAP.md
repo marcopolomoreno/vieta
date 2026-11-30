@@ -101,12 +101,14 @@ Prioridade 3: fidelidade da worksheet
     - `read`/`save` derrubavam o kernel ou davam `undef`; agora dão erro.
     - `option remember` era ignorado (`fib(40)` não terminava); `forget`. Guarda as chamadas do
       procedimento a ele mesmo e as entradas de `f(0) := 1`.
+    - Um `[seq(…)]`, `[op(…)]` ou `[$a..b]` passado direto a um procedimento chegava como lista
+      de um elemento. Era do Giac: patch em `scripts/giac-wasm/build-giac.sh`. O mesmo patch
+      acertou `assign(eqs)` com `eqs` sequência, `printf`/`sprintf` com uma sequência nos
+      argumentos, `plot(…, opts)` e `display(seq(…))`, que não faziam nada.
 
 Falta, do que a sondagem achou:
-- **Um `[seq(…)]`, `[op(…)]` ou `[$a..b]` passado direto a um procedimento chega como lista de
-  um elemento**, e somas sobre ela saem erradas sem aviso. É do Giac (`eval_except_equal` em
-  `usual.cc`); o conserto é um patch no build (D2: perguntar antes). `select`, `type` e afins já
-  se protegem.
+- `f(1, op(L))` com `f` do usuário dá erro: entre argumentos soltos a sequência não se desfaz
+  (no Maple, sim). Desfazer no Giac quebra `calc_set` e `calc_remember`, que teriam de mudar.
 - `nargs`/`args`, `assigned`/`evaln`, `indices`/`entries`, `array`, `D[1](f)`, `evalf[5]`,
   `op(0, f(x))`, `isolate`, `argument`, `rationalize`, `radsimp`, `parse`, `allvalues`, `try`;
   `interface`, `kernelopts` e `gc` deviam não mostrar nada; os pacotes `numtheory`, `combinat`,
