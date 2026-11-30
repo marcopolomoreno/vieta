@@ -81,6 +81,17 @@ describe('postprocess', () => {
     expect(postprocess('calc_unseq([seq(j,j=(calc_rng((1 .. n),1)))])')).toBe('seq(j,j=((1 .. n)))');
   });
 
+  it('o infinito positivo sai sem sinal; o sem sinal do Giac vira undefined', () => {
+    expect(preprocess('int(f, x=-infinity..infinity)')).toBe('int(f, x=-plus_inf..plus_inf)');
+    expect(postprocess('+infinity,-infinity')).toBe('infinity,-infinity');
+    expect(postprocess('[x=(+infinity),(-infinity),(+infinity) .. 5]')).toBe('[x=infinity,(-infinity),infinity .. 5]');
+    expect(postprocess('x++infinity-(+infinity)')).toBe('x+infinity-infinity');
+    expect(postprocess('f(+infinity)')).toBe('f(infinity)');
+    expect(postprocess('proc(a) if a<(+infinity) then return +infinity fi end')).toBe('proc(a) if a<infinity then return infinity fi end');
+    expect(postprocess('infinity')).toBe('undefined');
+    expect(postprocess('"+infinity"')).toBe('"+infinity"');
+  });
+
   it('em texto livre só desfaz nomes inventados', () => {
     expect(postprocess('re-run Gamma__=2', 'text')).toBe('re-run Gamma=2');
   });

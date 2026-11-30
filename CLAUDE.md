@@ -248,6 +248,9 @@ mexer no visual; configuração em `.claude/launch.json`.
 - Armadilhas do Giac em `proc`: com um parâmetro só, ele recebe a sequência dos argumentos, mas
   `f([x])` chega como lista de um elemento (guardar `[x]` numa variável antes); um corpo que começa
   com `[` é lido como índice da lista de parâmetros; `else 0` some do `if`.
+- **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
+  usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
+  vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam

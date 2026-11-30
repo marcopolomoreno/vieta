@@ -147,6 +147,50 @@ function hideCounters(text: string): string {
     .replace(new RegExp(`\\b${counter}\\s*,\\s*`, 'g'), '');
 }
 
+/** Palavras depois das quais um `+` é sinal, e não soma. */
+const BEFORE_SIGN = new Set(['and', 'or', 'not', 'if', 'then', 'else', 'elif', 'return', 'from', 'to', 'by', 'while', 'do']);
+
+/**
+ * O Giac escreve o infinito positivo com sinal (`+infinity`, `x=(+infinity)`, `x++infinity`);
+ * no Maple ele é só `infinity`. Sem sinal, `infinity` no Giac é o de `1/0` ou de um limite com
+ * lados diferentes, que aparece como `undefined` (no limite, como no Maple; confundido com o
+ * positivo, enganaria). O que o usuário escreve chega aqui como `plus_inf`, sempre com sinal.
+ */
+function mapleInfinity(text: string): string {
+  const tokens = tokenize(text);
+  const previous = (i: number): number => {
+    let j = i - 1;
+    while (j >= 0 && (tokens[j].kind === 'space' || tokens[j].kind === 'comment')) j--;
+    return j;
+  };
+  /** O token em `i` termina um operando (então o que vem depois não é sinal nem abre argumentos)? */
+  const operand = (i: number): boolean => {
+    const t = tokens[i];
+    if (!t) return false;
+    if (t.kind === 'name') return !BEFORE_SIGN.has(t.text);
+    return t.kind !== 'op' || [')', ']', '}', '!'].includes(t.text);
+  };
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (tokens[i].text !== 'infinity') continue;
+    const sign = previous(i);
+    if (tokens[sign]?.text === '-') continue;
+    if (tokens[sign]?.text !== '+' || operand(previous(sign))) {
+      tokens[i] = { kind: 'name', text: 'undefined' };
+      continue;
+    }
+    tokens.splice(sign, i - sign);
+    // `(+infinity)` sozinho entre parênteses, que não sejam os de uma chamada
+    const open = previous(sign);
+    const close = skipBlank(tokens, sign + 1);
+    if (tokens[open]?.text === '(' && tokens[close]?.text === ')' && !operand(previous(open))) {
+      tokens.splice(close, 1);
+      tokens.splice(open, 1);
+      i = open;
+    } else i = sign;
+  }
+  return detokenize(tokens);
+}
+
 export type PostMode = 'math' | 'text';
 
 export function postprocess(text: string, mode: PostMode = 'math', index: ShimIndex = SHIM_INDEX): string {
@@ -154,6 +198,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
   if (text.includes(`${HELPER_PREFIX}ix(`)) text = text.replace(INDEXED_READ, '$1[$2]');
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
+  if (text.includes('infinity')) text = mapleInfinity(text);
   if (text.includes(`${BRANCH}(`)) text = restoreIf(text);
   if (text.includes(LOOP_COUNTER)) text = hideCounters(text);
   if ([...RANGES.keys(), ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);

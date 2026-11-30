@@ -207,6 +207,25 @@ export const CORE: Shim[] = [
   },
 
   {
+    maple: 'infinity',
+    // no Giac, `infinity` é o infinito sem sinal: integrais e limites davam `undef`
+    giac: 'plus_inf',
+    examples: [
+      ['infinity, -infinity, [infinity, x=-infinity];', 'infinity,-infinity,[infinity,x=(-infinity)]'],
+      ['int(exp(-x^2), x=-infinity..infinity);', 'sqrt(Pi)'],
+      ['int(x^2*exp(-x), x=0..infinity);', '2'],
+      ['limit(exp(-x), x=infinity), limit(x^2, x=-infinity);', '0,infinity'],
+      ['Int(exp(-x), x=0..infinity): value(%);', '1'],
+      ['Int(exp(-x^2), x=-infinity..infinity): evalf(%);', '1.772453851'],
+      ['Sum(1/k^2, k=1..infinity);', 'Sum(1/k^2,k=(1 .. infinity))'],
+      ['if 5 < infinity then 1 else 0 fi;', '1'],
+      ['Int(f(x), x=0..infinity);', 'Int(f(x),x=(0 .. infinity))'],
+      ['limit(1/x, x=0), limit(1/x, x=0, right), limit(1/x, x=0, left);', 'undefined,infinity,-infinity'],
+    ],
+    note: 'o infinito sem sinal do Giac (`1/0`, `limit(1/x, x=0)`) aparece como undefined; em `1/0` o Maple dá erro',
+  },
+
+  {
     maple: 'Re',
     giac: 're',
     examples: [['Re(3+4*I);', '3'], ['Re(evalf(exp(I)));', '0.5403023059']],
