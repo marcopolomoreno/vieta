@@ -193,6 +193,9 @@ function mapleInfinity(text: string): string {
 
 export type PostMode = 'math' | 'text';
 
+/** Nomes de tipo que também são comandos do Giac, que os escreve entre aspas (`whattype`). */
+const QUOTED_TYPE_NAME = /(?<![\w'])'(float|string|table|complex|array)'(?![\w'(])/g;
+
 export function postprocess(text: string, mode: PostMode = 'math', index: ShimIndex = SHIM_INDEX): string {
   if (!text) return text;
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
@@ -202,6 +205,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   if (text.includes(`${BRANCH}(`)) text = restoreIf(text);
   if (text.includes(LOOP_COUNTER)) text = hideCounters(text);
   if ([...RANGES.keys(), ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
+  if (mode === 'math') text = text.replace(QUOTED_TYPE_NAME, '$1');
   return tokenize(text)
     .map((t) => {
       if (t.kind !== 'name') return t.text;
