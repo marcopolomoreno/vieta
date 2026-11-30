@@ -77,7 +77,9 @@ src/
                echo.ts ✓ (resultados dentro de laços e if), loops.ts ✓ (formas de laço),
                loaded.ts ✓ (nomes que o with liga), brackets.ts ✓ (parênteses sem par), printf.ts ✓, history.ts ✓ (% e simplificação automática)
                remember.ts ✓ (f(0) := 1)
-               shims/ ✓ types, core, assume, io (printf/ExportMatrix), dsolve, linalg, student, orthopoly;
+               memo.ts ✓ (option remember), assuming.ts ✓
+               shims/ ✓ types, core, series, predicates (type, select…), assume, io (printf/ExportMatrix),
+               dsolve, linalg, student, orthopoly;
                plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
@@ -297,6 +299,17 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **`x` e `t` aplicados a um argumento** eram, no Giac original, a identidade: `x(0)` valia 0 e
   `x(t+h)` virava `t+h`, sem aviso (`gen::operator()` em `gen.cc`). Corrigido no nosso build,
   só no modo Maple; o giacjs 1.9 (`--giacjs`) segue assim.
+- **Índices no modo Maple começam em 1**, e `L[0]` não é erro: devolve o último elemento.
+- **Uma lista com sequência dentro, passada direto a um procedimento** (`f([seq(i, i=1..3)])`,
+  `f([op(L)])`, `f([$1..3])`), chega com um elemento só (`eval_except_equal` não desfaz a
+  sequência). Num auxiliar, `eval` na lista resolve (`calc_operands`, `shims/predicates.ts`); nos
+  procedimentos do usuário o erro continua.
+- **Procedimento chamado de dentro de uma lista** (`calc_rmo[1](x)`): o Giac troca, nos
+  auxiliares que ele chama, os nomes globais pelos valores, e uma escrita numa tabela global
+  falha. `compat/memo.ts` só toca a tabela por `expr` num texto.
+- Uma **tabela do Giac apaga uma lista só de zeros** (`[0]` conta como zero).
+- O `type` do Giac tem um argumento; o do Maple é o shim `type` (`shims/predicates.ts`), que vira
+  códigos numéricos. Textos dentro de um `add` fazem o Giac reclamar.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`. Dentro dos argumentos ele troca o nome `y` por `y(t)`: nomes de
   funções passados a um auxiliar ali vão como texto.

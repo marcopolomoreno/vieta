@@ -84,13 +84,33 @@ Prioridade 3: fidelidade da worksheet
 11. ✅ (falta o resto) `%`, `%%`, `%%%`, inclusive `evalf(%)` de sequência; simplificação automática
     (`a+a` → `2a`, `q*q` → `q^2`) com `regroup`. ✅ Aspas de não-avaliação: `'x'`, `y := 'x'` e
     `x := 'x'` aparecem como no Maple (2026-11-30). ✅ `assume`, `additionally`, `about` e `is`,
-    com os tipos do Maple (`positive`, `posint`, `RealRange`…) (2026-11-30). Falta: o til em
-    `a~`, `assuming`, e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
+    com os tipos do Maple (`positive`, `posint`, `RealRange`…) (2026-11-30). ✅ `assuming` numa
+    instrução de nível de cima (2026-11-30). Falta: o til em `a~`, `assuming` dentro de laços e
+    procedimentos (hoje dá erro), e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
 13. Saída: ✅ `ifactor` como `(274177) (67280421310721)` (2026-11-30); ✅ `Int`/`Sum`/`Product` inertes (com `value` e
     `evalf`); ordem dos termos;
     aviso "using implicit multiplication" traduzido.
 14. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) para a Fase 4.
+15. ✅ Resultados errados sem aviso, achados por sondagem (2026-11-30):
+    - `series`/`taylor`: ordem do Maple, O(x^n) com padrão `Order`; `series(f, x, 3)` expandia
+      em torno de x = 3.
+    - `type` (devolvia "vector"), `whattype`, `select(isprime, L)` (lista vazia), `remove`,
+      `ormap`, `andmap`.
+    - `simplify(e, trig)` devolvia `e, trig`; `symbolic` agora tira os módulos.
+    - `read`/`save` derrubavam o kernel ou davam `undef`; agora dão erro.
+    - `option remember` era ignorado (`fib(40)` não terminava); `forget`. Guarda as chamadas do
+      procedimento a ele mesmo e as entradas de `f(0) := 1`.
+
+Falta, do que a sondagem achou:
+- **Um `[seq(…)]`, `[op(…)]` ou `[$a..b]` passado direto a um procedimento chega como lista de
+  um elemento**, e somas sobre ela saem erradas sem aviso. É do Giac (`eval_except_equal` em
+  `usual.cc`); o conserto é um patch no build (D2: perguntar antes). `select`, `type` e afins já
+  se protegem.
+- `nargs`/`args`, `assigned`/`evaln`, `indices`/`entries`, `array`, `D[1](f)`, `evalf[5]`,
+  `op(0, f(x))`, `isolate`, `argument`, `rationalize`, `radsimp`, `parse`, `allvalues`, `try`;
+  `interface`, `kernelopts` e `gc` deviam não mostrar nada; os pacotes `numtheory`, `combinat`,
+  `ListTools`, `Statistics`, `inttrans` e `plottools`.
 
 Também observado: `diff(S, b$2)`, `implicitplot` ("variables must be free"), `animate`,
 `stackmatrix`, `interface`, `kernelopts`; texto com matemática em linha (XPPEDIT) em 1D.
