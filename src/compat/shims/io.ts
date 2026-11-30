@@ -166,6 +166,24 @@ export const IO: Shim[] = [
     call: (args) => (args.length >= 2 ? `${P}export(${args[0]},${args[1]},"\t")` : null),
     examples: [['writedata(terminal, [[1,2],[3,4]]);', '3.0\t4.0']],
   },
+  // o `read` do Giac tentava baixar o arquivo e derrubava o kernel
+  ...([['read', 'reading'], ['save', 'saving']] as const).map(([name, doing]): Shim => {
+    const message = `(in ${name}) ${doing} files is not supported`;
+    return {
+      maple: name,
+      // dentro de um procedimento ou laço, quem responde é o auxiliar
+      giac: `${P}${name}`,
+      command: true,
+      native: () => ({ error: `Error, ${message}` }),
+      define: `${P}${name} := proc(${P}va) error("${message}") end proc`,
+      examples: [
+        [name === 'read' ? 'read "a.m";' : 'save x, "a.m";', `ERRO: Error, ${message}`],
+        [`${name}("a.m");`, `ERRO: Error, ${message}`],
+        [`f := proc() ${name}("a.m") end: f();`, `ERRO: Error, ${message}`],
+        [`for k to 2 do ${name} "a.m" od;`, `ERRO: Error, ${message}`],
+      ],
+    };
+  }),
 ];
 
 /** Arquivo pedido por ExportMatrix/writedata, para o app gravar. */

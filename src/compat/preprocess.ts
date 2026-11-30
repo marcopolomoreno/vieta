@@ -138,6 +138,12 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
       continue;
     }
     const open = skipBlank(tokens, end + 1);
+    // comando sem parênteses dentro de um laço: `read "a.m"`
+    if (shim.command && tokens[open]?.kind === 'str') {
+      out += `${shim.giac ?? name}(${tokens[open].text})`;
+      i = open;
+      continue;
+    }
     const group = shim.call && tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
     if (group) {
       const blank = group.args.length === 1 && skipBlank(tokens, group.args[0][0]) >= group.args[0][1];
@@ -180,6 +186,10 @@ export function nativeCall(code: string, index: ShimIndex = SHIM_INDEX): { shim:
   if (!shim?.native) return null;
   const open = skipBlank(tokens, head + 1);
   const group = tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
+  const operand = tokens[open]?.kind;
+  if (shim.command && (operand === 'str' || operand === 'name' || operand === 'qname')) {
+    return { shim, args: [detokenize(tokens.slice(open))] };
+  }
   if (!group || skipBlank(tokens, group.close + 1) < tokens.length) return null;
   const args = group.args.map(([a, b]) => detokenize(tokens.slice(a, b))).filter((a) => a.trim() !== '');
   return { shim, args };

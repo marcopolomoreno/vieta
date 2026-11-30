@@ -24,6 +24,8 @@ export interface Shim {
    * argumentos originais e devolve o resultado em forma linear (vazio = NULL) ou um erro.
    */
   native?: (args: string[]) => { result: string; load?: [string, string][] } | { error: string };
+  /** `native` também vale sem parênteses, como comando (`read "arquivo";`). */
+  command?: boolean;
   /**
    * Nome no Giac de um export que só vale chamado depois de `with(pkg)`, ou escrito `pkg[nome]`
    * (ver `compat/loaded.ts`).
