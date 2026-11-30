@@ -8,6 +8,7 @@
  *   expr       →  calc_ev := (expr); calc_ev := [calc_ev]; calc_echo("", calc_ev)
  *   x := v     →  x := v; calc_ev := [x]; calc_echo("x", calc_ev)
  *   a[i] := v  →  a[i] := …; calc_ev := [calc_val]; calc_echo(cat("a", string(calc_key)), calc_ev)
+ *   f(0) := v  →  calc_remember(…); calc_ev := [calc_val]; calc_echo(cat("f", calc_key), calc_ev)
  * O valor passa por uma variável antes, como no nível de cima: uma equação escrita direto no
  * argumento chegaria sem avaliar. A expressão é atribuída sozinha antes de ir para a lista
  * porque, dentro de `[...]`, o Giac transforma um erro em valor e o laço seguiria. Trabalha
@@ -117,11 +118,13 @@ function withEcho(tokens: readonly Token[]): string | null {
   const after = (statement: string, name: string, value: string) => `${lead}${statement}; ${echo(name, value)}${trail}`;
   const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
 
+  const write = indexedWrite(code);
+  // `calc_key`: o índice calculado ou, numa tabela de lembrança, os argumentos já entre parênteses
+  const key = write?.call ? `${P}key` : `string(${P}key)`;
+  if (write?.byKey) return after(code, `cat(${quote(write.name)}, ${key})`, `${P}val`);
+
   const assign = topLevelAssign(tokens);
   if (assign < 0) return after(`${P}ev := (${code})`, '""', `${P}ev`);
-
-  const write = indexedWrite(code);
-  if (write?.byKey) return after(code, `cat(${quote(write.name)}, string(${P}key))`, `${P}val`);
   // um nome, vários (`a, b := 1, 2`) ou `A[i][j]`; `f(x) := …` não mostra
   const target = detokenize(tokens.slice(start, assign)).trim();
   return SHOWN_TARGET.test(target) ? after(code, quote(target), target) : null;

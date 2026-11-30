@@ -11,6 +11,7 @@ import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from 
 import { assignedNames } from '../compat/loaded';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
+import { REMEMBERED_CONJUGATE, REMEMBER_DEFINE } from '../compat/remember';
 import { SHIM_INDEX } from '../compat/shims';
 import { type Emitted, type FileWrite, emitReader, fileText, parseEmitted } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
@@ -90,7 +91,7 @@ export class Engine {
     this.loaded.clear();
     this.giac.caseval('maple_mode(1)');
     this.giac.caseval('Digits:=10');
-    for (const d of [INDEXED_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines, ECHO_DEFINE]) this.giac.caseval(d);
+    for (const d of [INDEXED_DEFINE, ...REMEMBER_DEFINE, ...HISTORY_DEFINE, ...SHIM_INDEX.defines, ECHO_DEFINE]) this.giac.caseval(d);
     const [a, b] = [`${HELPER_PREFIX}lv1`, `${HELPER_PREFIX}lv2`];
     this.giac.caseval(`${a} := ${b}`);
     this.giac.caseval(`${b} := 1`);
@@ -356,6 +357,8 @@ export class Engine {
     // (em duas chamadas: calc_hpush([ans()]) derruba o Giac quando o resultado é NULL)
     // Numa atribuição indexada o resultado é o valor atribuído, não a tabela que o Giac devolve
     const write = indexedWrite(translated);
+    // com uma entrada guardada para o conjugate, as chamadas passam a consultá-la
+    if (write?.name === REMEMBERED_CONJUGATE) this.loaded.set('conjugate', REMEMBERED_CONJUGATE);
     // num laço que mostrou o corpo, o `%` já foi guardado a cada instrução
     const kept = echoed !== null && echoed !== translated;
     const value = kept ? '' : write ? `${HELPER_PREFIX}val` : 'ans()';
@@ -392,10 +395,13 @@ export class Engine {
     return !this.giac.takeLog().some((l) => /syntax error/.test(l));
   }
 
-  /** Lado esquerdo de uma atribuição indexada, com o índice já calculado (`a[i]` → `a[2]`). */
+  /**
+   * Lado esquerdo de uma atribuição indexada ou a uma chamada, com o índice ou os argumentos já
+   * calculados (`a[i]` → `a[2]`, `f(n)` → `f(2)`).
+   */
   private writeTarget(write: IndexedWrite): string {
     if (!write.byKey) return postprocess(write.target);
-    const key = unquote(this.giac.caseval(`string(${HELPER_PREFIX}key)`));
+    const key = unquote(this.giac.caseval(write.call ? `${HELPER_PREFIX}key` : `string(${HELPER_PREFIX}key)`));
     this.giac.takeLog();
     return postprocess(write.name + key);
   }

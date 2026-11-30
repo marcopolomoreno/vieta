@@ -46,9 +46,9 @@ rodado; ver a Fase 3.
 ## Fase 3: camada de compatibilidade Maple (em andamento)
 
 Situação em 2026-11-27: base e prioridades 1 e 2 feitas. No corpus do usuário, de 75% para
-95% das instruções executando, sem quedas do kernel e sem funções desconhecidas. O que sobra:
-`dsolve(..., numeric)`/`odeplot` (vai com a Fase 4) e atribuição a chamada
-(`conjugate(x) := ...`). Feitos também: abrir `.mw`; instrução sem `;` aceita por padrão
+95% das instruções executando, sem quedas do kernel e sem funções desconhecidas. O que sobrava
+(`dsolve(..., numeric)`/`odeplot`, feito na Fase 4, e `conjugate(x) := ...`, feito em
+2026-11-30) está resolvido. Feitos também: abrir `.mw`; instrução sem `;` aceita por padrão
 (menu Avaliar → "Exigir ; ou : no fim" para o comportamento do Maple 6); avaliação completa
 no nível de cima (o Giac avaliava um nível só); `W[ab]` simbólico mesmo com `W` tabela.
 
@@ -148,6 +148,9 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
   gráficos com intervalo infinito
 - ✅ Parênteses, colchetes e chaves sem par: o erro diz o que falta ou sobra (2026-11-30)
 - ✅ "Sobre o Vieta" no menu do app, com versão, créditos e licença (2026-11-30)
+- ✅ Tabelas de lembrança: `f(0) := 1` (base de recursão) e `conjugate(z) := w` guardam um valor
+  para aqueles argumentos; só com nomes (`f(x) := x^2`) a instrução continua definindo a função
+  (o Maple 6 guardaria na tabela) (2026-11-30). Falta: `option remember` e `forget`
 - ✅ "Limpar tudo" (barra e menu Editar): apaga a worksheet depois de perguntar Sim/Não; ⌘Z
   desfaz e o kernel não é reiniciado (2026-11-29).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,

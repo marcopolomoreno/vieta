@@ -235,7 +235,9 @@ export const CORE: Shim[] = [
   {
     maple: 'conjugate',
     giac: 'conj',
-    examples: [['conjugate(2+3*I);', '2-3*I']],
+    // recebe as entradas de `conjugate(z) := w` (ver `compat/remember.ts`)
+    define: `${HELPER_PREFIX}conjugate := proc(${HELPER_PREFIX}ra) return conj(${HELPER_PREFIX}ra) end proc;`,
+    examples: [['conjugate(2+3*I);', '2-3*I'], ['conjugate(z) := w: conjugate(z), conjugate(2*I);', 'w,-2*I']],
     note: 'o Giac trata os nomes como reais: conjugate(x+I*y) = x-I*y (o Maple deixa conjugate(x) indicado)',
   },
   { maple: 'GAMMA', giac: 'Gamma', examples: [['GAMMA(5);', '24'], ['GAMMA(1/2);', 'sqrt(Pi)']] },

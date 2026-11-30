@@ -17,6 +17,7 @@
  * só o que foi atribuído (`a[1] := 7`). `calc_set` guarda o índice e o valor para o engine
  * montar essa saída; em `A[i][j] := v`, que segue nativo, quem guarda o valor é `calc_keep`.
  */
+import { isRemember, rememberTarget } from './remember';
 import { HELPER_PREFIX, UNSEQ } from './shims/types';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
@@ -45,6 +46,8 @@ const RESERVED = new Set([
   'and', 'by', 'do', 'elif', 'else', 'from', 'if', 'implies', 'in', 'intersect', 'minus', 'mod', 'not', 'or',
   'return', 'subset', 'then', 'to', 'union', 'while', 'xor',
 ]);
+/** O que pode vir antes de uma instrução (nada, no começo do grupo). */
+const STATEMENT_START = new Set([undefined, ';', ':', 'do', 'then', 'else']);
 /** Palavras que terminam o lado direito de uma atribuição dentro de if/for. */
 const RHS_STOP = new Set(['od', 'fi', 'end', 'else', 'elif', 'then', 'do', 'catch', 'finally']);
 
@@ -81,13 +84,26 @@ export interface IndexedWrite {
   name: string;
   /** O lado esquerdo como foi escrito. */
   target: string;
-  /** O índice calculado está em `calc_key` (escrita feita pelo `calc_set`). */
+  /** O índice (ou os argumentos) calculado está em `calc_key`. */
   byKey: boolean;
+  /** Entrada de uma tabela de lembrança: `name(args)`, e não `name[índices]`. */
+  call?: boolean;
 }
 
-/** A instrução já reescrita é uma atribuição indexada? (o valor atribuído está em `calc_val`) */
+/**
+ * A instrução já reescrita é uma atribuição indexada ou a uma chamada (`f(0) := 1`, ver
+ * `remember.ts`)? O valor atribuído está em `calc_val`.
+ */
 export function indexedWrite(rewritten: string): IndexedWrite | null {
   const tokens = tokenize(rewritten);
+  const head = skipBlank(tokens, 0);
+  if (tokens[head]?.text === `${P}remember`) {
+    const open = skipBlank(tokens, head + 1);
+    const quoted = tokens[skipBlank(tokens, open + 1)];
+    if (quoted?.kind !== 'str') return null;
+    const name = quoted.text.slice(1, -1);
+    return { name, target: name, byKey: true, call: true };
+  }
   const chain = indexChain(tokens);
   if (!chain) return null;
   const helper = tokens[skipBlank(tokens, chain.assign + 1)]?.text;
@@ -114,6 +130,18 @@ function range(tokens: readonly Token[], from: number, to: number): string {
     }
     const prev = previous(tokens, i);
     const open = skipBlank(tokens, i + 1);
+    // f(0) := v como instrução: entrada na tabela de lembrança
+    if (tokens[open]?.text === '(' && STATEMENT_START.has(prev) && !RESERVED.has(t.text)) {
+      const call = matchGroup(tokens, open);
+      const assign = call ? skipBlank(tokens, call.close + 1) : to;
+      if (call && tokens[assign]?.text === ':=' && isRemember(t.text, tokens, call.args)) {
+        const args = call.args.map(([a, b]) => range(tokens, a, b).trim()).join(',');
+        const { value, trail, end } = rightSide(tokens, assign + 1, to);
+        out += `${P}remember("${rememberTarget(t.text)}",[${args}],${value})${trail}`;
+        i = end - 1;
+        continue;
+      }
+    }
     const indexed = tokens[open]?.text === '[' && prev !== ':-' && prev !== '.' && !RESERVED.has(t.text);
     const group = indexed ? matchGroup(tokens, open) : null;
     if (!group) {
