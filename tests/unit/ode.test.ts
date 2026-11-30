@@ -68,3 +68,70 @@ describe('dsolve numérico além dos 1000 passos do odesolve do Giac', () => {
     expect(thinTrajectory(pts.slice(0, 100))).toHaveLength(100);
   });
 });
+
+describe('eventos no dsolve numérico', () => {
+  let engine: Engine;
+  beforeAll(async () => {
+    engine = new Engine(await loadGiacNode());
+  });
+  const texts = (src: string) => engine.evaluate(`restart; ${src}`).map((o: Output) => ('text' in o ? o.text : o.kind));
+  const values = (text: string) => [...text.matchAll(/=(-?[\d.]+(?:e-?\d+)?)/g)].map((m) => Number(m[1]));
+  const fall = (events: string) => `s := dsolve({diff(x(t),t,t)=-9.8, x(0)=10, D(x)(0)=0}, x(t), numeric, events=[${events}]):`;
+  const ball = fall('[x(t)=0, diff(x(t),t)=-0.9*diff(x(t),t)]');
+  const landing = Math.sqrt(10 / 4.9);
+  const near = (text: string, expected: number[]) => values(text).forEach((v, i) => expect(v).toBeCloseTo(expected[i], 6));
+
+  it('halt para a solução, avisa e devolve o instante do evento', () => {
+    const out = texts(`${fall('[x(t)=0, halt]')} s(1); s(5); s(1.2);`);
+    near(out[0], [1, 5.1, -9.8]);
+    expect(out[1]).toMatch(/^Warning, cannot evaluate the solution further right of 1\.42857\d*, event #1 triggered a halt$/);
+    near(out[2], [landing, 0, -9.8 * landing]);
+    near(out[3], [1.2, 10 - 4.9 * 1.44, -9.8 * 1.2]);
+  });
+
+  it('a bola quica: a velocidade muda de sinal em cada toque, em qualquer instante pedido', () => {
+    const up = 0.9 * 9.8 * landing;
+    const dt = 2 - landing;
+    const out = texts(`${ball} s(2); s(27);`);
+    near(out[0], [2, up * dt - 4.9 * dt * dt, up - 9.8 * dt]);
+    // depois de 50 toques a bola ainda está sobre o chão
+    const [, x] = values(out[1]);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThan(0.01);
+  });
+
+  it('quando os toques se acumulam sai um erro, em vez de a bola atravessar o chão', () => {
+    const [out] = texts(`${ball} s(40);`);
+    expect(out).toMatch(/^Error, \(in dsolve\/numeric\) the events accumulate near 27\.14\d*$/);
+  });
+
+  it('evento no tempo, vários eventos e halt em outro', () => {
+    const out = texts('s := dsolve({diff(y(t),t)=1, y(0)=0}, y(t), numeric, events=[[t=1, y(t)=y(t)+10], [y(t)=15, halt]]): s(0.5); s(2); s(100);');
+    expect(out).toEqual(['[t=0.5,y(t)=0.5]', '[t=2.0,y(t)=12.0]', 'Warning, cannot evaluate the solution further right of 5.0, event #2 triggered a halt', '[t=5.0,y(t)=15.0]']);
+  });
+
+  it('várias mudanças usam o estado de antes do evento; para trás também', () => {
+    const swap = 's := dsolve({diff(x(t),t)=y(t), diff(y(t),t)=-x(t), x(0)=1, y(0)=0}, {x(t),y(t)}, numeric, events=[[x(t), [x(t)=0, y(t)=-y(t)]]]):';
+    near(texts(`${swap} s(3);`)[0], [3, Math.sin(3 - Math.PI / 2), Math.cos(3 - Math.PI / 2)]);
+    const back = texts('s := dsolve({diff(y(t),t)=-y(t), y(0)=1}, y(t), numeric, events=[[y(t)=2, halt]]): s(-3);');
+    near(back[1], [-Math.LN2, 2]);
+  });
+
+  it('odeplot desenha os toques e para num halt', () => {
+    const xy = (src: string) => {
+      const out = engine.evaluate(`restart; with(plots): ${src}`).at(-1) as Extract<Output, { kind: 'plot' }>;
+      return (out.plot.frames[0] as Plot2D).curves[0].xy;
+    };
+    const bounces = xy(`${ball} odeplot(s, [t, x(t)], 0..10);`);
+    expect(bounces.at(-2)).toBe(10);
+    expect(Math.min(...bounces.filter((_, i) => i % 2 === 1))).toBeGreaterThan(-1e-6);
+    expect(xy(`${fall('[x(t)=0, halt]')} odeplot(s, [t, x(t)], 0..3);`).at(-2)).toBeCloseTo(landing, 5);
+  });
+
+  it('o que não é aceito dá erro', () => {
+    expect(texts('s := dsolve({diff(y(t),t)=1, y(0)=0}, y(t), numeric, events=[[[t, y(t)>0], halt]]);')).toEqual([
+      'Error, (in dsolve/numeric) this kind of event is not supported',
+    ]);
+    expect(texts('s := dsolve({diff(y(t),t)=1, y(0)=0}, y(t), numeric, events=[[t=1, diff(y(t),t)=2]]);')[0]).toContain('an event can only change');
+  });
+});

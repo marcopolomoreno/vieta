@@ -287,6 +287,11 @@ mexer no visual; configuração em `.claude/launch.json`.
   `[t_parado, estado]` no lugar do estado): o `calc_oderun` (`shims/plots.ts`) continua de onde
   parou e, se o passo encolhe demais (singularidade), diz até onde foi. De dentro de um `proc` o
   Giac não troca um elemento de uma lista global (`L[k] := v`): refazer a lista.
+- **Eventos do `dsolve` numérico** (`calc_odeevents`): o Giac trata como zero o que está abaixo
+  de 1e-12, então o instante do evento deixa um resíduo desse tamanho. Logo depois de um evento
+  vai um trecho mínimo (1e-8) até ele voltar a valer, e saltos a menos de 1e-6 um do outro viram
+  erro (bola quicando para sempre). O `#` dentro de uma string vira `//` no código dos
+  auxiliares: usar `char(35)`.
 - O `dsolve` do Giac recusa variáveis que são parâmetros de `proc` e não aceita `D(x)(0)=b`;
   ver `compat/shims/dsolve.ts`.
 - No Giac em modo Maple, `assign(u(t) = e)` criava uma tabela (`u(t) := e` cria função). O

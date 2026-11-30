@@ -129,8 +129,12 @@ Em andamento desde 2026-11-27.
    avisar, e `sol(t)` e os gráficos saíam errados em intervalos longos ou sistemas rígidos
    (`s(20)` de um oscilador dava 17,04). Numa singularidade sai um erro, e a curva termina ali.
 
+10. ✅ `events` no `dsolve` numérico: `halt` (com o aviso do Maple) e mudanças de estado, como
+    a bola que quica; vale para `sol(t)`, `odeplot` e `plot` (2026-11-30). Falta: condições,
+    procedimentos como ação e as outras formas do Maple.
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
-no 3D; `implicitplot3d`; eventos no `dsolve` numérico.
+no 3D; `implicitplot3d`; `dsolve(sys, numeric)` sem a lista das funções.
 
 ## Depois
 

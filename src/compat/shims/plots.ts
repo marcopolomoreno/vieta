@@ -52,11 +52,13 @@ const DEFINE = `${P}np := 0;
  * procedimentos (output=listprocedure); 2 = só o número do sistema, com condições que faltam
  * valendo 0 (DEplot, que pode desenhar o campo sem curvas). Para cada função, troca diff(f(t),t,k) por
  * calc_f_k, isola as derivadas mais altas e guarda o sistema de 1ª ordem em calc_odes.
+ * events: listas [g, ação] — o evento acontece quando g(t) troca de sinal; a ação é 0 (halt) ou
+ * uma lista [alvo, valor] que muda o estado (ver `shims/dsolve.ts`).
  */
 const ODE_DEFINE = `${P}odes := [];
   ${P}odemem := [];
-  ${P}dsnum := proc(eqs, fs, t, ics, listproc) global ${P}odes, ${P}odemem; local E, j, k, f, m, ord, S, q, H, sol, Y, F, Y0, t0, p, c, v, n, R;
-    E := eqs; ord := []; S := [];
+  ${P}dsnum := proc(eqs, fs, t, ics, listproc, events) global ${P}odes, ${P}odemem; local E, j, k, f, m, ord, S, q, H, sol, Y, F, Y0, t0, p, c, v, n, R, ev, acts, e, g;
+    E := eqs; ord := []; S := []; ev := events;
     for j from 1 to size(fs) do
       f := fs[j]; m := 0;
       for k from 9 downto 1 do
@@ -69,6 +71,10 @@ const ODE_DEFINE = `${P}odes := [];
       S := [op(S), q];
       for k from m downto 1 do E := subs(diff(f(t), t, k) = q[k+1], E) od;
       E := subs(f(t) = q[1], E);
+      if size(ev) > 0 then
+        for k from m downto 1 do ev := subs(diff(f(t), t, k) = q[k+1], ev) od;
+        ev := subs(f(t) = q[1], ev)
+      fi;
     od;
     H := [];
     for j from 1 to size(fs) do H := [op(H), S[j][ord[j]+1]] od;
@@ -93,7 +99,27 @@ const ODE_DEFINE = `${P}odes := [];
         Y0 := [op(Y0), v]
       od
     od;
-    ${P}odes := [op(${P}odes), [F, t, Y, t0, Y0, fs, ord]];
+    # eventos sobre o estado: a derivada mais alta vem da equação, e o alvo vira o seu índice
+    if size(ev) > 0 then ev := subs(sol, ev) fi;
+    R := [];
+    for e in ev do
+      g := e[1]; acts := e[2];
+      if type(acts) == DOM_LIST then
+        c := [];
+        for q in acts do
+          p := 0;
+          for k from 1 to size(Y) do if string(q[1]) = string(Y[k]) then p := k fi od;
+          if p = 0 then error "(in dsolve/numeric) an event can only change the unknown functions and their derivatives below the highest order" fi;
+          c := append(c, [p, q[2]])
+        od;
+        acts := c
+      fi;
+      for j from 1 to size(fs) do
+        if has([g, acts], fs[j]) then error "(in dsolve/numeric) this kind of event is not supported" fi
+      od;
+      R := append(R, [g, acts])
+    od;
+    ${P}odes := [op(${P}odes), [F, t, Y, t0, Y0, fs, ord, R]];
     ${P}odemem := [op(${P}odemem), [t0, Y0]];
     n := size(${P}odes);
     if listproc = 2 then return n fi;
@@ -111,6 +137,8 @@ const ODE_DEFINE = `${P}odes := [];
     d := ${P}odes[k]; t := d[2]; x := evalf(T);
     if type(x) <> DOM_FLOAT and type(x) <> DOM_INT then error "the argument must be numeric, got " + string(T) fi;
     r := ${P}odeat(k, x);
+    # um evento halt para a solução antes de x: o instante devolvido é o dele
+    x := r[1]; r := r[2];
     R := [t = x]; p := 0;
     for j from 1 to size(d[6]) do
       f := d[6][j];
@@ -121,7 +149,8 @@ const ODE_DEFINE = `${P}odes := [];
     R end proc;
   ${P}oderun := proc(d, a, y, b, keep) local t, tc, yc, path, block, span, tol, way, count, q, good;
     t := d[2]; tc := evalf(a); yc := y; path := [[tc, yc]];
-    span := abs(b - tc); tol := 1e-9 * max(1, abs(b));
+    # a folga é menor que o trecho mínimo que o odeevents pede depois de um evento
+    span := abs(b - tc); tol := 1e-12 * max(1, abs(b));
     if b >= tc then way := 1 else way := -1 fi;
     good := 1; count := 0;
     while good = 1 and way * (b - tc) > tol do
@@ -133,28 +162,147 @@ const ODE_DEFINE = `${P}odes := [];
       tc := q[1]; yc := q[2]
     od;
     [good, tc, yc, path] end proc;
+  # sinais dos eventos no instante tc com estado yc
+  ${P}odesigns := proc(d, tc, yc) local e, k, S, r;
+    S := [d[2] = tc];
+    for k from 1 to size(d[3]) do S := append(S, d[3][k] = yc[k]) od;
+    r := [];
+    for e in d[8] do r := append(r, evalf(subs(S, e[1]))) od;
+    r end proc;
+  ${P}odeact := proc(d, tc, yc, acts) local k, S, r, q, v;
+    S := [d[2] = tc];
+    for k from 1 to size(d[3]) do S := append(S, d[3][k] = yc[k]) od;
+    r := [];
+    for k from 1 to size(yc) do
+      v := yc[k];
+      # todos os valores novos são calculados com o estado de antes do evento
+      for q in acts do if q[1] = k then v := evalf(subs(S, q[2])) fi od;
+      r := append(r, v)
+    od;
+    r end proc;
+  # instante em que o evento j troca de sinal entre (lo, ylo) e (hi, yhi), por bisseção
+  ${P}odecross := proc(d, j, lo, ylo, hi, yhi) local t, a, ya, z, yz, c, yc, count, side;
+    t := d[2]; a := lo; ya := ylo; z := hi; yz := yhi;
+    side := sign(${P}odesigns(d, z, yz)[j]);
+    count := 0;
+    while abs(z - a) > 1e-12 * max(1, abs(z)) and count < 60 do
+      c := (a + z) / 2;
+      yc := odesolve(d[1], t = a .. c, d[3], ya);
+      if sign(${P}odesigns(d, c, yc)[j]) = side then z := c; yz := yc else a := c; ya := yc fi;
+      count := count + 1
+    od;
+    [z, yz] end proc;
+  # como o oderun, parando em cada evento. Devolve [ok, t, estado, caminho, evento do halt]
+  ${P}odeevents := proc(d, b, keep) local tc, yc, path, span, tol, way, limit, r, block, i, j, g0, g1, off, hit, best, at, last, count, stop, tm, ym, halted, n, q, soon;
+    tc := d[4]; yc := d[5]; path := [[tc, yc]];
+    tol := 1e-9 * max(1, abs(b)); span := abs(b - tc);
+    if b >= tc then way := 1 else way := -1 fi;
+    n := size(d[8]);
+    g0 := ${P}odesigns(d, tc, yc);
+    # off[j] >= 0: o evento j acabou de acontecer e só volta a valer quando se afastar do zero
+    off := []; last := [];
+    for j from 1 to n do off := append(off, -1); last := append(last, [0, tc]) od;
+    count := 0; halted := 0; soon := 0;
+    while halted = 0 and way * (b - tc) > tol do
+      # trechos curtos: um passo longo demais poderia pular duas trocas de sinal. Logo depois de
+      # um evento, um trecho mínimo, para ele voltar a valer antes que possa acontecer de novo
+      if soon = 1 then q := 1e-8 * max(1, abs(tc)) else q := span / 100 fi;
+      soon := 0;
+      if way * (b - tc) > q then limit := tc + way * q else limit := b fi;
+      r := ${P}oderun(d, tc, yc, limit, 1);
+      block := r[4]; hit := 0; i := 2;
+      while hit = 0 and i <= size(block) do
+        q := block[i];
+        g1 := ${P}odesigns(d, q[1], q[2]);
+        best := []; at := [];
+        for j from 1 to n do
+          if off[j] < 0 and g0[j] <> 0 and g0[j] * g1[j] <= 0 then
+            stop := ${P}odecross(d, j, tc, yc, q[1], q[2]);
+            if size(best) = 0 then best := stop; at := [j]
+            elif way * (best[1] - stop[1]) > 1e-10 * max(1, abs(stop[1])) then best := stop; at := [j]
+            elif way * (stop[1] - best[1]) <= 1e-10 * max(1, abs(stop[1])) then at := append(at, j)
+            fi
+          fi
+        od;
+        if size(best) = 0 then
+          stop := [];
+          for j from 1 to n do
+            # volta a valer ao mudar de lado ou ao se afastar mais que o resíduo da bisseção
+            if off[j] >= 0 and (abs(g1[j]) > off[j] or g0[j] * g1[j] < 0) then stop := append(stop, -1) else stop := append(stop, off[j]) fi
+          od;
+          off := stop;
+          tc := q[1]; yc := q[2]; g0 := g1;
+          if keep = 1 then path := append(path, q) fi;
+          i := i + 1
+        else
+          hit := 1
+        fi
+      od;
+      if hit = 1 then
+        tm := best[1]; ym := best[2]; count := count + 1;
+        if keep = 1 then path := append(path, [tm, ym]) fi;
+        for j in at do
+          if d[8][j][2] = 0 then halted := j
+          else
+            # o Giac trata como zero o que está abaixo de 1e-12: pare antes de os saltos chegarem lá
+            if (last[j][1] > 0 and abs(tm - last[j][2]) <= 1e-6 * max(1, abs(tm))) or count > 10000 then
+              error cat("(in dsolve/numeric) the events accumulate near ", string(tm)) fi;
+            ym := ${P}odeact(d, tm, ym, d[8][j][2])
+          fi
+        od;
+        tc := tm; yc := ym; g0 := ${P}odesigns(d, tc, yc);
+        q := []; stop := [];
+        for j from 1 to n do
+          if member(j, at) then
+            q := append(q, 2 * abs(g0[j]) + 1e-14); stop := append(stop, [1, tm])
+          else q := append(q, off[j]); stop := append(stop, last[j]) fi
+        od;
+        off := q; last := stop; soon := 1;
+        if keep = 1 and halted = 0 then path := append(path, [tc, yc]) fi
+      elif r[1] = 0 then
+        return [0, tc, yc, path, 0]
+      fi
+    od;
+    [1, tc, yc, path, halted] end proc;
+  ${P}odehalt := proc(d, r) local v;
+    if r[2] > d[4] then v := "right" else v := "left" fi;
+    # o # dentro de uma string vira // no código do Giac em modo Maple
+    print(cat("Warning, cannot evaluate the solution further ", v, " of ", string(r[2]), ", event ", char(35), string(r[5]), " triggered a halt")) end proc;
   ${P}odecurve := proc(k, b) local d, r;
     d := ${P}odes[k];
-    r := ${P}oderun(d, d[4], d[5], evalf(b), 1);
+    if size(d[8]) = 0 then
+      r := ${P}oderun(d, d[4], d[5], evalf(b), 1);
+      return [r[1], r[4]] fi;
+    r := ${P}odeevents(d, evalf(b), 1);
+    # depois de um halt a curva não vai até b
+    if r[5] > 0 then return [0, r[4]] fi;
     [r[1], r[4]] end proc;
+  # [instante, estado] da solução em b (o instante é outro só depois de um halt)
   ${P}odeat := proc(k, b) global ${P}odemem; local d, x, q, r, v;
     d := ${P}odes[k]; x := evalf(b);
-    if x = d[4] then return d[5] fi;
+    if x = d[4] then return [x, d[5]] fi;
+    # com eventos integra sempre desde o começo: o ponto guardado não sabe quais já aconteceram
+    if size(d[8]) > 0 then
+      r := ${P}odeevents(d, x, 0);
+      if r[5] > 0 then ${P}odehalt(d, r); return [r[2], r[3]] fi;
+      if r[1] = 0 then ${P}odefail(d, x, r[2]) fi;
+      return [x, r[3]] fi;
     q := ${P}odemem[k];
     # continua do último ponto calculado quando ele está no caminho até x
     if (q[1] - d[4]) * (x - q[1]) < 0 then q := [d[4], d[5]] fi;
-    if x = q[1] then return q[2] fi;
+    if x = q[1] then return [x, q[2]] fi;
     r := ${P}oderun(d, q[1], q[2], x, 0);
-    if r[1] = 0 then
-      if x > d[4] then v := "right" else v := "left" fi;
-      error cat("(in dsolve/numeric) cannot evaluate the solution further ", v, " of ", string(r[2]), ", probably a singularity") fi;
+    if r[1] = 0 then ${P}odefail(d, x, r[2]) fi;
     # o Giac não troca um elemento de uma lista global de dentro de um proc: refaz a lista
     q := [];
     for v from 1 to size(${P}odemem) do
       if v = k then q := append(q, [x, r[3]]) else q := append(q, ${P}odemem[v]) fi
     od;
     ${P}odemem := q;
-    r[3] end proc;
+    [x, r[3]] end proc;
+  ${P}odefail := proc(d, x, tc) local v;
+    if x > d[4] then v := "right" else v := "left" fi;
+    error cat("(in dsolve/numeric) cannot evaluate the solution further ", v, " of ", string(tc), ", probably a singularity") end proc;
   ${P}odesubs := proc(k, e) local d, t, E, j, i, f, p;
     d := ${P}odes[k]; t := d[2]; E := e; p := 0;
     for j from 1 to size(d[6]) do
@@ -182,7 +330,7 @@ function prefixLocals(code: string, names: string[]): string {
 /** Locais dos auxiliares de amostragem (o Giac tem escopo dinâmico: `s(t)` do usuário veria um local `s`). */
 const SAMPLE_LOCALS = ['kind', 'L', 'R', 'i', 'e', 'v', 'u', 'r', 'k', 'f', 's'];
 
-const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e', 'a', 'y', 'keep', 'tc', 'yc', 'path', 'block', 'span', 'tol', 'way', 'count', 'good'];
+const ODE_LOCALS = ['eqs', 'fs', 't', 'ics', 'listproc', 'E', 'j', 'k', 'f', 'm', 'ord', 'S', 'q', 'H', 'sol', 'Y', 'F', 'Y0', 't0', 'p', 'c', 'v', 'n', 'R', 'T', 'd', 'r', 'i', 'x', 'b', 'e', 'a', 'y', 'keep', 'tc', 'yc', 'path', 'block', 'span', 'tol', 'way', 'count', 'good', 'events', 'ev', 'acts', 'g', 'z', 'ya', 'yz', 'side', 'lo', 'ylo', 'hi', 'yhi', 'limit', 'g0', 'g1', 'off', 'hit', 'best', 'at', 'last', 'stop', 'tm', 'ym', 'halted', 'soon'];
 
 /**
  * Opções cujo valor é uma palavra (`color=red`, `style=point`). No Giac várias dessas palavras

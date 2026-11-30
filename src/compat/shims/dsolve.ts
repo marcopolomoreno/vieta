@@ -45,13 +45,42 @@ function splitEquation(s: string): [string, string] | null {
   return null;
 }
 
-/** `numeric`, `type=numeric`; `output=listprocedure`. Outras opções (method=…) são ignoradas. */
-function numericOptions(opts: string[]): { numeric: boolean; listproc: boolean } {
+/** `numeric`, `type=numeric`; `output=listprocedure`, `events=[…]`. O resto (method=…) é ignorado. */
+function numericOptions(opts: string[]): { numeric: boolean; listproc: boolean; events: string | undefined } {
   const flat = opts.map((o) => o.replace(/\s+/g, ''));
   return {
     numeric: flat.some((o) => o === 'numeric' || o === 'type=numeric'),
     listproc: flat.some((o) => o === 'output=listprocedure'),
+    events: opts.map((o) => splitEquation(o)).find((eq) => eq?.[0].trim() === 'events')?.[1].trim(),
   };
+}
+
+/** `[…]` ou `{…}` separado nos itens, ou null. */
+function items(code: string): string[] | null {
+  const s = code.trim();
+  return /^(\[.*\]|\{.*\})$/s.test(s) ? listItems(s) : null;
+}
+
+/**
+ * `events=[[x(t)=0, halt], [t=1, x(t)=x(t)+1]]` → `[[g, 0], [g, [[alvo, valor]]]]`, em que o
+ * evento acontece quando g troca de sinal. Condições, procedimentos e as outras ações do Maple
+ * não são aceitos (null).
+ */
+function eventList(code: string): string | null {
+  const events = items(code)?.map((event) => {
+    const parts = items(event);
+    if (!parts || parts.length !== 2 || items(parts[0])) return null;
+    const [trigger, action] = parts.map((p) => p.trim());
+    const eq = splitEquation(trigger);
+    const g = eq ? `(${eq[0].trim()})-(${eq[1].trim()})` : trigger;
+    if (action === 'halt') return `[${g},0]`;
+    const changes = (items(action) ?? [action]).map((change) => {
+      const c = splitEquation(change);
+      return c ? `[${c[0].trim()},${c[1].trim()}]` : null;
+    });
+    return changes.length > 0 && changes.every(Boolean) ? `[${g},[${changes.join(',')}]]` : null;
+  });
+  return events && events.every(Boolean) ? `[${events.join(',')}]` : null;
 }
 
 interface System {
@@ -88,11 +117,13 @@ function parseSystem(args: string[]): System | null {
 }
 
 /** dsolve(sistema, funções, numeric): sistema de 1ª ordem resolvido pelo odesolve do Giac. */
-function dsolveNumeric(args: string[], listproc: boolean): string | null {
+function dsolveNumeric(args: string[], listproc: boolean, events: string | undefined): string | null {
   const sys = parseSystem(args);
   if (!sys) return null;
   const { eqs, fs, t, ics } = sys;
-  return `${P}dsnum([${eqs.join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],${listproc ? 1 : 0})`;
+  const list = events === undefined ? '[]' : eventList(events);
+  if (list === null) return `${P}dsnoevent()`;
+  return `${P}dsnum([${eqs.join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],${listproc ? 1 : 0},${list})`;
 }
 
 /** Sistema simbólico; a resposta sai em conjunto ou lista, como vieram as funções. */
@@ -116,7 +147,7 @@ function dsolveSystem(args: string[]): string | null {
 function dsolve(args: string[]): string | null {
   if (args.length > 2) {
     const o = numericOptions(args.slice(2));
-    return o.numeric ? dsolveNumeric(args, o.listproc) : null; // method=…: deixa com o Giac
+    return o.numeric ? dsolveNumeric(args, o.listproc, o.events) : null; // method=…: deixa com o Giac
   }
   if (args.length !== 2) return null;
   const unknown = new RegExp(`^\\s*(${NAME})\\s*\\(\\s*(${NAME})\\s*\\)\\s*$`).exec(args[1]);
@@ -293,6 +324,7 @@ export const DSOLVE: Shim[] = [
         if string(exact(g)) <> string(g) then g := normal(g) else g := simplify(g) fi;
       fi;
       g end proc;
+    ${P}dsnoevent := proc() error "(in dsolve/numeric) this kind of event is not supported" end proc;
     ${SYSTEM_DEFINE}`,
     examples: [
       ['dsolve(diff(y(x),x)=y(x), y(x));', 'y(x)=(_C1*exp(x))'],

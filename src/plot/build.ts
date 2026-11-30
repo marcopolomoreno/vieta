@@ -812,7 +812,7 @@ function odeTrajectory(id: number, range: Range | undefined, ev: Evaluator): Tra
     // o último passo do RK45 pode passar do extremo: ponto exato no fim
     const last = pts[pts.length - 1]?.[0];
     if (reached === 1 && (last === undefined || Math.abs(last - b) > tol)) {
-      pts.push([b, giacJson(ev.giac(`${P}odeat(${id},${numText(b)})`)) as number[]]);
+      pts.push([b, (giacJson(ev.giac(`${P}odeat(${id},${numText(b)})`)) as [number, number[]])[1]]);
     }
     return thinTrajectory(pts);
   };
@@ -902,7 +902,7 @@ function buildDEplot(pos: Arg[], opts: Options, ev: Evaluator, field: boolean): 
     }
   }
   const system = (ics: string[]) => {
-    const r = ev.giac(`${P}dsnum([${eqs.map(printNode).join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],2)`);
+    const r = ev.giac(`${P}dsnum([${eqs.map(printNode).join(',')}],[${fs.join(',')}],${t},[${ics.join(',')}],2,[])`);
     const id = Number(r);
     if (!Number.isInteger(id)) throw new PlotError(r.replace(/^GIAC_ERROR:\s*/, '').replace(/.*Error:\s*/s, '').trim() || 'unable to convert the equations to a first order system');
     return id;
