@@ -4,8 +4,8 @@
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
 import { LOOP_COUNTER } from './loops';
-import { ADDALL, DESUM, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
-import { matchGroup, skipBlank, tokenize } from './tokens';
+import { ADDALL, BRANCH, DESUM, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
+import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
 const INDEXED_READ = new RegExp(`${HELPER_PREFIX}ix\\(([A-Za-z_][A-Za-z0-9_]*),"[^"]*",\\[([^\\]]*)\\]\\)`, 'g');
 
@@ -91,6 +91,51 @@ function unwrap(text: string): string {
   return out.join('');
 }
 
+/**
+ * O `` `if`(c, a, b) `` de um procedimento exibido (`if c then calc_branch([a]); else … fi`) ou
+ * de um eco de erro (`ifte(c, calc_branch([a]), …)`) volta a ser o que o usuário escreveu.
+ */
+function restoreIf(text: string): string {
+  const tokens: Token[] = tokenize(text);
+  const next = (i: number) => skipBlank(tokens, i + 1);
+  /** `calc_branch([x])` em `i`: o conteúdo e o índice do `)`. */
+  const branch = (i: number): { value: string; end: number } | null => {
+    if (tokens[i]?.text !== BRANCH || tokens[next(i)]?.text !== '(') return null;
+    const call = matchGroup(tokens, next(i));
+    const list = next(next(i));
+    const inner = tokens[list]?.text === '[' ? matchGroup(tokens, list) : null;
+    if (!call || !inner) return null;
+    return { value: detokenize(tokens.slice(list + 1, inner.close)).trim() || 'NULL', end: call.close };
+  };
+  const replace = (from: number, to: number, condition: [number, number], a: string, b: string) => {
+    const c = detokenize(tokens.slice(...condition)).trim();
+    tokens.splice(from, to - from + 1, { kind: 'name', text: `\`if\`(${c},${a},${b})` });
+  };
+  // de trás para a frente: os de dentro primeiro
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (tokens[i].text === 'ifte' && tokens[next(i)]?.text === '(') {
+      const call = matchGroup(tokens, next(i));
+      if (call?.args.length !== 3) continue;
+      const [a, b] = [branch(skipBlank(tokens, call.args[1][0])), branch(skipBlank(tokens, call.args[2][0]))];
+      if (a && b) replace(i, call.close, call.args[0], a.value, b.value);
+    } else if (tokens[i].text === 'if') {
+      let then = next(i);
+      while (then < tokens.length && tokens[then].text !== 'then') then++;
+      const a = branch(next(then));
+      if (!a) continue;
+      // `; else calc_branch([b]); fi`
+      const semi = next(a.end);
+      const other = next(semi);
+      const b = tokens[other]?.text === 'else' ? branch(next(other)) : null;
+      if (tokens[semi]?.text !== ';' || !b) continue;
+      const last = next(b.end);
+      const fi = next(last);
+      if (tokens[last]?.text === ';' && tokens[fi]?.text === 'fi') replace(i, fi, [i + 1, then], a.value, b.value);
+    }
+  }
+  return detokenize(tokens);
+}
+
 /** Tira dos procedimentos exibidos o contador escondido dos laços sem `for` (`compat/loops.ts`). */
 function hideCounters(text: string): string {
   const counter = `${LOOP_COUNTER}\\d+`;
@@ -109,6 +154,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   // ecos de erro podem trazer as leituras indexadas reescritas: calc_ix(W,"W",[ab]) → W[ab]
   if (text.includes(`${HELPER_PREFIX}ix(`)) text = text.replace(INDEXED_READ, '$1[$2]');
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
+  if (text.includes(`${BRANCH}(`)) text = restoreIf(text);
   if (text.includes(LOOP_COUNTER)) text = hideCounters(text);
   if ([...RANGES.keys(), ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
   return tokenize(text)

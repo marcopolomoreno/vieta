@@ -44,9 +44,6 @@ export function echoBody(code: string): string | null {
   const first = tokens[start]?.kind === 'name' ? tokens[start].text : '';
   const isIf = first === 'if';
   if (!isIf && !LOOP_STARTS.has(first)) return null;
-  // o `if` em forma de função ainda não é traduzido: o Giac o lê como texto, e uma chamada a
-  // mais no corpo derrubava o motor
-  if (tokens.some((t) => t.text === '`if`')) return null;
 
   /** Intervalos [início, fim) das instruções do corpo (de todos os ramos, no `if`). */
   const statements: [number, number][] = [];

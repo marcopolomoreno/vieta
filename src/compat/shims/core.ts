@@ -4,7 +4,7 @@
  */
 import { MAPLE_PACKAGES } from '../maple-names';
 import { matchGroup, skipBlank, tokenize } from '../tokens';
-import { ADDALL, DESUM, HELPER_PREFIX, INERT_SUM, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, SUM_INDEX, UNSEQ } from './types';
+import { ADDALL, DESUM, HELPER_PREFIX, INERT_SUM, PRANGE, PROTECT_SUFFIX, RANGE, type Shim, SUM_INDEX, UNSEQ, BRANCH } from './types';
 
 /**
  * Nomes livres no Maple (símbolos comuns em física) mas reservados no Giac: lá não se pode
@@ -315,6 +315,23 @@ export const CORE: Shim[] = [
       ['evalf(Int(exp(-x^2), x=0..1));', '0.7468241328'],
       ['evalf(Pi, 20);', '3.1415926535897932385'],
       ['evalf(Sum(1/k^2, k=1..100));', '1.6349839'],
+    ],
+  },
+
+  {
+    maple: '`if`',
+    // o ifte do Giac só avalia o ramo escolhido. Os ramos vão num auxiliar: assim podem ser
+    // sequências ou NULL, e um ramo 0 não some do procedimento exibido (o Giac omite o else 0)
+    call: (a) => (a.length === 3 ? `ifte(${a[0]},${BRANCH}([${a[1]}]),${BRANCH}([${a[2]}]))` : null),
+    define: `${BRANCH} := proc(${HELPER_PREFIX}vb) ${UNSEQ}(${HELPER_PREFIX}vb) end proc`,
+    examples: [
+      ['`if`(1 < 2, sim, nao);', 'sim'],
+      ['k := 0: `if`(k = 0, 5, 1/k);', '5'],
+      ['f := n -> `if`(n <= 1, 1, n*f(n-1)): f(5);', '120'],
+      ['seq(`if`(irem(k, 2) = 0, k, NULL), k=1..6);', '2,4,6'],
+      ['[`if`(true, (a, b), c)];', '[a,b]'],
+      ['g := x -> `if`(x < 0, -x, x): g(-3), g(4);', '3,4'],
+      ['g := x -> `if`(x > 0, x, 0): g(-3), g(2);', '0,2'],
     ],
   },
 

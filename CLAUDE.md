@@ -235,7 +235,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   `proc` em volta (global, uma recursão mexeria no laço de quem chamou); a condição do `while`
   vira um `break` no começo do corpo. Laço sem fim usa `for calc_loopN do`: com `while true` o
   Giac exibe `repeat … until`.
-- O Giac lê `` `if`(…) `` como texto.
+- **`` `if`(c, a, b) ``**: o Giac lê como texto. Vira `ifte(c, calc_branch([a]), calc_branch([b]))`,
+  que só avalia o ramo escolhido; o auxiliar deixa um ramo ser sequência ou NULL e impede que um
+  `else 0` suma do procedimento exibido (o Giac o omite). Um laço instrumentado com o texto cru
+  derrubava o WASM.
 - No modo Maple do Giac **não há `try`/`catch`**: o `solve` escolhe entre `csolve` e `solve` pelo
   formato da equação (polinomial/racional na incógnita → `csolve`, que dá raízes complexas).
 - **Somas do `student`**: com mais de 100 partes e outras letras no integrando elas ficam

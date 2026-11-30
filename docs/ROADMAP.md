@@ -141,8 +141,8 @@ no 3D; `contourplot3d`, `tubeplot`, `implicitplot3d`; eventos no `dsolve` numér
   interromper mantém o que já saiu
 - ✅ Laço ou `if` terminado em `;` mostra o resultado de cada instrução do corpo, como no
   Maple (2026-11-30). Falta: `printlevel`
-- ✅ `to n do`, `from a to b do`, `do … od` e `while` junto com `to`/`in` (2026-11-30). Falta:
-  `` `if`(…) ``
+- ✅ `to n do`, `from a to b do`, `do … od` e `while` junto com `to`/`in` (2026-11-30)
+- ✅ `` `if`(c, a, b) `` (2026-11-30)
 - ✅ "Limpar tudo" (barra e menu Editar): apaga a worksheet depois de perguntar Sim/Não; ⌘Z
   desfaz e o kernel não é reiniciado (2026-11-29).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,

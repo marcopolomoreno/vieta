@@ -43,7 +43,7 @@ describe('rewriteLoops', () => {
   });
 });
 
-describe('formas de laço no Giac real', () => {
+describe('laços e `if` em forma de função no Giac real', () => {
   let engine: Engine;
   beforeAll(async () => {
     engine = new Engine(await loadGiacNode());
@@ -76,5 +76,29 @@ describe('formas de laço no Giac real', () => {
 
   it('um proc no cabeçalho de um laço mostrado', () => {
     expect(shown('for x in map(proc(t) local j; to 1 do j := t od; j end proc, [a, b]) do x od;')).toEqual(['a', 'b']);
+  });
+
+  it('`if`: só o ramo escolhido é avaliado; um ramo pode ser sequência ou NULL', () => {
+    expect(shown('`if`(2 < 1, op(5,[1]), 7);')).toEqual(['7']);
+    expect(shown('`if`(a = b, 1, 2), `if`(a <> b, 1, 2);')).toEqual(['2,1']);
+    expect(shown('seq(`if`(isprime(k), k, NULL), k=1..20);')).toEqual(['2,3,5,7,11,13,17,19']);
+    expect(shown('for k to 4 do `if`(irem(k,2) = 0, k, -k) od;')).toEqual(['-1', '2', '-3', '4']);
+  });
+
+  it('`if` num procedimento exibido volta como foi escrito', () => {
+    expect(shown('f := x -> `if`(x < 0, -x, 0): f;')).toEqual(['(x)->`if`(x<0,-x,0)']);
+    expect(shown('g := proc(x) `if`(x < 0, `if`(x < -1, 2, NULL), [x, {}]) end proc: g;')).toEqual([
+      'proc(x) `if`(x<0,`if`(x<-1,2,NULL),[x,{ }]) end proc',
+    ]);
+  });
+
+  it('condição que não dá para decidir', () => {
+    const message = 'Error, cannot determine if this expression is true or false';
+    expect(shown('`if`(y > 0, 1, 0);')).toEqual([message]);
+    expect(shown('if y > 0 then 1 fi;')).toEqual([message]);
+  });
+
+  it('comparação com = numa função não gera aviso', () => {
+    expect(shown('h := n -> `if`(n = 0, 1, 2): h(0), h(1);')).toEqual(['1,2']);
   });
 });

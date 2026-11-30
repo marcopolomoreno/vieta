@@ -93,7 +93,8 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
   let out = '';
   for (let i = from; i < to; i++) {
     const t = tokens[i];
-    if (t.kind !== 'name') {
+    // nomes entre crases só quando estão na tabela com as crases (`if`)
+    if (t.kind !== 'name' && !(t.kind === 'qname' && index.byMaple.has(t.text))) {
       out += t.text;
       continue;
     }

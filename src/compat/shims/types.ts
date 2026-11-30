@@ -40,6 +40,8 @@ export const HELPER_PREFIX = 'calc_';
 
 /** Auxiliar que desfaz as sequências de um elemento (ver o shim `seq`); também usado pelo `%`. */
 export const UNSEQ = `${HELPER_PREFIX}unseq`;
+/** Cada ramo de um `` `if`(c, a, b) `` vira `calc_branch([…])` (ver o shim em `core.ts`). */
+export const BRANCH = `${HELPER_PREFIX}branch`;
 /** Auxiliar do `add` com um argumento só. */
 export const ADDALL = `${HELPER_PREFIX}addall`;
 /** Auxiliar que esvazia o intervalo do `seq` que anda no sentido errado. */

@@ -49,7 +49,7 @@ export interface GiacBinding {
 /** Mensagens do Giac que o Maple não mostraria. */
 const NOISE = [
   /^\/\/ Success/, /^\/\/ End defining/, /declared as global variable/, /recursive definition$/,
-  /^No checks were made/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^Warning time reversal/, /^\s*$/,
+  /^No checks were made/, /assignation is :=/, /^=+ restarted =+$/, /^Warning: some commands like subs/, /^Warning time reversal/, /^\s*$/,
 ];
 
 /** Resultado que é um gráfico montado (`calc_PLOT(n)`, ver `compat/shims/plots.ts`). */
@@ -455,6 +455,8 @@ export function detectError(raw: string, log: string[], terminator: string): str
   if (quoted) return `Error, ${lowerFirst(quoted[1].trim())}`;
 
   if (!raw.startsWith('GIAC_ERROR:')) return null;
+  // condição com incógnita, num `if` ou num `` `if`(…) ``
+  if (/Ifte: Unable to check test/.test(raw)) return 'Error, cannot determine if this expression is true or false';
   const body = raw.slice('GIAC_ERROR:'.length).trim();
   const cut = body.lastIndexOf('Error:');
   const echo = (cut >= 0 ? body.slice(0, cut) : body).replace(/\s+/g, ' ').trim();
