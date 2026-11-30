@@ -170,6 +170,22 @@ const ASSIGN_DEFINE = `${HELPER_PREFIX}names := proc(${HELPER_PREFIX}vl) local $
       for ${HELPER_PREFIX}ve in ${HELPER_PREFIX}vn do assign(${HELPER_PREFIX}ve) od;
       NULL end proc`;
 
+/** Opções do `simplify` do Maple: escolhem as regras a aplicar (o Giac aplica as dele). */
+// `size` chega aqui já com o sufixo dos nomes protegidos
+const SIMPLIFY_OPTIONS = new Set(['trig', 'radical', 'power', 'exp', 'ln', 'sqrt', `size${PROTECT_SUFFIX}`, 'symbolic', 'assume']);
+
+/**
+ * `simplify(e, trig)`: o Giac devolvia a sequência `e, trig`. As opções saem; `symbolic` (e
+ * `assume=positive`) trata raízes e módulos como se tudo fosse positivo. Relações num conjunto
+ * (`simplify(e, {a^2 = b})`) seguem para o Giac.
+ */
+function simplify(args: string[]): string | null {
+  const options = args.slice(1).map((a) => a.trim());
+  if (options.length === 0 || !options.every((o) => SIMPLIFY_OPTIONS.has(o.split('=')[0].trim()))) return null;
+  const positive = options.some((o) => o === 'symbolic' || /^assume\s*=\s*positive$/.test(o));
+  return positive ? `${HELPER_PREFIX}symbolic(${args[0]})` : `simplify(${args[0]})`;
+}
+
 const desummed = (e: string) => `${DESUM}(${e},0)`;
 /** `nome(...)` e nada mais. */
 const isApplication = (s: string) => {
@@ -461,6 +477,28 @@ export const CORE: Shim[] = [
       ['L := [2,3,4]: mul(L[j], j=1..nops(L));', '24'],
       ['mul(x - j, j=1..2);', '(x-1)*(x-2)'],
     ],
+  },
+
+  {
+    maple: 'simplify',
+    call: simplify,
+    // o abs e o sign somem pelo texto (subs não troca o nome de uma função)
+    define: `${HELPER_PREFIX}one := proc(${HELPER_PREFIX}va) 1 end proc;
+    ${HELPER_PREFIX}symbolic := proc(${HELPER_PREFIX}ve) local ${HELPER_PREFIX}vr, ${HELPER_PREFIX}vs;
+      ${HELPER_PREFIX}vr := simplify(${HELPER_PREFIX}ve);
+      ${HELPER_PREFIX}vs := string(${HELPER_PREFIX}vr);
+      if contains(${HELPER_PREFIX}vs, "abs(") = 0 and contains(${HELPER_PREFIX}vs, "sign(") = 0 then return ${HELPER_PREFIX}vr fi;
+      ${HELPER_PREFIX}vs := replace(replace(${HELPER_PREFIX}vs, "abs(", "("), "sign(", "${HELPER_PREFIX}one(");
+      simplify(expr(${HELPER_PREFIX}vs)) end proc`,
+    examples: [
+      ['simplify(sin(x)^2 + cos(x)^2, trig);', '1'],
+      ['simplify((x^2-1)/(x-1), radical, size);', 'x+1'],
+      ['simplify(sqrt(x^2)), simplify(sqrt(x^2), symbolic);', 'abs(x),x'],
+      ['simplify(sqrt(a^2*b^4), assume=positive);', 'a*b^2'],
+      ['simplify(ln(exp(x)), symbolic);', 'x'],
+      ['simplify(a^4 + b^2, {a^2 = b});', '2*b^2'],
+    ],
+    note: 'as opções que escolhem regras (trig, radical…) são ignoradas',
   },
 
   // o Giac não deriva nem resolve uma soma indicada (as do student): ela é calculada antes.
