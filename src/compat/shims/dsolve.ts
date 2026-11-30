@@ -147,8 +147,8 @@ function systemItems(code: string): string[] {
 }
 
 /**
- * Condição inicial escrita na própria chamada → `["x", ordem, ponto, valor]`. Assim o Giac não
- * avalia o `x(0)`, que para ele vale 0.
+ * Condição inicial escrita na própria chamada → `["x", ordem, ponto, valor]`, antes de o Giac a
+ * avaliar: ele não guarda a forma de `(D@@2)(x)(0)`.
  */
 function literalCondition(item: string): string | null {
   const m = new RegExp(`^(?:\\(\\s*D\\s*@@\\s*\\d+\\s*\\)\\s*\\(\\s*|(?:D\\s*\\(\\s*)+)?(${NAME})`).exec(item);

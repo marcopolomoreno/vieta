@@ -27,7 +27,7 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-PATCHES=3 # subir quando mudar algum patch abaixo
+PATCHES=4 # subir quando mudar algum patch abaixo
 STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
@@ -65,6 +65,10 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   perl -0pi -e 's/(\n *sto\(gen\(makevecteur\(change_subtype\(2,1\)\),_ASSUME__VECT\),n,contextptr\);)(\n *orig=0;\n *expand_lt\(g,s,f,a,contextptr\);\n *if \(a\.empty\(\)\)\n *return false;)/$2$1/' signalprocessing.cc
   grep -A1 'return false;' signalprocessing.cc | grep -q 'change_subtype(2,1)),_ASSUME__VECT),n,' &&
     grep -q 'calc: nomes que duram' signalprocessing.cc || { echo "patch do ilaplace não aplicou" >&2; exit 1; }
+  # Um nome x ou t sem valor, aplicado a um argumento, era a identidade (x(0) dava 0 e x(t+h)
+  # dava t+h, sem aviso). No modo Maple é uma função desconhecida, como com qualquer outro nome.
+  perl -0pi -e 's/if \(\*this==x__IDNT_e \|\| \*this==t__IDNT_e\)\{/if (xcas_mode(contextptr)!=1 && (*this==x__IDNT_e || *this==t__IDNT_e)){ \/\/ calc: x(a) fica x(a)/' gen.cc
+  grep -q 'calc: x(a) fica x(a)' gen.cc || { echo "patch do x(a) não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure

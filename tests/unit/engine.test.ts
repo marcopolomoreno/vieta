@@ -71,6 +71,24 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('a1;')).toMatchObject({ text: '8' });
   });
 
+  // o Giac original tratava x e t sem valor como a identidade: x(t+h) dava t+h, sem aviso
+  it('x e t sem valor são funções como as outras (patch em build-giac.sh)', () => {
+    run('restart;');
+    for (const [src, text] of [
+      ['x(0);', 'x(0)'],
+      ['t(1);', 't(1)'],
+      ['x(Pi);', 'x(Pi)'],
+      ['x(t+1) - x(t);', '-(x(t))+x(t+1)'],
+      ['subs(t=0, x(t));', 'x(0)'],
+      ['ic := x(0)=1;', 'ic := x(0)=1'],
+    ]) {
+      expect(one(src)).toMatchObject({ text });
+    }
+    // com valor, aplicar continua valendo
+    expect(run('x := s -> s^2: x(3);').at(-1)).toMatchObject({ text: '9' });
+    run('restart;');
+  });
+
   it('recursão funda dá erro em vez de lixo ou de travar (patch em build-giac.sh)', () => {
     run('rf := proc(n) if n=0 then 0 else rf(n-1)+1 fi end:');
     expect(one('rf(50);')).toMatchObject({ text: '50' });

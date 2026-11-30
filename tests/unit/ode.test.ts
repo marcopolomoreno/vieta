@@ -86,10 +86,14 @@ describe('dsolve numérico sem a lista das funções e com o sistema em variáve
       .toBe('[t=1.0,v(t)=-0.8414709848,x(t)=0.5403023059]');
   });
 
-  it('x(0) escrito no dsolve é condição inicial, apesar de para o Giac valer 0', () => {
+  it('x(0) é condição inicial, escrito no dsolve ou guardado numa variável', () => {
     expect(last('s := dsolve({diff(x(t),t,t)=-x(t), x(0)=1, D(x)(0)=0}, numeric): s(1);'))
       .toBe('[t=1.0,x(t)=0.5403023059,diff(x(t),t)=-0.8414709848]');
     expect(last('s := dsolve({diff(x(t),t)=-x(t)} union {x(0)=2}, numeric): s(0);')).toBe('[t=0.0,x(t)=2.0]');
+    const stored = 'eq := diff(x(t),t,t)=-x(t): ic := x(0)=1, D(x)(0)=0:';
+    for (const vars of ['', 'x(t), ']) {
+      expect(last(`${stored} s := dsolve({eq, ic}, ${vars}numeric): s(1);`)).toContain('x(t)=0.5403023059');
+    }
   });
 
   it('equações e condições guardadas em variáveis, com ou sem a lista', () => {

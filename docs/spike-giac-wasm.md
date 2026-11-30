@@ -183,6 +183,20 @@ na tabela, e o nome era apagado ao sair da função. O `desolve` de sistemas cha
 há soma periódica. Com ele, testes e corpus dão as mesmas saídas. Teste de regressão em
 `tests/unit/engine.test.ts`.
 
+## 9. `x(a)` e `t(a)` calculados como a identidade (2026-11-30)
+
+**Sintoma.** Com `x` e `t` sem valor, `x(0)` dava `0`, `x(t+h)` dava `h+t` e `x(t+1)-x(t)` dava
+`-x(t)+t+1`, sem aviso. `ic := x(0)=2` guardava `0=2`, e `taylor(x(t), t=0, 3)` perdia o termo
+`x(0)`.
+
+**Causa.** No `gen::operator()` (`gen.cc`), um nome sem valor aplicado a um argumento devolve a
+própria aplicação, menos `x` e `t`, que devolvem o argumento (no modo xcas, para tratar uma
+expressão como função). O `x(t)` escapava porque o argumento é um nome não avaliado.
+
+**Patch.** Em `build-giac.sh`, o desvio só vale fora do modo Maple. Nos testes, no corpus e no
+apêndice da tese, nada mais mudou. Fica como veio o caso vizinho, de uma expressão numa variável
+só (`P := x^3+1: P(2)` dá `9`, com um aviso).
+
 ## Recomendação
 
 Atualizada depois da seção 6: adotar o build próprio **com exceções exnref** (mudar a D2,
