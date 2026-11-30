@@ -4,6 +4,7 @@
  */
 import { SHIM_INDEX, type ShimIndex } from './shims';
 import { LOOP_COUNTER } from './loops';
+import { restoreMemo } from './memo';
 import { ADDALL, BRANCH, DESUM, HELPER_PREFIX, PRANGE, PROTECT_SUFFIX, RANGE, UNSEQ } from './shims/types';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
@@ -203,6 +204,7 @@ export function postprocess(text: string, mode: PostMode = 'math', index: ShimIn
   if (text.includes(ODE_PROC)) text = hideOdeProcs(text);
   if (text.includes('infinity')) text = mapleInfinity(text);
   if (text.includes(`${BRANCH}(`)) text = restoreIf(text);
+  if (text.includes(`${HELPER_PREFIX}mhas(`)) text = restoreMemo(text);
   if (text.includes(LOOP_COUNTER)) text = hideCounters(text);
   if ([...RANGES.keys(), ...WRAPPERS.keys()].some((w) => text.includes(`${w}(`))) text = unwrap(text);
   if (mode === 'math') text = text.replace(QUOTED_TYPE_NAME, '$1');

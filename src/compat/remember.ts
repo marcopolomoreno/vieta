@@ -30,6 +30,18 @@ export const REMEMBER_DEFINE = [
     ${P}key := cat("(", mid(${P}str, 2, size(${P}str) - 2), ")");
     ${P}fun := expr(${P}vn);
     if type(${P}fun) <> DOM_IDENT and type(${P}fun) <> DOM_FUNC then error("invalid left hand side of assignment") fi;
+    # com option remember a entrada vai para a tabela do procedimento (compat/memo.ts), cujo
+    # número está escrito nele: calc_mhas(7,[n])
+    if type(${P}fun) = DOM_FUNC then
+      ${P}old := string(${P}fun);
+      ${P}idx := contains(${P}old, "${P}mhas(");
+      if ${P}idx > 0 then
+        ${P}old := mid(${P}old, ${P}idx + ${`${P}mhas(`.length}, 12);
+        ${P}gen := expr(mid(${P}old, 1, contains(${P}old, ",") - 1));
+        ${P}mput(${P}gen, ${P}vargs, [${P}vv]);
+        return ${P}vv
+      fi
+    fi;
     ${P}gen := 0;
     if type(${P}fun) = DOM_FUNC then
       ${P}str := string(${P}fun);

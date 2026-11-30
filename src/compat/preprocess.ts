@@ -5,13 +5,14 @@
  */
 import { type LoadedNames, declaredNames } from './loaded';
 import { rewriteLoops } from './loops';
+import { rewriteMemo } from './memo';
 import { MAPLE_PACKAGES } from './maple-names';
 import { type Shim, SHIM_INDEX, type ShimIndex } from './shims';
 import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './tokens';
 
 /** `loaded`: os nomes que um `with` anterior ligou (ver `loaded.ts`). */
 export function preprocess(code: string, index: ShimIndex = SHIM_INDEX, loaded: LoadedNames = new Map()): string {
-  const tokens = rewriteLoops(splitQuotedSequences(spaceAfterQuotes(tokenize(code))));
+  const tokens = rewriteMemo(rewriteLoops(splitQuotedSequences(spaceAfterQuotes(tokenize(code)))));
   const visible = new Map(loaded);
   if (visible.size > 0) for (const name of declaredNames(tokens)) visible.delete(name);
   return rewrite(tokens, 0, tokens.length, index, visible);
