@@ -133,8 +133,12 @@ Em andamento desde 2026-11-27.
     a bola que quica; vale para `sol(t)`, `odeplot` e `plot` (2026-11-30). Falta: condições,
     procedimentos como ação e as outras formas do Maple.
 
-Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot); `shading`/`lightmodel`
-no 3D; `implicitplot3d`; `dsolve(sys, numeric)` sem a lista das funções.
+11. ✅ `shading` (`xyz`, `xy`, `z`, `zgrayscale`, `zhue`, `none`), `lightmodel` (`none`,
+    `light1`…`light4`), `light` e `ambientlight` no 3D (2026-11-30). As cores e as luzes são
+    aproximações; campos novos opcionais no .cws, aprovados.
+
+Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
+`shading` e `lightmodel`; `implicitplot3d`; `dsolve(sys, numeric)` sem a lista das funções.
 
 ## Depois
 

@@ -9,7 +9,8 @@ import { type Node, parseGiac } from '../render/giac-parse';
 import { type NumFn, compileNode } from './compile';
 import { type Vec3, joinSegments, surfaceContour, tubeSurface } from './geometry';
 import { numText, printNode, substitute } from './print';
-import type { Axes, Curve, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Style3D, Surface, Symbol, Text2D } from './types';
+import { SHADINGS } from './shading';
+import type { Axes, Curve, Lighting, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Shading, Style3D, Surface, Symbol, Text2D } from './types';
 
 const P = HELPER_PREFIX;
 
@@ -1088,7 +1089,26 @@ function applyFrame3D(p: Plot3D, opts: Options, ev: Evaluator): void {
     if (b && isRange(b)) p.view.y = anyRange(b, ev);
     if (c && isRange(c)) p.view.z = anyRange(c, ev);
   } else if (view && isRange(view)) p.view.z = anyRange(view, ev);
+  applyLighting(p, opts, ev);
   if (st === 'contour' || st === 'patchcontour') addContours(p, opts, ev, st === 'contour');
+}
+
+/** `shading` (vale para as superfícies), `lightmodel`, `light=[phi,theta,r,g,b]` e `ambientlight`. */
+function applyLighting(p: Plot3D, opts: Options, ev: Evaluator): void {
+  const shading = opts.word('shading');
+  if (shading && (SHADINGS as readonly string[]).includes(shading)) for (const s of p.surfaces) s.shading = shading as Shading;
+  const model = opts.word('lightmodel');
+  if (model && /^(none|light[1-4])$/.test(model)) p.lightmodel = model as Lighting['lightmodel'];
+  const numbers = (name: string, count: number): number[] | undefined => {
+    const n = opts.get(name);
+    if (n?.t !== 'list' || n.items.length !== count) return undefined;
+    return n.items.map((i) => ev.number(i));
+  };
+  const light = numbers('light', 5);
+  // a lista é nova: o quadro copiado pelo display divide as antigas com o original
+  if (light) p.lights = [...(p.lights ?? []), light as NonNullable<Lighting['lights']>[number]];
+  const ambient = numbers('ambientlight', 3);
+  if (ambient) p.ambient = ambient as Lighting['ambient'];
 }
 
 /**
@@ -1329,6 +1349,9 @@ function merge3D(frames: Plot3D[]): Plot3D {
     p.surfaces.push(...f.surfaces);
     p.lines.push(...f.lines);
     if (f.axes !== 'none') p.axes = f.axes;
+    p.lightmodel ??= f.lightmodel;
+    p.lights ??= f.lights;
+    p.ambient ??= f.ambient;
   }
   return p;
 }

@@ -254,3 +254,22 @@ describe('tamanho dos gráficos', () => {
     expect(after.map((o) => o.kind === 'plot' && o.size)).toEqual([{ w: 500, h: 300 }, undefined, undefined]);
   });
 });
+
+describe('luz dos gráficos 3D no .cws', () => {
+  const plot3d = (surface: object, frame: object): Output => ({
+    kind: 'plot',
+    plot: { animated: false, frames: [{ dim: 3, surfaces: [{ nu: 1, nv: 1, xyz: [0, 0, 0], ...surface }], lines: [], ...frame }] },
+  } as unknown as Output);
+  const reopen = (out: Output) => (parse(serialize({ items: [group('p;', [out])] })).items[0] as { outputs: Output[] }).outputs[0] as unknown as { plot: { frames: Record<string, unknown>[] } };
+
+  it('vai e volta', () => {
+    const out = plot3d({ shading: 'xyz' }, { lightmodel: 'light1', lights: [[0, 0, 1, 1, 1]], ambient: [0, 0, 0] });
+    expect(reopen(out)).toEqual(out);
+  });
+
+  it('valores estranhos são descartados e o gráfico fica', () => {
+    const [frame] = reopen(plot3d({ shading: 'nope' }, { lightmodel: 'light9', lights: [[1]], ambient: 'x' })).plot.frames;
+    expect(frame.surfaces).toEqual([{ nu: 1, nv: 1, xyz: [0, 0, 0] }]);
+    for (const field of ['lightmodel', 'lights', 'ambient']) expect(frame).not.toHaveProperty(field);
+  });
+});

@@ -13,10 +13,13 @@
  * As saídas ficam guardadas para a worksheet reabrir como foi salva (o kernel começa limpo).
  * Gráfico redimensionado com o mouse leva `"size": { "w": 600, "h": 420 }` (opcional; desde
  * 2026-11-29, sem mudar a versão: quem não conhece o campo o ignora).
+ * Gráfico 3D pode levar `shading` em cada superfície e `lightmodel`, `lights` e `ambient`
+ * (opcionais; desde 2026-11-30, também sem mudar a versão).
  * Ao mudar o formato: incrementar FORMAT_VERSION e escrever a migração em `migrate`.
  * Arquivos gravados quando o app se chamava Calc trazem "calc-worksheet" e abrem igual.
  */
 import type { Output } from '../kernel/engine';
+import { SHADINGS } from '../plot/shading';
 import { type Item, type Worksheet, group, para, section } from '../worksheet/model';
 
 export const FORMAT = 'vieta-worksheet';
@@ -74,9 +77,19 @@ function isPlot(p: unknown): boolean {
     } else if (f?.dim === 3) {
       if (!Array.isArray(f.surfaces) || !Array.isArray(f.lines)) return false;
       for (const s of [...(f.surfaces as { xyz: unknown }[]), ...(f.lines as { xyz: unknown }[])]) { if (!nums(s?.xyz)) return false; fix(s.xyz as (number | null)[]); }
+      dropBadLighting(f);
     } else return false;
   }
   return true;
+}
+
+/** Sombreamento ou luz com formato estranho: fica o padrão (o gráfico continua). */
+function dropBadLighting(f: Record<string, unknown>): void {
+  const numbers = (a: unknown, n: number) => Array.isArray(a) && a.length === n && a.every((v) => typeof v === 'number' && Number.isFinite(v));
+  for (const s of f.surfaces as Record<string, unknown>[]) if (s.shading !== undefined && !(SHADINGS as readonly unknown[]).includes(s.shading)) delete s.shading;
+  if (f.lightmodel !== undefined && !/^(none|light[1-4])$/.test(String(f.lightmodel))) delete f.lightmodel;
+  if (f.lights !== undefined && !(Array.isArray(f.lights) && f.lights.every((l) => numbers(l, 5)))) delete f.lights;
+  if (f.ambient !== undefined && !numbers(f.ambient, 3)) delete f.ambient;
 }
 
 export function parse(json: string): Worksheet {

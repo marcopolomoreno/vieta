@@ -53,14 +53,26 @@ export interface Plot2D {
   log: { x: boolean; y: boolean };
 }
 
+export type Shading = 'xyz' | 'xy' | 'z' | 'zgrayscale' | 'zhue' | 'none';
+
 /** Superfície amostrada numa grade nu × nv (pontos em ordem de linha). */
 export interface Surface {
   nu: number;
   nv: number;
   /** x, y, z de cada nó; NaN = buraco. */
   xyz: number[];
-  /** Cor fixa; ausente = cor pela altura (sombreamento padrão). */
+  /** Cor fixa; ausente = cor do sombreamento. */
   color?: string;
+  /** Opção `shading`; ausente = cor pela altura (branca se o gráfico pede luzes). */
+  shading?: Shading;
+}
+
+/** Opções de luz de um gráfico 3D (ver `plot/shading.ts`). */
+export interface Lighting {
+  lightmodel?: 'none' | 'light1' | 'light2' | 'light3' | 'light4';
+  /** Cada luz: [phi, theta, r, g, b], como na opção `light`. */
+  lights?: [number, number, number, number, number][];
+  ambient?: [number, number, number];
 }
 
 export interface Line3D {
@@ -72,7 +84,7 @@ export interface Line3D {
 
 export type Style3D = 'patch' | 'patchnogrid' | 'wireframe' | 'hidden' | 'point' | 'contour' | 'patchcontour';
 
-export interface Plot3D {
+export interface Plot3D extends Lighting {
   dim: 3;
   surfaces: Surface[];
   lines: Line3D[];

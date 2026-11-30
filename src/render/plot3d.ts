@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { attachPlotMenu } from './plot-menu';
 import { DEFAULT_SIZE_3D, type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
+import { type LightSet, lightsOf, shade } from '../plot/shading';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
@@ -117,26 +118,27 @@ function normalizer(b: Box3, constrained: boolean) {
   return (x: number, y: number, z: number): [number, number, number] => [(x - mid[0]) * sc[0], (y - mid[1]) * sc[1], (z - mid[2]) * sc[2]];
 }
 
-/** Cor pela altura, como o sombreamento padrão: vermelho no alto, azul/violeta embaixo. */
-function heightColor(t: number, out: THREE.Color): THREE.Color {
-  return out.setHSL(0.75 * (1 - Math.max(0, Math.min(1, t))), 1, 0.5);
-}
 
 // ---------------------------------------------------------------- cena
 
-function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalizer>, zr: Range): THREE.Object3D[] {
+type Lights = LightSet | 'flat' | null;
+
+function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalizer>, box: Box3, lights: Lights): THREE.Object3D[] {
   const { nu, nv, xyz } = s;
   const pos = new Float32Array(nu * nv * 3);
   const col = new Float32Array(nu * nv * 3);
   const c = new THREE.Color();
   const fixed = s.color ? new THREE.Color(s.color) : null;
+  // com luzes e sem shading nem color, a superfície branca mostra a cor das luzes
+  const shading = s.shading ?? (lights && lights !== 'flat' ? 'none' : 'zhue');
+  const within = (v: number, r: Range) => (v - r[0]) / (r[1] - r[0] || 1);
   const ok = new Uint8Array(nu * nv);
   for (let k = 0; k < nu * nv; k++) {
     const x = xyz[3 * k], y = xyz[3 * k + 1], z = xyz[3 * k + 2];
     ok[k] = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? 1 : 0;
     const p = ok[k] ? norm(x, y, z) : [0, 0, 0];
     pos.set(p, 3 * k);
-    const color = fixed ?? heightColor((z - zr[0]) / (zr[1] - zr[0] || 1), c);
+    const color = fixed ?? c.setRGB(...shade(shading, within(x, box.x), within(y, box.y), within(z, box.z)));
     col.set([color.r, color.g, color.b], 3 * k);
   }
   const objects: THREE.Object3D[] = [];
@@ -154,9 +156,12 @@ function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalize
     g.setIndex(idx);
     g.computeVertexNormals();
     const hidden = style === 'hidden';
+    const common = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
     const m = hidden
-      ? new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
-      : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      ? new THREE.MeshBasicMaterial({ color: 0xffffff, ...common })
+      : lights === 'flat'
+        ? new THREE.MeshBasicMaterial({ vertexColors: true, ...common })
+        : new THREE.MeshLambertMaterial({ vertexColors: true, ...common });
     objects.push(new THREE.Mesh(g, m));
   }
   if (style === 'patch' || style === 'wireframe' || style === 'hidden') {
@@ -219,14 +224,16 @@ function camera(orientation: [number, number], aspect: number): THREE.Orthograph
 function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientation: [number, number], size: PlotSize): void {
   const norm = normalizer(b, f.constrained);
   const scene = new THREE.Scene();
-  scene.add(new THREE.AmbientLight(0xffffff, 1.9));
-  const light = new THREE.DirectionalLight(0xffffff, 1.1);
-  light.position.set(1, 1, 2);
-  for (const s of f.surfaces) scene.add(...surfaceObjects(s, f, norm, b.z));
+  const lights = lightsOf(f);
+  for (const s of f.surfaces) scene.add(...surfaceObjects(s, f, norm, b, lights));
   for (const l of f.lines) scene.add(lineObject(l.xyz, l.color, l.style, norm));
   const cam = camera(orientation, size.w / size.h);
-  light.position.copy(cam.position);
-  scene.add(light);
+  if (lights === null) {
+    // padrão: luz ambiente e uma luz que acompanha quem olha
+    const head = new THREE.DirectionalLight(0xffffff, 1.1);
+    head.position.copy(cam.position);
+    scene.add(new THREE.AmbientLight(0xffffff, 1.9), head);
+  } else if (lights !== 'flat') scene.add(...sceneLights(lights));
   const edges = axesSegments(f, b, norm);
   if (edges.length > 0) {
     const g = new THREE.BufferGeometry();
@@ -255,6 +262,18 @@ function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientatio
     m.geometry?.dispose();
     (m.material as THREE.Material | undefined)?.dispose?.();
   });
+}
+
+/** Luzes pedidas pelo gráfico, paradas em relação a ele (com intensidade π a cor sai como foi dada). */
+function sceneLights({ ambient, lights }: LightSet): THREE.Light[] {
+  const color = (rgb: number[]) => new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2]);
+  const directed = lights.map(([phi, theta, ...rgb]) => {
+    const [p, t] = [phi, theta].map((d) => (d * Math.PI) / 180);
+    const light = new THREE.DirectionalLight(color(rgb), Math.PI);
+    light.position.set(Math.cos(t) * Math.sin(p), Math.sin(t) * Math.sin(p), Math.cos(p));
+    return light;
+  });
+  return [new THREE.AmbientLight(color(ambient), Math.PI), ...directed];
 }
 
 /** Arestas da caixa (boxed/frame) ou eixos pela origem (normal). */

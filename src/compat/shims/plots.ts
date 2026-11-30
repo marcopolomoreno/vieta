@@ -374,7 +374,11 @@ const EXAMPLES: Record<string, [string, string][]> = {
     ["s := dsolve({diff(x(t),t)=-x(t), x(0)=1}, x(t), numeric): plot('rhs(s(t)[2])', t=0..1);", 'plot2d[line #FF0000 (0,1)..(1,0.368)]'],
     ['plot(1/x, x=0..1);', 'plot2d[line #FF0000 (0.000156,6400)..(1,1)]'],
   ],
-  plot3d: [['plot3d(x*y, x=0..1, y=0..1);', 'plot3d[surface 25x25 z=0..1]'], ['plot3d(x, x=0..1, y=0..x, grid=[5,5]);', 'plot3d[surface 5x5 z=0..1]']],
+  plot3d: [
+    ['plot3d(x*y, x=0..1, y=0..1);', 'plot3d[surface 25x25 z=0..1]'],
+    ['plot3d(x, x=0..1, y=0..x, grid=[5,5]);', 'plot3d[surface 5x5 z=0..1]'],
+    ['plot3d(x, x=0..1, y=0..1, grid=[3,3], shading=zgrayscale, lightmodel=light1);', 'plot3d[surface 3x3 z=0..1]'],
+  ],
   display: [
     ['display(plot(x, x=0..1), plot(1-x, x=0..1, color=blue));', 'plot2d[line #FF0000 (0,0)..(1,1); line #0000FF (0,1)..(1,0)]'],
     ['p := plot(x^2, x=-1..1, color=green): display([p], view=[-1..1, 0..2]);', 'plot2d[line #00FF00 (-1,1)..(1,1)]'],
