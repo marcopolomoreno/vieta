@@ -114,10 +114,15 @@ Prioridade 3: fidelidade da worksheet
 Falta, do que a sondagem achou:
 - `f(1, op(L))` com `f` do usuário dá erro: entre argumentos soltos a sequência não se desfaz
   (no Maple, sim). Desfazer no Giac quebra `calc_set` e `calc_remember`, que teriam de mudar.
-- `nargs`/`args`, `assigned`/`evaln`, `indices`/`entries`, `array`, `D[1](f)`, `evalf[5]`,
-  `op(0, f(x))`, `isolate`, `argument`, `rationalize`, `radsimp`, `parse`, `allvalues`, `try`;
-  `interface`, `kernelopts` e `gc` deviam não mostrar nada; os pacotes `numtheory`, `combinat`,
-  `ListTools`, `Statistics`, `inttrans` e `plottools`.
+- ✅ (2026-12-01) `evalf[5](x)`, `op(0, f(x))`, `argument`, `convert(L, `+`)`/`convert(L, `*`)`;
+  `interface`, `kernelopts` e `gc` não mostram nada (o Maple devolveria o valor anterior da opção).
+- `nargs`/`args`: o Giac não tem como um `proc` sem parâmetros ou com uma lista variável ver os
+  argumentos (`proc(a)` recebe a sequência, mas `f()` dá erro de contagem); fazer exigiria reescrever o
+  cabeçalho de todo procedimento que use `nargs` ou `args`. `try`: o modo Maple do Giac não tem
+  `try`/`catch`. `op(0, sin(x))` sai `'sin'` (aspas do Giac).
+- `assigned`/`evaln`, `indices`/`entries`, `array`, `D[1](f)`, `isolate`, `rationalize`, `radsimp`
+  (o `normal` do Giac erra com raiz de símbolo: `1/(a+sqrt(b))` dá `1/(a+1)`), `parse`, `allvalues`;
+  os pacotes `numtheory`, `combinat`, `ListTools`, `Statistics`, `inttrans` e `plottools`.
 
 Também observado: `diff(S, b$2)`, `implicitplot` ("variables must be free"), `animate`,
 `stackmatrix`, `interface`, `kernelopts`; texto com matemática em linha (XPPEDIT) em 1D.

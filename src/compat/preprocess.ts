@@ -133,6 +133,16 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
     }
     if (q && index.byMaple.has(q.name)) [name, end] = [q.name, q.end];
 
+    // evalf[n](x): o índice é o número de dígitos
+    const digits = name === 'evalf' ? evalfDigits(tokens, end) : null;
+    if (digits) {
+      const args = digits.args.map(([a, b]) => rewrite(tokens, a, b, index, visible));
+      const n = rewrite(tokens, digits.n[0], digits.n[1], index, visible);
+      out += index.byMaple.get('evalf')!.call!([args[0], n, ...args.slice(1)]) ?? '';
+      i = digits.close;
+      continue;
+    }
+
     const shim = index.byMaple.get(name);
     if (!shim) {
       out += t.text;
@@ -157,6 +167,18 @@ function rewrite(tokens: readonly Token[], from: number, to: number, index: Shim
     }
   }
   return out;
+}
+
+/** `evalf[n](args)` com o nome em `name`: o intervalo do `n`, os argumentos e o `)` final. */
+function evalfDigits(tokens: readonly Token[], name: number) {
+  const bracket = skipBlank(tokens, name + 1);
+  if (tokens[bracket]?.text !== '[') return null;
+  const index = matchGroup(tokens, bracket);
+  if (!index || index.args.length !== 1) return null;
+  const open = skipBlank(tokens, index.close + 1);
+  const group = tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
+  if (!group || group.args.every(([a, b]) => skipBlank(tokens, a) >= b)) return null;
+  return { n: index.args[0], args: group.args, close: group.close };
 }
 
 /** O nome em `i` é chamado com algum argumento? */

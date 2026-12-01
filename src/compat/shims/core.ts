@@ -365,6 +365,52 @@ export const CORE: Shim[] = [
       ['evalf(Int(exp(-x^2), x=0..1));', '0.7468241328'],
       ['evalf(Pi, 20);', '3.1415926535897932385'],
       ['evalf(Sum(1/k^2, k=1..100));', '1.6349839'],
+      // evalf[n](x) é evalf(x, n) (o índice vira o segundo argumento em `compat/preprocess.ts`)
+      ['evalf[5](Pi);', '3.1416'],
+      ['evalf[3](1/3);', '0.333'],
+      ['f := x -> evalf[4](x): f(Pi);', '3.142'],
+    ],
+  },
+
+  // sem efeito aqui, e sem saída: o Maple devolve o valor anterior da opção, e `gc()` nada
+  ...['interface', 'kernelopts', 'gc'].map((name): Shim => ({
+    maple: name,
+    native: () => ({ result: '' }),
+    call: () => 'NULL',
+    examples: [
+      [`${name}(${name === 'gc' ? '' : 'quiet=true'});`, ''],
+      [`f := proc() ${name}(${name === 'gc' ? '' : 'quiet=true'}); 7 end: f();`, '7'],
+    ],
+  })),
+  {
+    // `argument` é o `arg` do Giac; sem trocar o nome em toda parte (`arg` é nome comum de variável)
+    maple: 'argument',
+    call: (a) => `arg(${a.join(',')})`,
+    examples: [
+      ['argument(-1);', 'Pi'],
+      ['argument(I);', '1/2*Pi'],
+    ],
+  },
+  {
+    // convert(L, `+`) soma os elementos e convert(L, `*`) multiplica; os outros destinos seguem
+    // para o convert do Giac
+    maple: 'convert',
+    call: (a) => {
+      // `+` e `*` já chegam trocados pelos nomes que levam no Giac (`shims/predicates.ts`)
+      const to = a[1]?.trim();
+      const plus = `${HELPER_PREFIX}wplus`;
+      if (a.length !== 2 || (to !== plus && to !== `${HELPER_PREFIX}wtimes`)) return null;
+      return to === plus ? `${ADDALL}([${a[0]}])` : `${HELPER_PREFIX}mulall(${a[0]})`;
+    },
+    define: `${HELPER_PREFIX}mulall := proc(${HELPER_PREFIX}vl) local ${HELPER_PREFIX}vr, ${HELPER_PREFIX}vk;
+      ${HELPER_PREFIX}vr := 1;
+      for ${HELPER_PREFIX}vk from 1 to size(${HELPER_PREFIX}vl) do ${HELPER_PREFIX}vr := ${HELPER_PREFIX}vr * ${HELPER_PREFIX}vl[${HELPER_PREFIX}vk] od;
+      ${HELPER_PREFIX}vr end proc`,
+    examples: [
+      ['convert([1, 2, 3, x], `+`);', 'x+6'],
+      ['convert([2, 3, x], `*`);', '6*x'],
+      ['convert([], `+`), convert([], `*`);', '0,1'],
+      ['convert(a, `+`);', 'a'],
     ],
   },
 
@@ -419,8 +465,16 @@ export const CORE: Shim[] = [
   },
   {
     maple: 'op',
-    call: (a) => unseq(`op(${a.join(',')})`),
+    // op(0, f(x)) é o nome da função; o Giac dá erro, ou 'of' para uma função sem definição
+    call: (a) => (a.length === 2 && a[0].trim() === '0' ? `${HELPER_PREFIX}op(${a[1]})` : unseq(`op(${a.join(',')})`)),
+    note: "op(0, sin(x)) e op(0, a+b) saem entre aspas ('sin', '+'): é como o Giac representa uma função ou operador",
+    define: `${HELPER_PREFIX}op := proc(${HELPER_PREFIX}ve);
+      if string(sommet(${HELPER_PREFIX}ve)) = "'of'" then return op(${HELPER_PREFIX}ve)[1] fi;
+      sommet(${HELPER_PREFIX}ve) end proc`,
     examples: [
+      ['op(0, f(x, y));', 'f'],
+      ['op(0, a*b);', "'*'"],
+      ['g := op(0, h(t)): g;', 'h'],
       ['o := op([y^2]): int(o, y);', '1/3*y^3'],
       ['factor(op([y^2-1]));', '(y+1)*(y-1)'],
       ['int(op(1..1, [y^2]), y);', '1/3*y^3'],
