@@ -188,6 +188,13 @@ Em andamento desde 2026-11-27.
 16. ✅ Extensão `.vws` no lugar de `.cws` (2026-12-01): salvar, filtros de abrir/salvar e associação
     do Finder usam `.vws`; o `.cws` antigo continua abrindo (e "Salvar" num `.cws` aberto grava no
     próprio arquivo; "Salvar como" sugere o nome `.vws`). O módulo `formats/cws.ts` não mudou de nome.
+17. ✅ `?nome` (2026-12-01): ajuda curta em português na worksheet, sem `;` (vai até o fim da linha).
+    `?` sozinho lista os comandos; aceita `?pacote,nome` e `?nome[opção]`; nome desconhecido sugere
+    parecidos. A tabela escrita à mão (`src/help/topics.ts`, ~70 comandos) tem os exemplos rodados
+    pelo teste; comandos só com shim ganham ajuda gerada dos exemplos dele. Não usa o `?` do Giac
+    (inglês, sintaxe do Xcas). Falta: mais comandos na tabela e um painel em vez de saída de texto.
+    Achados ao escrever os exemplos (não corrigidos): `factor(360)` devolve 360 (no Maple, 2^3 3^2 5;
+    `ifactor` funciona), `expand(sin(x+y))` não expande e `collect` sai em forma de Horner.
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
 `shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).

@@ -273,6 +273,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   Giac, por critério próprio (`g*h1*m`). Só o `latex` é reordenado, nunca o `text`. Vale para o que
   é nome, índice ou potência de nome já digitado na sessão; coeficiente, funções e somas ficam como
   o Giac pôs. As bases `scripts/_base-*.jsonl` comparam só o `text`, então não mudam.
+- **`?nome`** (ajuda): o `splitStatements` trata `?` no começo de uma instrução como pedido de ajuda até
+  o fim da linha, sem terminador. O engine responde com `help/help.ts` (linhas de `text`), nunca com o
+  `?` do Giac, que devolve HTML em inglês com nomes do Xcas. Um exemplo novo em `help/topics.ts` tem de
+  rodar sem erro (`tests/unit/help.test.ts`).
 - **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
   usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
   vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.

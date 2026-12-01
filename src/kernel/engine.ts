@@ -11,6 +11,7 @@ import { tokenize } from '../compat/tokens';
 import { HISTORY_DEFINE, isFactorization, isQuoted, rewriteDitto, selfUnassigned } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
 import { assignedNames } from '../compat/loaded';
+import { helpLines } from '../help/help';
 import { evalAssignedValue, nativeCall, preprocess } from '../compat/preprocess';
 import { formatPrintf } from '../compat/printf';
 import { REMEMBERED_CONJUGATE, REMEMBER_DEFINE } from '../compat/remember';
@@ -191,7 +192,7 @@ export class Engine {
         break;
       }
       if (stmt.code === '') continue;
-      this.noteNames(stmt.code);
+      if (!stmt.code.startsWith('?')) this.noteNames(stmt.code);
       const t = this.runStatement(stmt, outputs, trace !== undefined);
       trace?.(t);
       statementDone();
@@ -346,6 +347,12 @@ export class Engine {
   private execute(stmt: Statement, outputs: Output[], tracing: boolean): StatementTrace {
     const { code, terminator } = stmt;
     const show = terminator === ';';
+
+    if (code.startsWith('?')) {
+      // linha vazia sumiria na tela (sem altura): um espaço a mantém
+      for (const line of helpLines(code)) this.push(outputs, { kind: 'text', text: line === '' ? ' ' : line });
+      return { code, outcome: 'ok' };
+    }
 
     if (/^restart$/.test(code)) {
       this.giac.caseval('restart');

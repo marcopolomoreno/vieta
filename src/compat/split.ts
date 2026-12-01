@@ -6,6 +6,7 @@
  *   chaves, strings, nomes entre crases e blocos `proc…end`, `if…fi`, `do…od` etc.
  * - `:=` e `::` não terminam instrução.
  * - `#` inicia comentário até o fim da linha (removido do código).
+ * - `?nome` no começo de uma instrução é um pedido de ajuda até o fim da linha (terminador `;`).
  * - Texto final sem terminador vira instrução com `terminator: null`
  *   (o Maple 6 responde "Warning, premature end of input").
  */
@@ -43,6 +44,17 @@ export function splitStatements(src: string): Statement[] {
 
   while (i < src.length) {
     const c = src[i];
+
+    // `?nome` no começo de uma instrução é ajuda: vai até o fim da linha (ou até o `;`) e não
+    // precisa de terminador, como no Maple
+    if (c === '?' && parens === 0 && blocks === 0 && buf.trim() === '') {
+      let j = src.indexOf('\n', i);
+      if (j === -1) j = src.length;
+      buf = '';
+      out.push({ code: src.slice(i, j).replace(/[;:\s]+$/, ''), terminator: ';' });
+      i = j;
+      continue;
+    }
 
     // strings "..." (com \" e "" como escapes)
     if (c === '"') {
