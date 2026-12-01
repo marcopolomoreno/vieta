@@ -267,6 +267,11 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **Hipóteses** (`shims/assume.ts`): o `assume` do Giac apaga o valor de um nome atribuído (a
   chamada vai num `ifte` que só roda com o nome livre) e `purge` dentro de um `proc` não remove a
   hipótese (o `unassign` de nomes simples emite o `purge` no nível de cima).
+- **Ordem dos fatores** (`Engine.nameOrder`, `firstAppearanceOrder` em `render/maple-latex.ts`): o
+  Maple ordena os produtos pela posição interna dos nomes, na prática a ordem de digitação; o
+  Giac, por critério próprio (`g*h1*m`). Só o `latex` é reordenado, nunca o `text`. Vale para o que
+  é nome, índice ou potência de nome já digitado na sessão; coeficiente, funções e somas ficam como
+  o Giac pôs. As bases `scripts/_base-*.jsonl` comparam só o `text`, então não mudam.
 - **Infinito**: o `infinity` do Giac é o sem sinal (integrais e limites davam `undef`). O do
   usuário vira `plus_inf`; na saída o positivo (`+infinity`) perde o sinal e o sem sinal, que só
   vem de contas como `1/0` e `limit(1/x, x=0)`, aparece como `undefined`.

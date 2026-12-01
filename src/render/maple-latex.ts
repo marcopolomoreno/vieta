@@ -48,9 +48,53 @@ interface Ctx {
 
 const ROOT: Ctx = { exponent: false };
 
+/**
+ * Posição de um nome na sessão (ordem em que apareceu nas entradas), ou `undefined` se o nome
+ * nunca foi digitado.
+ */
+export type NameRank = (name: string) => number | undefined;
+
 /** Converte a saída em texto do Giac em LaTeX. Lança ParseError se não reconhecer. */
-export function giacToLatex(text: string): string {
-  return emitTop(complexOrder(parseGiac(text)));
+export function giacToLatex(text: string, rank?: NameRank): string {
+  const tree = parseGiac(text);
+  return emitTop(complexOrder(rank ? firstAppearanceOrder(tree, rank) : tree));
+}
+
+/**
+ * Fatores de um produto na ordem em que os nomes apareceram na sessão. O Maple guarda os
+ * produtos pela posição interna dos nomes, que na prática é a ordem de digitação (m*g*h1 fica
+ * `m g h1`); o Giac ordena à sua maneira (`g*h1*m`). Só se movem os fatores que são um nome (ou
+ * índice, ou potência de um deles) já visto: eles trocam de lugar entre as casas que ocupavam, e
+ * o resto do produto (coeficiente, funções, somas) fica onde o Giac pôs.
+ */
+function firstAppearanceOrder(n: Node, rank: NameRank): Node {
+  const rec = (m: Node) => firstAppearanceOrder(m, rank);
+  switch (n.t) {
+    case 'num': case 'name': case 'str': return n;
+    case 'call': return { ...n, f: rec(n.f), args: n.args.map(rec) };
+    case 'index': return { ...n, base: rec(n.base), args: n.args.map(rec) };
+    case 'list': case 'set': case 'seq': return { ...n, items: n.items.map(rec) };
+    case 'neg': case 'not': case 'fact': return { ...n, e: rec(n.e) };
+    case 'bin': {
+      if (n.op !== '*') return { ...n, l: rec(n.l), r: rec(n.r) };
+      const factors: Node[] = [];
+      const walk = (m: Node) => {
+        if (m.t === 'bin' && m.op === '*') { walk(m.l); walk(m.r); } else factors.push(rec(m));
+      };
+      walk(n);
+      const slots = factors.flatMap((f, i) => (symbolRank(f, rank) === undefined ? [] : [i]));
+      const sorted = slots.map((i) => factors[i]).sort((a, b) => symbolRank(a, rank)! - symbolRank(b, rank)!);
+      slots.forEach((i, k) => { factors[i] = sorted[k]; });
+      return factors.slice(1).reduce<Node>((acc, f) => ({ t: 'bin', op: '*', l: acc, r: f }), factors[0]);
+    }
+  }
+}
+
+/** Posição do nome de um fator (`m`, `y[a]`, `v^2`); `undefined` para qualquer outro fator. */
+function symbolRank(f: Node, rank: NameRank): number | undefined {
+  const base = f.t === 'bin' && f.op === '^' ? f.l : f;
+  const name = base.t === 'index' ? base.base : base;
+  return name.t === 'name' ? rank(name.v) : undefined;
 }
 
 /**

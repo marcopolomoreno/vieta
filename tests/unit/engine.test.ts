@@ -345,4 +345,16 @@ describe('Engine: saídas durante o cálculo', () => {
   it('variáveis com os nomes usados pelo auxiliar de impressão', () => {
     expect(live('L:=5: r:=7: lprint(L, r): printf("%a\\n", L+r):').all).toEqual(['5, 7', '12']);
   });
+
+  // O Maple guarda os produtos pela posição interna dos nomes: na prática, a ordem de digitação
+  it('fatores de um produto na ordem em que os nomes apareceram', () => {
+    engine.evaluate('restart;');
+    const latex = (src: string) => (one(src) as { latex: string }).latex;
+    expect(latex('q := m*g*h1 = m*g*h2 + mu*m*g*d;')).toBe('q\\mathrel{:=}m\\,g\\,\\mathit{h1}=m\\,g\\,\\mu\\,d+m\\,g\\,\\mathit{h2}');
+    // o `text` (copiar) segue a ordem do Giac
+    expect(one('g*h1*m;')).toMatchObject({ text: 'g*h1*m', latex: 'm\\,g\\,\\mathit{h1}' });
+    // restart esquece a ordem
+    engine.evaluate('restart;');
+    expect(latex('g*h1*m;')).toBe('g\\,\\mathit{h1}\\,m');
+  });
 });

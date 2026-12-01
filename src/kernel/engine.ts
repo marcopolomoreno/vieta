@@ -7,6 +7,7 @@ import { splitAssuming } from '../compat/assuming';
 import { bracketError } from '../compat/brackets';
 import { ECHO_DEFINE, echoBody } from '../compat/echo';
 import { postprocess } from '../compat/postprocess';
+import { tokenize } from '../compat/tokens';
 import { HISTORY_DEFINE, isFactorization, isQuoted, rewriteDitto, selfUnassigned } from '../compat/history';
 import { INDEXED_DEFINE, type IndexedWrite, indexedWrite, rewriteIndexed } from '../compat/indexed';
 import { assignedNames } from '../compat/loaded';
@@ -20,7 +21,7 @@ import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { showFactors } from '../render/factors';
 import { parseGiac } from '../render/giac-parse';
-import { giacToLatex } from '../render/maple-latex';
+import { type NameRank, giacToLatex } from '../render/maple-latex';
 import { PlotError, buildPlot } from '../plot/build';
 import type { PlotData } from '../plot/types';
 
@@ -61,6 +62,9 @@ const NOISE = [
 /** Resultado que é um gráfico montado (`calc_PLOT(n)`, ver `compat/shims/plots.ts`). */
 const PLOT_RESULT = new RegExp(`^${HELPER_PREFIX}PLOT\\((\\d+)\\)$`);
 
+/** Nomes que não entram na ordem de digitação: constantes que o Maple já traz. */
+const UNORDERED = new Set(['I', 'Pi', 'E', 'infinity', 'true', 'false', 'FAIL', 'undefined']);
+
 const ASSIGNMENT = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:=/;
 
 export interface EngineOptions {
@@ -88,6 +92,19 @@ export class Engine {
 
   /** Nomes ligados por `with` (os do orthopoly), do Maple para o Giac. */
   private readonly loaded = new Map<string, string>();
+
+  /**
+   * Ordem de primeira aparição dos nomes nas entradas da sessão. O Maple ordena os fatores de um
+   * produto pela posição interna dos nomes, que na prática é essa ordem (`render/maple-latex.ts`).
+   */
+  private readonly nameOrder = new Map<string, number>();
+  private readonly rank: NameRank = (name) => this.nameOrder.get(name);
+
+  private noteNames(code: string): void {
+    for (const t of tokenize(code)) {
+      if (t.kind === 'name' && !UNORDERED.has(t.text) && !this.nameOrder.has(t.text)) this.nameOrder.set(t.text, this.nameOrder.size);
+    }
+  }
 
   /** Configuração inicial; repetida depois de `restart`. */
   private init(): void {
@@ -174,6 +191,7 @@ export class Engine {
         break;
       }
       if (stmt.code === '') continue;
+      this.noteNames(stmt.code);
       const t = this.runStatement(stmt, outputs, trace !== undefined);
       trace?.(t);
       statementDone();
@@ -229,7 +247,7 @@ export class Engine {
       const text = postprocess(value.text.replace(/^\[([^]*)\]$/, '$1'));
       const plot = this.plotNamed(text);
       if (plot) outputs.push({ kind: 'plot', plot });
-      else if (text !== '' && text !== 'NULL') outputs.push(resultOutput(text, postprocess(name.text) || undefined));
+      else if (text !== '' && text !== 'NULL') outputs.push(resultOutput(text, postprocess(name.text) || undefined, this.rank));
       return null;
     }
     if (e.kind === 'about') {
@@ -262,12 +280,12 @@ export class Engine {
         others.push(a);
         continue;
       }
-      if (others.length > 0) outputs.push(printOutput(linear(others)));
+      if (others.length > 0) outputs.push(printOutput(linear(others), this.rank));
       others = [];
       outputs.push({ kind: 'plot', plot });
     }
     // print() sem argumentos continua dando a linha vazia
-    if (others.length > 0 || e.args.length === 0) outputs.push(printOutput(linear(others)));
+    if (others.length > 0 || e.args.length === 0) outputs.push(printOutput(linear(others), this.rank));
     return null;
   }
 
@@ -331,6 +349,7 @@ export class Engine {
 
     if (/^restart$/.test(code)) {
       this.giac.caseval('restart');
+      this.nameOrder.clear();
       this.plots.clear();
       this.init();
       return { code, outcome: 'ok' };
@@ -349,7 +368,7 @@ export class Engine {
         this.giac.takeLog();
         this.loaded.set(name, giacName);
       }
-      if (show && r.result) this.push(outputs, resultOutput(r.result));
+      if (show && r.result) this.push(outputs, resultOutput(r.result, undefined, this.rank));
       return { code, outcome: 'ok', result: r.result };
     }
 
@@ -444,10 +463,10 @@ export class Engine {
       const shown = factors.latex;
       this.push(outputs, {
         kind: 'math',
-        latex: lhs ? `${giacToLatex(lhs)}\\mathrel{:=}${shown}` : shown,
+        latex: lhs ? `${giacToLatex(lhs, this.rank)}\\mathrel{:=}${shown}` : shown,
         text: lhs ? `${lhs} := ${factors.text}` : factors.text,
       });
-    } else this.push(outputs, resultOutput(text, lhs));
+    } else this.push(outputs, resultOutput(text, lhs, this.rank));
     return { ...base, result: text };
   }
 
@@ -493,12 +512,12 @@ function isGraphic(raw: string, text: string): boolean {
 }
 
 /** Monta a saída de um resultado, com `nome :=` à esquerda nas atribuições. */
-function resultOutput(text: string, lhs?: string): Output {
+function resultOutput(text: string, lhs?: string, rank?: NameRank): Output {
   const proc = /^\s*proc\s*\(/.test(text);
   if (proc) return { kind: 'code', text: (lhs ? `${lhs} := ` : '') + formatProc(text) };
   try {
-    const value = giacToLatex(text);
-    const latex = lhs ? `${giacToLatex(lhs)}\\mathrel{:=}${value}` : value;
+    const value = giacToLatex(text, rank);
+    const latex = lhs ? `${giacToLatex(lhs, rank)}\\mathrel{:=}${value}` : value;
     return { kind: 'math', latex, text: lhs ? `${lhs} := ${text}` : text };
   } catch {
     return { kind: 'code', text: (lhs ? `${lhs} := ` : '') + text.replace(/\s+/g, ' ').trim() };
@@ -515,9 +534,9 @@ function formatProc(text: string): string {
     .trim();
 }
 
-function printOutput(line: string): Output {
+function printOutput(line: string, rank?: NameRank): Output {
   try {
-    return { kind: 'print', latex: giacToLatex(line), text: line };
+    return { kind: 'print', latex: giacToLatex(line, rank), text: line };
   } catch {
     return { kind: 'print', text: line };
   }

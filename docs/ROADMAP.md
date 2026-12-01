@@ -89,8 +89,13 @@ Prioridade 3: fidelidade da worksheet
     procedimentos (hoje dá erro), e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
 13. Saída: ✅ `ifactor` como `(274177) (67280421310721)` (2026-11-30); ✅ `Int`/`Sum`/`Product` inertes (com `value` e
-    `evalf`); ordem dos termos;
-    aviso "using implicit multiplication" traduzido.
+    `evalf`); aviso "using implicit multiplication" traduzido. ✅ Ordem dos fatores de um produto
+    (2026-12-01): o Maple guarda os produtos pela posição interna dos nomes, que na prática é a ordem
+    de digitação (`m g h1`, e não `g*h1*m` do Giac). O engine guarda a ordem de primeira aparição
+    dos nomes por kernel (zerada no `restart`) e `giacToLatex` reordena só os fatores que são nome,
+    índice ou potência de um nome já visto; o `text` (copiar) segue o Giac. Falta: ordem dos termos
+    de uma soma (no Maple depende de onde cada termo foi alocado), nomes que a biblioteca do Maple
+    já traz (x, y, t…) e a posição de funções (`sin(x)`) entre os fatores.
 14. Opções de plot (`color`, `style`, `numpoints`, `view`, `thickness`) para a Fase 4.
 15. ✅ Resultados errados sem aviso, achados por sondagem (2026-11-30):
     - `series`/`taylor`: ordem do Maple, O(x^n) com padrão `Order`; `series(f, x, 3)` expandia

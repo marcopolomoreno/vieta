@@ -93,6 +93,37 @@ describe('giacToLatex', () => {
     expect(giacToLatex('2.0*a')).toBe('2.\\,a');
   });
 
+  describe('ordem dos fatores pela primeira aparição dos nomes', () => {
+    const order = ['m', 'g', 'h1', 'mu', 'y', 'x', 'r'];
+    const rank = (name: string) => (order.includes(name) ? order.indexOf(name) : undefined);
+    const ord = (giac: string) => giacToLatex(giac, rank);
+
+    it('ordena os nomes de um produto', () => {
+      expect(ord('g*h1*m')).toBe('m\\,g\\,\\mathit{h1}');
+      expect(ord('x*y')).toBe('y\\,x');
+    });
+    it('vale em cada produto de uma soma, no numerador e no denominador', () => {
+      expect(ord('g*m+x*y')).toBe('m\\,g+y\\,x');
+      expect(ord('(g*m)/(y*mu)')).toBe('\\frac{m\\,g}{\\mu\\,y}');
+    });
+    it('potências e índices contam pelo nome', () => {
+      expect(ord('x^2*y')).toBe('y\\,{x}^{2}');
+      expect(ord('r[2]*r[1]*m')).toBe('m\\,{r}_{2}\\,{r}_{1}');
+    });
+    it('o coeficiente e o que não é nome ficam onde o Giac pôs', () => {
+      expect(ord('2*g*sin(m)*mu')).toBe('2\\,g\\,\\mathrm{sin}\\left(m\\right)\\,\\mu');
+      expect(ord('2*mu*sin(g)*m')).toBe('2\\,m\\,\\mathrm{sin}\\left(g\\right)\\,\\mu');
+      expect(ord('(a+b)*x*y')).toBe('\\left(a+b\\right)\\,y\\,x');
+    });
+    it('nome nunca visto não se mexe', () => {
+      expect(ord('z*m*a')).toBe('z\\,m\\,a');
+      expect(ord('b*x*a*y')).toBe('b\\,y\\,a\\,x');
+    });
+    it('sem ordem, nada muda', () => {
+      expect(giacToLatex('g*h1*m')).toBe('g\\,\\mathit{h1}\\,m');
+    });
+  });
+
   it('rejeita o que não entende', () => {
     expect(() => giacToLatex('proc(x) x end')).toThrow();
     expect(() => giacToLatex('x +* ')).toThrow();
