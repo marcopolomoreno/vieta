@@ -56,6 +56,10 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   // a janela fica fixa durante a animação: união dos quadros; o zoom a troca por um recorte
   const bounds = frameBounds(frames);
   let zoom: Bounds | null = null;
+  // escala 1:1 escolhida no menu; `null` segue o `scaling` do próprio gráfico
+  let equal: boolean | null = null;
+  const isEqual = () => equal ?? frames[0].constrained;
+  const logged = frames.some((f) => f.log.x || f.log.y);
   const ctx = canvas.getContext('2d')!;
   let current = 0;
   let scale: Scale | null = null;
@@ -74,7 +78,7 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     current = k;
     readout(null);
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    scale = drawFrame(ctx, frames[k], zoom ?? bounds, size);
+    scale = drawFrame(ctx, equal === null ? frames[k] : { ...frames[k], constrained: equal }, zoom ?? bounds, size);
   };
   draw(0);
   addResizeHandle(wrap, canvas, size, () => draw(current), resized);
@@ -83,7 +87,11 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     restore.hidden = !z;
     draw(current);
   };
-  attachPlotMenu(canvas, { enabled: () => zoom !== null, restore: () => setZoom(null) });
+  attachPlotMenu(canvas, {
+    enabled: () => zoom !== null,
+    restore: () => setZoom(null),
+    equal: { available: () => !logged, checked: isEqual, toggle: () => { equal = !isEqual(); draw(current); } },
+  });
   restore.addEventListener('click', (e) => {
     e.stopPropagation();
     setZoom(null);
