@@ -76,7 +76,7 @@ async function installNativeMenu(app: App): Promise<void> {
   const [fileItems, insertItems, formatItems, evalItems, tabItems, [clearItem]] = await Promise.all([items(FILE), items(INSERT), items(FORMAT), items(EVAL), items(TABS), items([CLEAR])]);
   const strict: Awaited<ReturnType<typeof CheckMenuItem.new>> = await CheckMenuItem.new({
     id: 'strict-terminator',
-    text: 'Exigir ; ou : no fim (como no Maple 6)',
+    text: 'Exigir ; ou : no fim (como nas worksheets clássicas)',
     checked: app.strictTerminator,
     action: () => void strict.isChecked().then((on) => app.setStrictTerminator(on)),
   });
