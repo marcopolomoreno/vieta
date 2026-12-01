@@ -14,6 +14,9 @@ import {
 import { WorksheetView } from './worksheet/view';
 import { baseName } from './tabs';
 
+/** Extensão antiga das worksheets do Vieta (quando se chamava Calc). */
+const LEGACY = /\.cws$/i;
+
 export const APP_NAME = 'Vieta';
 export const APP_VERSION = '0.1.0';
 
@@ -29,9 +32,9 @@ export interface SheetHost {
 export class Sheet {
   private ws: Worksheet = emptyWorksheet();
   path: string | null = null;
-  /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .cws. */
+  /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .vws. */
   importedFrom: string | null = null;
-  /** Pasta do arquivo aberto (.cws ou importado): base dos caminhos relativos. */
+  /** Pasta do arquivo aberto (.vws ou importado): base dos caminhos relativos. */
   private folder: string | null = null;
   dirty = false;
   /** Muda a cada interrupção/restart para abortar um "executar tudo" em curso. */
@@ -355,7 +358,7 @@ export class Sheet {
   }
 
   async saveAs(): Promise<boolean> {
-    const suggested = this.path ?? (this.importedFrom ? this.importedFrom.replace(IMPORTED, '.cws') : `Sem título ${this.untitled}.cws`);
+    const suggested = this.path?.replace(LEGACY, '.vws') ?? (this.importedFrom ? this.importedFrom.replace(IMPORTED, '.vws') : `Sem título ${this.untitled}.vws`);
     const p = await platform.pickSave(suggested);
     if (!p) return false;
     this.path = p;
@@ -382,14 +385,14 @@ export class Sheet {
     this.folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : null;
     this.path = imported ? null : file;
     this.importedFrom = imported ? baseName(file) : null;
-    this.dirty = imported; // importada: ainda não existe como .cws
+    this.dirty = imported; // importada: ainda não existe como .vws
     this.view.render(ws);
     const first = groups(ws)[0] ?? ws.items[0];
     this.view.focus(first.id);
     this.host.changed(this);
   }
 
-  /** Caminho do arquivo de origem (o .cws, ou o .mws/.mw importado), para não abrir duas vezes. */
+  /** Caminho do arquivo de origem (o .vws, ou o .mws/.mw importado), para não abrir duas vezes. */
   get source(): string | null {
     if (this.path) return this.path;
     return this.importedFrom && this.folder ? `${this.folder}/${this.importedFrom}` : null;

@@ -79,7 +79,7 @@ export interface TabName {
 
 /**
  * Rótulos das abas: o nome do arquivo, e, quando dois arquivos abertos têm o mesmo nome,
- * a pasta de cada um ("notas.cws — fisica", "notas.cws — calculo").
+ * a pasta de cada um ("notas.vws — fisica", "notas.vws — calculo").
  */
 export function tabLabels(names: readonly TabName[]): string[] {
   const base = names.map((n) => (n.path ? baseName(n.path) : n.fallback));

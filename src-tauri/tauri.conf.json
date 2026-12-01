@@ -21,7 +21,7 @@
     "targets": ["app", "dmg"],
     "category": "Education",
     "fileAssociations": [
-      { "ext": ["cws"], "name": "Vieta Worksheet", "role": "Editor", "mimeType": "application/x-vieta-worksheet" },
+      { "ext": ["vws", "cws"], "name": "Vieta Worksheet", "role": "Editor", "mimeType": "application/x-vieta-worksheet" },
       { "ext": ["mws"], "name": "Classic Worksheet", "role": "Viewer", "rank": "Alternate" },
       { "ext": ["mw"], "name": "XML Worksheet", "role": "Viewer", "rank": "Alternate" }
     ],

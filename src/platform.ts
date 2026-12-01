@@ -6,10 +6,10 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export const inTauri = isTauri();
 
-const SAVE_FILTERS = [{ name: 'Vieta Worksheet', extensions: ['cws'] }];
+const SAVE_FILTERS = [{ name: 'Vieta Worksheet', extensions: ['vws'] }];
 const OPEN_FILTERS = [
-  { name: 'Worksheets (.cws, .mws, .mw)', extensions: ['cws', 'mws', 'mw'] },
-  { name: 'Vieta Worksheet', extensions: ['cws'] },
+  { name: 'Worksheets (.vws, .cws, .mws, .mw)', extensions: ['vws', 'cws', 'mws', 'mw'] },
+  { name: 'Vieta Worksheet', extensions: ['vws', 'cws'] },
   { name: 'Worksheet clássica (.mws)', extensions: ['mws'] },
   { name: 'Worksheet XML (.mw)', extensions: ['mw'] },
 ];
@@ -58,7 +58,8 @@ export async function pickSave(defaultPath: string): Promise<string | null> {
   const { save } = await import('@tauri-apps/plugin-dialog');
   const r = await save({ defaultPath, filters: SAVE_FILTERS });
   if (!r) return null;
-  return r.toLowerCase().endsWith('.cws') ? r : `${r}.cws`;
+  // .cws é o nome antigo (Calc): quem escolhe um .cws existente continua nele
+  return /\.(vws|cws)$/i.test(r) ? r : `${r}.vws`;
 }
 
 /** Alterações não salvas: Salvar (padrão), Não salvar ou Cancelar. */
@@ -111,7 +112,7 @@ export async function closeWindow(): Promise<void> {
   await getCurrentWindow().destroy();
 }
 
-/** Arquivos abertos pelo Finder (duplo clique em .cws): os pendentes e os que chegarem depois. */
+/** Arquivos abertos pelo Finder (duplo clique em .vws): os pendentes e os que chegarem depois. */
 export async function onOpenFiles(cb: (paths: string[]) => void): Promise<void> {
   if (!inTauri) return;
   const { listen } = await import('@tauri-apps/api/event');

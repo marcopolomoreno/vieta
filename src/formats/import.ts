@@ -1,5 +1,5 @@
 /**
- * Abre qualquer worksheet suportada a partir do nome e do conteúdo: .cws (formato próprio),
+ * Abre qualquer worksheet suportada a partir do nome e do conteúdo: .vws (formato próprio; .cws é o nome antigo),
  * .mws (Maple clássico) e .mw (Maple moderno, XML). Usado pelo app e pelos scripts.
  */
 import type { Worksheet } from '../worksheet/model';
@@ -19,7 +19,7 @@ export interface Opened {
 }
 
 export const IMPORTED = /\.(mws|mw)$/i;
-export const WORKSHEET_FILE = /\.(cws|mws|mw)$/i;
+export const WORKSHEET_FILE = /\.(vws|cws|mws|mw)$/i;
 
 export function openWorksheet(name: string, text: string): Opened {
   if (/\.mws$/i.test(name)) {

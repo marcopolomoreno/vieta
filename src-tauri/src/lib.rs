@@ -5,11 +5,11 @@ use std::fs;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
-/// Arquivos recebidos do sistema (duplo clique em .cws) antes de a interface pedir.
+/// Arquivos recebidos do sistema (duplo clique em .vws) antes de a interface pedir.
 #[derive(Default)]
 struct OpenedFiles(Mutex<Vec<String>>);
 
-/// Lê um arquivo de texto (worksheet .cws ou .mws).
+/// Lê um arquivo de texto (worksheet .vws ou .mws).
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))

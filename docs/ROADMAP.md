@@ -185,6 +185,9 @@ Em andamento desde 2026-11-27.
 15. ✅ Escala 1:1 no gráfico 2D (2026-12-01): o `scaling=constrained` do Maple já valia; o menu do
     botão direito ganhou "Escala 1:1" (liga e desliga na hora, sem ir ao `.cws`; desabilitado com
     eixo logarítmico), que vale por cima da opção do comando.
+16. ✅ Extensão `.vws` no lugar de `.cws` (2026-12-01): salvar, filtros de abrir/salvar e associação
+    do Finder usam `.vws`; o `.cws` antigo continua abrindo (e "Salvar" num `.cws` aberto grava no
+    próprio arquivo; "Salvar como" sugere o nome `.vws`). O módulo `formats/cws.ts` não mudou de nome.
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
 `shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).

@@ -1,5 +1,6 @@
 /**
- * Formato próprio .cws (worksheet do Vieta): JSON versionado.
+ * Formato próprio .vws (worksheet do Vieta): JSON versionado. O módulo e a extensão antiga .cws
+ * (do tempo em que o app era o Calc) mantêm o nome `cws`; o .cws ainda abre.
  *
  * {
  *   "format": "vieta-worksheet", "version": 1, "app": "Vieta 0.1.0",
