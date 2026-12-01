@@ -5,10 +5,42 @@
 import { inTauri, pickSaveImage, showError, writeBytes } from '../platform';
 
 let open: HTMLElement | null = null;
+let unwatch: (() => void) | null = null;
 
 function close(): void {
+  unwatch?.();
+  unwatch = null;
   open?.remove();
   open = null;
+}
+
+/**
+ * Fecha o menu ao clicar fora (inclusive com o botão direito), apertar Esc, rolar, redimensionar ou
+ * perder o foco da janela. Os ouvintes saem junto com o menu: um `once` ficava gasto por um clique
+ * dentro dele (item desabilitado) e o menu não saía mais.
+ */
+function watchDismiss(menu: HTMLElement): void {
+  const outside = (e: Event) => { if (!menu.contains(e.target as Node)) close(); };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  const opts = { capture: true } as const;
+  document.addEventListener('pointerdown', outside, opts);
+  document.addEventListener('mousedown', outside, opts);
+  document.addEventListener('contextmenu', outside, opts);
+  document.addEventListener('keydown', key, opts);
+  document.addEventListener('wheel', close, { capture: true, passive: true });
+  window.addEventListener('scroll', close, opts);
+  window.addEventListener('resize', close);
+  window.addEventListener('blur', close);
+  unwatch = () => {
+    document.removeEventListener('pointerdown', outside, opts);
+    document.removeEventListener('mousedown', outside, opts);
+    document.removeEventListener('contextmenu', outside, opts);
+    document.removeEventListener('keydown', key, opts);
+    document.removeEventListener('wheel', close, opts);
+    window.removeEventListener('scroll', close, opts);
+    window.removeEventListener('resize', close);
+    window.removeEventListener('blur', close);
+  };
 }
 
 const pngOf = (canvas: HTMLCanvasElement) =>
@@ -53,6 +85,6 @@ export function attachPlotMenu(canvas: HTMLCanvasElement, zoom?: ZoomMenu): void
     }, inTauri);
     document.body.append(menu);
     open = menu;
-    setTimeout(() => document.addEventListener('mousedown', (ev) => { if (!menu.contains(ev.target as Node)) close(); }, { once: true }));
+    watchDismiss(menu);
   });
 }
