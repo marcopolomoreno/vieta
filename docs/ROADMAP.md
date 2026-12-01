@@ -176,6 +176,13 @@ Em andamento desde 2026-11-27.
     equações e condições iniciais guardadas em variáveis, com ou sem a lista, também no
     `dsolve` simbólico (2026-11-30).
 
+14. ✅ Zoom no gráfico 2D (2026-12-01): arrastar na área do gráfico desenha um retângulo e dá zoom
+    nele; duplo clique, o botão "Restaurar" ou o menu do botão direito voltam à janela original. O
+    zoom não vai para o `.cws` e zera ao reexecutar; vale para todos os quadros de uma animação.
+    Limite: o zoom recorta os pontos já amostrados (o gráfico não guarda a expressão), então
+    perto de dar zoom 20x ou mais a curva aparece em segmentos retos. Falta: reamostrar no worker
+    com a janela nova, e o mesmo gesto no 3D (que já gira com o mouse).
+
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
 `shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).
 

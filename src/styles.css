@@ -150,6 +150,12 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .out-plot { display: flex; justify-content: center; padding: 6px 0; }
 .plot { position: relative; display: inline-block; border: 1px solid #c8c8c8; background: #fff; }
 .plot canvas { display: block; }
+.plot2d canvas { cursor: crosshair; touch-action: none; }
+/* retângulo do zoom e o botão que volta à janela original */
+.plot-zoombox { position: absolute; border: 1px dashed #2f6fde; background: rgba(47, 111, 222, .12); pointer-events: none; }
+.plot-zoom-reset { position: absolute; left: 6px; top: 3px; font: 11px "Helvetica Neue", Helvetica, sans-serif; padding: 1px 7px; border: 1px solid #aaa; border-radius: 3px; background: linear-gradient(#fff, #e8e8e8); color: #333; cursor: default; }
+.plot-zoom-reset:hover { background: #fff; }
+.plot-menu-sep { margin: 4px 0; border: 0; border-top: 1px solid #ddd; }
 /* alça de redimensionar: três traços no canto inferior direito */
 .plot-resize {
   position: absolute; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;

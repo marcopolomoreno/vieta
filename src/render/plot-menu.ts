@@ -14,7 +14,13 @@ function close(): void {
 const pngOf = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('imagem vazia'))), 'image/png'));
 
-export function attachPlotMenu(canvas: HTMLCanvasElement): void {
+/** Item extra do menu (o zoom do gráfico 2D): `enabled` é lido a cada vez que o menu abre. */
+export interface ZoomMenu {
+  enabled(): boolean;
+  restore(): void;
+}
+
+export function attachPlotMenu(canvas: HTMLCanvasElement, zoom?: ZoomMenu): void {
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     close();
@@ -33,6 +39,10 @@ export function attachPlotMenu(canvas: HTMLCanvasElement): void {
       });
       menu.append(b);
     };
+    if (zoom) {
+      item('Restaurar zoom', async () => zoom.restore(), zoom.enabled());
+      menu.append(Object.assign(document.createElement('hr'), { className: 'plot-menu-sep' }));
+    }
     item('Copiar imagem', async () => {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(canvas) })]);
     });

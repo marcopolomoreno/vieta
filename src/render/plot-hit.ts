@@ -3,7 +3,7 @@
  * pixels, entre as linhas, os pontos soltos e os contornos de polígonos. Longe de tudo isso
  * não há leitura; as setas dos campos de direções e as células do densityplot não contam.
  */
-import type { Curve } from '../plot/types';
+import type { Curve, Range } from '../plot/types';
 
 /** Conversão entre dados e pixels do gráfico desenhado. */
 export interface Axes2D {
@@ -13,6 +13,30 @@ export interface Axes2D {
   y(py: number): number;
   /** Área de desenho, em pixels. */
   box: { left: number; top: number; width: number; height: number };
+}
+
+/** Ponto da área do gráfico, em pixels. */
+export interface Pixel {
+  x: number;
+  y: number;
+}
+
+/** Retângulo menor que isto (em pixels, em x ou em y) é um clique, não um zoom. */
+export const MIN_ZOOM_PX = 8;
+
+/**
+ * Janela de dados escolhida arrastando de `a` até `b` (pixels): o retângulo é recortado à área de
+ * desenho. `null` se ficou pequeno demais (um clique) ou sem área.
+ */
+export function zoomWindow(axes: Axes2D, a: Pixel, b: Pixel): { x: Range; y: Range } | null {
+  const { left, top, width, height } = axes.box;
+  const cx = (v: number) => Math.min(left + width, Math.max(left, v));
+  const cy = (v: number) => Math.min(top + height, Math.max(top, v));
+  const [x0, x1] = [cx(a.x), cx(b.x)].sort((p, q) => p - q);
+  const [y0, y1] = [cy(a.y), cy(b.y)].sort((p, q) => p - q);
+  if (x1 - x0 < MIN_ZOOM_PX || y1 - y0 < MIN_ZOOM_PX) return null;
+  // em y o pixel cresce para baixo: o lado de cima do retângulo é o maior valor
+  return { x: [axes.x(x0), axes.x(x1)], y: [axes.y(y1), axes.y(y0)] };
 }
 
 export interface Hit {

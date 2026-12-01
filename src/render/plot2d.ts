@@ -3,7 +3,7 @@
  * branco, eixos cruzando na origem, marcas e números pequenos, curva vermelha por padrão.
  * Animações ganham botões de tocar/pausar e um controle de quadro.
  */
-import { type Axes2D, type Hit, hitCurve, roundOnLine } from './plot-hit';
+import { type Axes2D, type Hit, hitCurve, roundOnLine, zoomWindow } from './plot-hit';
 import { attachPlotMenu } from './plot-menu';
 import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
 import type { Curve, Plot2D, PlotData, Range } from '../plot/types';
@@ -40,12 +40,22 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   const marker = document.createElement('div');
   marker.className = 'plot-marker';
   marker.hidden = true;
-  wrap.append(canvas, coords, marker);
+  // retângulo do zoom, enquanto se arrasta
+  const band = document.createElement('div');
+  band.className = 'plot-zoombox';
+  band.hidden = true;
+  const restore = document.createElement('button');
+  restore.type = 'button';
+  restore.className = 'plot-zoom-reset';
+  restore.textContent = 'Restaurar';
+  restore.title = 'Voltar à janela original (ou dê um duplo clique no gráfico)';
+  restore.hidden = true;
+  wrap.append(canvas, coords, marker, band, restore);
   host.append(wrap);
-  attachPlotMenu(canvas);
 
-  // a janela fica fixa durante a animação: união dos quadros
+  // a janela fica fixa durante a animação: união dos quadros; o zoom a troca por um recorte
   const bounds = frameBounds(frames);
+  let zoom: Bounds | null = null;
   const ctx = canvas.getContext('2d')!;
   let current = 0;
   let scale: Scale | null = null;
@@ -64,16 +74,65 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     current = k;
     readout(null);
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    scale = drawFrame(ctx, frames[k], bounds, size);
+    scale = drawFrame(ctx, frames[k], zoom ?? bounds, size);
   };
   draw(0);
   addResizeHandle(wrap, canvas, size, () => draw(current), resized);
-
-  canvas.addEventListener('mousemove', (e) => {
-    if (!scale) return;
-    const r = canvas.getBoundingClientRect();
-    readout(hitCurve(frames[current].curves, e.clientX - r.left, e.clientY - r.top, axesOf(scale)));
+  const setZoom = (z: Bounds | null) => {
+    zoom = z;
+    restore.hidden = !z;
+    draw(current);
+  };
+  attachPlotMenu(canvas, { enabled: () => zoom !== null, restore: () => setZoom(null) });
+  restore.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setZoom(null);
   });
+  canvas.addEventListener('dblclick', () => zoom && setZoom(null));
+
+  // arrastar na área do gráfico escolhe o retângulo do zoom
+  let drag: { id: number; x: number; y: number } | null = null;
+  const at = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const inside = (p: { x: number; y: number }, b: Box) => p.x >= b.left && p.x <= b.left + b.width && p.y >= b.top && p.y <= b.top + b.height;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.ctrlKey || !scale) return;
+    const p = at(e);
+    if (!inside(p, scale.box)) return;
+    e.preventDefault();
+    drag = { id: e.pointerId, ...p };
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ponteiro sem captura possível: o arrasto segue sobre o canvas */ }
+    readout(null);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!scale) return;
+    const p = at(e);
+    if (!drag) {
+      readout(hitCurve(frames[current].curves, p.x, p.y, axesOf(scale)));
+      return;
+    }
+    // o retângulo não sai da área de desenho
+    const { left, top, width, height } = scale.box;
+    const cx = (v: number) => Math.min(left + width, Math.max(left, v));
+    const cy = (v: number) => Math.min(top + height, Math.max(top, v));
+    const [x0, x1] = [cx(drag.x), cx(p.x)].sort((a, b) => a - b);
+    const [y0, y1] = [cy(drag.y), cy(p.y)].sort((a, b) => a - b);
+    band.hidden = false;
+    Object.assign(band.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+  });
+  const endDrag = (e: PointerEvent, apply: boolean) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const from = drag;
+    drag = null;
+    band.hidden = true;
+    if (!apply || !scale) return;
+    const win = zoomWindow(axesOf(scale), from, at(e));
+    if (win) setZoom(win);
+  };
+  canvas.addEventListener('pointerup', (e) => endDrag(e, true));
+  canvas.addEventListener('pointercancel', (e) => endDrag(e, false));
   canvas.addEventListener('mouseleave', () => readout(null));
 
   if (data.animated && frames.length > 1) addAnimationControls(wrap, frames.length, draw, () => current);
