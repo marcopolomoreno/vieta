@@ -5,10 +5,10 @@ import { DEFAULT_SIZE_2D, renderPlot2D } from './plot2d';
 import { DEFAULT_SIZE_3D, type PlotSize } from './plot-resize';
 
 /**
- * Saída que não cabe nem quebrando a linha (matriz larga, expressão entre parênteses): reduz
- * até caber, no máximo pela metade, para não aparecer barra de rolagem horizontal.
+ * Saída que não cabe nem quebrando a linha (matriz larga, fração enorme): reduz até caber, no
+ * máximo a 40%, para não aparecer barra de rolagem horizontal.
  */
-const MIN_ZOOM = 0.5;
+const MIN_ZOOM = 0.4;
 const fitter = new ResizeObserver((entries) => {
   for (const { target } of entries) fit(target as HTMLElement);
 });
@@ -18,9 +18,15 @@ function fit(div: HTMLElement): void {
   if (!k || div.clientWidth === 0) return;
   k.style.zoom = '';
   // .katex é inline: quem mostra a largura que sobra é o div (o que quebrou já cabe)
-  const natural = div.scrollWidth;
   const room = div.clientWidth;
-  if (natural > room + 1) k.style.zoom = String(Math.max(MIN_ZOOM, room / natural));
+  let z = 1;
+  // com o zoom a linha quebra em outros pontos e a largura muda: mede de novo até caber
+  for (let i = 0; i < 5 && z > MIN_ZOOM; i++) {
+    const width = div.scrollWidth;
+    if (width <= room + 1) break;
+    z = Math.max(MIN_ZOOM, (z * room) / width - 0.005);
+    k.style.zoom = String(z);
+  }
 }
 
 /** `resized`: o usuário mudou o tamanho de um gráfico (a worksheet passa a ter alterações). */
