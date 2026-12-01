@@ -109,7 +109,8 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 /* letras e números da saída em Times, como no clássico; símbolos continuam do KaTeX */
 .out .katex { font-size: 1.12em; }
 .out .katex .mathnormal, .out .katex .mathit { font-family: "Times New Roman", Times, serif; font-style: italic; }
-.out .katex .mord:not(.mathnormal):not(.mathit):not(.mop), .out .katex .mathrm, .out .katex .mop { font-family: "Times New Roman", Times, serif; }
+/* o símbolo grande (∫ ∑ ∏) fica na fonte do KaTeX: em Times saía do tamanho do texto */
+.out .katex .mord:not(.mathnormal):not(.mathit):not(.mop), .out .katex .mathrm, .out .katex .mop:not(.op-symbol) { font-family: "Times New Roman", Times, serif; }
 
 /* ---- seleção de itens inteiros (margem, arrasto, Shift) ---- */
 .ws-prompt { cursor: default; -webkit-user-select: none; user-select: none; }
