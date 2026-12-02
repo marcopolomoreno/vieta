@@ -440,7 +440,7 @@ export class Engine {
         ? this.quotedPush(want)
         : `${HELPER_PREFIX}hpush(${HELPER_PREFIX}hnew, ${want})`;
     const pushed = unquote(this.giac.caseval(push));
-    const text = show || tracing ? postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')) : '';
+    const text = show || tracing ? tableText(postprocess(pushed.replace(/^\[([^]*)\]$/, '$1')), code) : '';
     this.giac.takeLog();
     const plotError = this.collectPrinted(outputs);
     if (plotError) {
@@ -541,7 +541,8 @@ function formatProc(text: string): string {
     .trim();
 }
 
-function printOutput(line: string, rank?: NameRank): Output {
+function printOutput(raw: string, rank?: NameRank): Output {
+  const line = tableText(raw, '');
   try {
     return { kind: 'print', latex: giacToLatex(line, rank), text: line };
   } catch {
@@ -625,4 +626,18 @@ export function installWindowStub(g: object): void {
   const gl = g as Record<string, unknown> & { Module?: Record<string, unknown> };
   if (!('window' in gl)) gl.window = { navigator: { userAgent: '' }, innerWidth: 800, innerHeight: 600 };
   if (gl.Module) gl.Module.worker = true;
+}
+
+/**
+ * Tabela como o Maple a mostra. O Giac escreve `table(\n1 = 7\n)`; o Maple, `table([1 = 7])`. E um
+ * nome que guarda uma tabela (`a;`) responde só com o nome (avaliação por último nome): quem quer
+ * o conteúdo usa `print(a)`.
+ */
+export function tableText(text: string, code: string): string {
+  const m = /^table\(\n([^]*?)\n?\)$/.exec(text);
+  if (!m) return text;
+  const bare = /^\s*([A-Za-z_]\w*)\s*;?\s*$/.exec(code);
+  if (bare) return bare[1];
+  const entries = m[1].split('\n').map((l) => l.trim().replace(/,$/, '')).filter((l) => l !== '');
+  return `table([${entries.join(', ')}])`;
 }

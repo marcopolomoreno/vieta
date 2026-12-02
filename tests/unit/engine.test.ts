@@ -389,3 +389,14 @@ describe('Engine: saídas durante o cálculo', () => {
     expect(one('A[5,1];')).toMatchObject({ text: '2' });
   });
 });
+
+describe('tabelas como no Maple', () => {
+  it('o nome de uma tabela responde só com o nome; print e atribuição mostram o conteúdo', () => {
+    const texts = run('a := table([1=7, 2=5]); a; print(a);').map((o) => ('text' in o ? o.text : ''));
+    expect(texts).toEqual(['a := table([1 = 7, 2 = 5])', 'a', 'table([1 = 7, 2 = 5])']);
+  });
+
+  it('tabela vazia', () => {
+    expect(run('b := table(); print(b);').map((o) => ('text' in o ? o.text : ''))).toEqual(['b := table([])', 'table([])']);
+  });
+});
