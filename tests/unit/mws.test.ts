@@ -29,6 +29,12 @@ describe('parseMwsTree', () => {
     expect(t.args[3]).toBe('a b\n"c" \\ {d}');
   });
 
+  it('lê \\ddd (octal) como caractere do Windows-1252: transi\\347\\343o = transição', () => {
+    const t = parseMwsTree('{MPLTEXT 1 0 12 "transi\\347\\343o:=1" }')[0];
+    expect(t.args[3]).toBe('transição:=1');
+    expect(stringLengthMismatches([t])).toBe(0);
+  });
+
   it('acusa erros de estrutura', () => {
     expect(() => parseMwsTree('{A 1 ')).toThrow(MwsSyntaxError);
     expect(() => parseMwsTree('{A "sem fim }')).toThrow(MwsSyntaxError);

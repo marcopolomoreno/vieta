@@ -8,7 +8,8 @@
  *   strings e números. Por isso todas as quebras de linha literais são descartadas.
  * - Quando a quebra cai logo depois de um espaço, o Maple grava `\+` antes dela (para o espaço
  *   não se perder); `\+` não gera caractere.
- * - Dentro de strings: `\n` é quebra de linha real, `\"`, `\\`, `\{`, `\}` são o próprio caractere.
+ * - Dentro de strings: `\n` é quebra de linha real, `\"`, `\\`, `\{`, `\}` são o próprio caractere, e
+ *   `\ddd` (três dígitos octais) é um caractere fora do ASCII (`\347` = ç).
  * - Strings vêm precedidas do comprimento (ex.: MPLTEXT 1 0 18 "..."); o parser não depende dele,
  *   mas `stringLengthMismatches` serve para conferir a decodificação.
  */
@@ -39,6 +40,13 @@ export function parseMwsTree(source: string): MwsNode[] {
       if (c === '\\') {
         const e = s[i + 1];
         if (e === undefined) break;
+        const octal = /^[0-3][0-7][0-7]/.exec(s.slice(i + 1, i + 4));
+        if (octal) {
+          // caractere fora do ASCII (ç, ã, é...): `\347` é o byte 0xE7 do Windows-1252
+          out += String.fromCharCode(parseInt(octal[0], 8));
+          i += 4;
+          continue;
+        }
         if (e === 'n') out += '\n';
         else if (e === '+') { /* continuação de linha: nada */ }
         else out += e;

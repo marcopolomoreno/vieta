@@ -375,4 +375,17 @@ describe('Engine: saídas durante o cálculo', () => {
     engine.evaluate('restart;');
     expect(latex('g*h1*m;')).toBe('g\\,\\mathit{h1}\\,m');
   });
+
+  // O Giac não lê `if (a)=b then` ("Syntax error, `then` unexpected"): a condição ganha parênteses
+  it('condição de if e while que começa com parêntese e continua depois dele', () => {
+    run('restart;');
+    run('if (7 mod 2)=1 then r:=10 else r:=20 end if:');
+    expect(one('r;')).toMatchObject({ text: '10' });
+    run('if (a)=b then r:=1 elif (3 mod 3)=0 and 1=1 then r:=2 else r:=3 end if:');
+    expect(one('r;')).toMatchObject({ text: '2' });
+    run('k:=0: while (k mod 7)<>6 do k:=k+1 end do:');
+    expect(one('k;')).toMatchObject({ text: '6' });
+    run('for i from -2 to 2 do if (i mod 1)=0 then A[i+3,1]:=i; end if; end do;');
+    expect(one('A[5,1];')).toMatchObject({ text: '2' });
+  });
 });

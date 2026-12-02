@@ -4,6 +4,7 @@
  * as trocas valem também dentro de laços e procedimentos.
  */
 import { type LoadedNames, declaredNames } from './loaded';
+import { parenthesizeConditions } from './conditions';
 import { rewriteLoops } from './loops';
 import { rewriteMemo } from './memo';
 import { MAPLE_PACKAGES } from './maple-names';
@@ -12,7 +13,7 @@ import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './token
 
 /** `loaded`: os nomes que um `with` anterior ligou (ver `loaded.ts`). */
 export function preprocess(code: string, index: ShimIndex = SHIM_INDEX, loaded: LoadedNames = new Map()): string {
-  const tokens = rewriteMemo(rewriteLoops(splitQuotedSequences(spaceAfterQuotes(tokenize(code)))));
+  const tokens = rewriteMemo(rewriteLoops(splitQuotedSequences(spaceAfterQuotes(parenthesizeConditions(tokenize(code))))));
   const visible = new Map(loaded);
   if (visible.size > 0) for (const name of declaredNames(tokens)) visible.delete(name);
   return rewrite(tokens, 0, tokens.length, index, visible);
