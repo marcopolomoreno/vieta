@@ -66,10 +66,12 @@ export function isFactorization(code: string): boolean {
   let i = skipBlank(tokens, 0);
   const next = skipBlank(tokens, i + 1);
   if (tokens[i]?.kind === 'name' && tokens[next]?.text === ':=') i = skipBlank(tokens, next + 1);
-  if (tokens[i]?.text !== 'ifactor') return false;
+  // `factor(n)` vira um `ifte` que escolhe `ifactor` para inteiros (ver o shim `factor`)
+  if (tokens[i]?.text !== 'ifactor' && tokens[i]?.text !== 'ifte') return false;
   const open = skipBlank(tokens, i + 1);
   const call = tokens[open]?.text === '(' ? matchGroup(tokens, open) : null;
-  return call !== null && skipBlank(tokens, call.close + 1) >= tokens.length;
+  if (call === null || skipBlank(tokens, call.close + 1) < tokens.length) return false;
+  return tokens[i].text === 'ifactor' || tokens.slice(open, call.close).some((t) => t.text === 'ifactor');
 }
 
 /** Palavras reservadas antes de um `(`, que então não é uma chamada. */

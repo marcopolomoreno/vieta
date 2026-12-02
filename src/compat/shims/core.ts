@@ -25,6 +25,7 @@ const PROTECTED: [string, string, string][] = [
   ['ker', 'ker:=1: ker;', '1'],
   ['inv', 'inv:=1: inv;', '1'],
   ['ans', 'ans:=42: ans;', '42'],
+  ['arg', 'arg:=3: arg+1;', '4'],
 ];
 
 const protectedShims: Shim[] = PROTECTED.map(([name, input, output]) => ({
@@ -257,6 +258,66 @@ export const CORE: Shim[] = [
     define: `${HELPER_PREFIX}conjugate := proc(${HELPER_PREFIX}ra) return conj(${HELPER_PREFIX}ra) end proc;`,
     examples: [['conjugate(2+3*I);', '2-3*I'], ['conjugate(z) := w: conjugate(z), conjugate(2*I);', 'w,-2*I']],
     note: 'o Giac trata os nomes como reais: conjugate(x+I*y) = x-I*y (o Maple deixa conjugate(x) indicado)',
+  },
+  {
+    // O Giac devolve um inteiro como veio (`factor(360)` → 360); o Maple o decompõe em primos
+    // (primos, ±1 e 0 ficam como estão). Um procedimento reavaliaria o produto, então a escolha
+    // é um `ifte` que o engine reconhece como fatoração (`isFactorization`). Só com argumento
+    // simples (números e nomes), que se pode avaliar duas vezes sem efeito.
+    maple: 'factor',
+    call: (a) => {
+      if (a.length !== 1) return null;
+      const n = a[0].trim();
+      if (!/^[\w\s+\-*^().]+$/.test(n) || /\w\s*\(/.test(n)) return null;
+      return `ifte(type(${n})==DOM_INT, ifte(abs(${n})<4 or isprime(${n}), ${n}, ifactor(${n})), factor(${n}))`;
+    },
+    examples: [
+      ['factor(360);', '(2)^3*(3)^2*(5)'],
+      ['factor(7);', '7'],
+      ['factor(-12);', '-(2)^2*(3)'],
+      ['factor(x^2-1);', '(x-1)*(x+1)'],
+      ['n := 84: factor(n);', '(2)^2*(3)*(7)'],
+      ['factor(2^10-1);', '(3)*(11)*(31)'],
+      ['factor(x^4-1, I);', '(x+1)*(x-1)*(x+I)*(x-I)'],
+    ],
+  },
+  {
+    // O `expand` do Giac não abre `sin(x+y)`, `cos(2*x)` nem `exp(x+y)`; o do Maple abre.
+    maple: 'expand',
+    call: (a) => (a.length === 1 ? `${HELPER_PREFIX}expand(${a[0]})` : null),
+    define: `${HELPER_PREFIX}expand := proc(${HELPER_PREFIX}xe) return expand(expexpand(trigexpand(${HELPER_PREFIX}xe))) end proc`,
+    examples: [
+      ['expand(sin(x+y));', 'cos(x)*sin(y)+cos(y)*sin(x)'],
+      ['expand(cos(2*x));', '2*cos(x)^2-1'],
+      ['expand(exp(x+y));', 'exp(x)*exp(y)'],
+      ['expand((x+1)^3);', 'x^3+3*x^2+3*x+1'],
+      ['expand((a+b)*(a-b));', 'a^2-b^2'],
+    ],
+  },
+  {
+    // O `collect` do Giac devolve a forma de Horner (`(y+3+(y+1)*x)*x`); o do Maple, os
+    // coeficientes de cada potência (`(y+1)*x^2+(y+3)*x`). Só para uma incógnita simples e
+    // polinômio; o resultado é conferido contra a expressão e, se não bater, vale o do Giac.
+    maple: 'collect',
+    call: (a) => (a.length === 2 ? `${HELPER_PREFIX}collect(${a[0]},${a[1]})` : null),
+    define: `${HELPER_PREFIX}collect := proc(${HELPER_PREFIX}ce, ${HELPER_PREFIX}cv) local ${HELPER_PREFIX}cp, ${HELPER_PREFIX}cd, ${HELPER_PREFIX}ck, ${HELPER_PREFIX}cr, ${HELPER_PREFIX}cc;
+      if type(${HELPER_PREFIX}cv)!=DOM_IDENT then return collect(${HELPER_PREFIX}ce, ${HELPER_PREFIX}cv) fi;
+      ${HELPER_PREFIX}cp := expand(${HELPER_PREFIX}ce);
+      ${HELPER_PREFIX}cd := degree(${HELPER_PREFIX}cp, ${HELPER_PREFIX}cv);
+      if type(${HELPER_PREFIX}cd)!=DOM_INT or ${HELPER_PREFIX}cd<0 then return collect(${HELPER_PREFIX}ce, ${HELPER_PREFIX}cv) fi;
+      ${HELPER_PREFIX}cr := 0;
+      for ${HELPER_PREFIX}ck from ${HELPER_PREFIX}cd to 0 by -1 do
+        ${HELPER_PREFIX}cc := coeff(${HELPER_PREFIX}cp, ${HELPER_PREFIX}cv, ${HELPER_PREFIX}ck);
+        ${HELPER_PREFIX}cr := ${HELPER_PREFIX}cr + ${HELPER_PREFIX}cc * ${HELPER_PREFIX}cv^${HELPER_PREFIX}ck
+      od;
+      if expand(${HELPER_PREFIX}cr - ${HELPER_PREFIX}cp)!=0 then return collect(${HELPER_PREFIX}ce, ${HELPER_PREFIX}cv) fi;
+      return ${HELPER_PREFIX}cr end proc`,
+    examples: [
+      ['collect(x^2*y+x*y+x^2+3*x, x);', 'x^2*(y+1)+x*(y+3)'],
+      ['collect(a*x^3+b*x^3+x+c*x, x);', 'x^3*(a+b)+x*(c+1)'],
+      ['collect(x*sin(x)+x*a+3*sin(x), sin(x));', 'a*x+sin(x)*(x+3)'],
+      ['collect((x+1)^2, x);', 'x^2+2*x+1'],
+    ],
   },
   { maple: 'GAMMA', giac: 'Gamma', examples: [['GAMMA(5);', '24'], ['GAMMA(1/2);', 'sqrt(Pi)']] },
 

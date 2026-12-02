@@ -465,7 +465,7 @@ export class Engine {
       : unassigned
         ? unassigned.map((n) => postprocess(n)).join(', ')
         : ASSIGNMENT.exec(code)?.[1];
-    const factors = factored ? showFactors(text) : null;
+    const factors = factored ? showFactors(text, !/^\s*(?:\w+\s*:=\s*)?ifte\b/.test(translated)) : null;
     if (factors) {
       const shown = factors.latex;
       this.push(outputs, {
