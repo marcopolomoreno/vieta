@@ -33,7 +33,9 @@ recentes, versões exatas por confirmar em máquina real). A página confere iss
 ## Diferenças em relação ao app
 
 - **Salvar**: no Chrome e no Edge grava no próprio arquivo (File System Access API); nos outros
-  vira download (salvar de novo baixa outra cópia). **Abrir**: seletor de arquivos ou arrastar
+  vira download: o programa pergunta o nome do arquivo (`askFileName`), mas a pasta é a de
+  downloads do navegador, que não deixa escolher (no Safari, "Ajustes → Geral → Local de download
+  de arquivos" ou "Perguntar para cada download"). Salvar de novo baixa outra cópia. **Abrir**: seletor de arquivos ou arrastar
   e soltar (`.vws`, `.cws`, `.mws`, `.mw`).
 - **Rascunho automático** (`webdraft.ts`, IndexedDB): as abas com alterações não salvas voltam na
   próxima visita, como "nome (rascunho)". Por isso o navegador não pergunta ao fechar a página (só

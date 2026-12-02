@@ -3,7 +3,7 @@
  * usado para desenvolver a interface) as funções de arquivo avisam que não estão disponíveis.
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { pickOpenWeb, pickSaveWeb, readBytesWeb, writeWeb } from './webfiles';
+import { askFileName, downloadPath, pickOpenWeb, pickSaveWeb, readBytesWeb, writeWeb } from './webfiles';
 
 export const inTauri = isTauri();
 
@@ -37,7 +37,11 @@ export async function writeBytes(path: string, contents: Uint8Array): Promise<vo
 
 /** Onde salvar uma imagem PNG; `null` se cancelado (ou fora do app). */
 export async function pickSaveImage(defaultPath: string): Promise<string | null> {
-  if (!inTauri) return `web:dl/${defaultPath}`; // no navegador a imagem é baixada
+  if (!inTauri) {
+    // no navegador a imagem é baixada; só o nome dá para escolher
+    const name = askFileName(defaultPath, 'png');
+    return name === null ? null : downloadPath(name);
+  }
   const { save } = await import('@tauri-apps/plugin-dialog');
   const r = await save({ defaultPath, filters: [{ name: 'Imagem PNG', extensions: ['png'] }] });
   if (!r) return null;

@@ -94,12 +94,31 @@ export async function addFile(file: File): Promise<string> {
   return register({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
 }
 
-/** Onde salvar. Sem gravação direta, só o nome: o salvamento vira download. */
+/**
+ * Sem gravação direta (Safari, Firefox) o navegador só baixa o arquivo e não deixa escolher o
+ * nome nem a pasta (a pasta é a de downloads, ou o navegador pergunta se o usuário ligou isso).
+ * O nome o programa pergunta aqui; `null` se cancelar.
+ */
+export function askFileName(suggested: string, ext: string): string | null {
+  const typed = window.prompt(`Nome do arquivo (será baixado como .${ext}):`, suggested);
+  if (typed === null) return null;
+  const clean = typed.trim().replace(/[\\/:*?"<>|]/g, '-');
+  if (clean === '' || clean === `.${ext}`) return suggested;
+  return new RegExp(`\\.${ext}$`, 'i').test(clean) ? clean : `${clean}.${ext}`;
+}
+
+/** Caminho virtual de um arquivo que só pode ser baixado. */
+export const downloadPath = (name: string): string => `${DOWNLOAD}/${name}`;
+
+/** Onde salvar. Sem gravação direta, pergunta o nome: o salvamento vira download. */
 export async function pickSaveWeb(defaultPath: string): Promise<string | null> {
   const base = baseOf(defaultPath).replace(/\.cws$/i, '.vws');
   const name = /\.vws$/i.test(base) ? base : `${base}.vws`;
   const w = fsa();
-  if (!w.showSaveFilePicker) return `${DOWNLOAD}/${name}`;
+  if (!w.showSaveFilePicker) {
+    const chosen = askFileName(name, 'vws');
+    return chosen === null ? null : downloadPath(chosen);
+  }
   try {
     const handle = await w.showSaveFilePicker({ suggestedName: name, types: SAVE_TYPES });
     return register({ name: handle.name, handle });
