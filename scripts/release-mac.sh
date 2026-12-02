@@ -59,8 +59,8 @@ notarizar_arquivo() {
 
 notarizar() {
   [ -d "$APP" ] || { echo "Rode antes: scripts/release-mac.sh build" >&2; exit 1; }
-  local tmp; tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "${tmp:-}"' EXIT
 
   echo "== Notarizando o .app"
   ditto -c -k --keepParent "$APP" "$tmp/Vieta.zip"
