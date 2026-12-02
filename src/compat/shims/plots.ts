@@ -399,9 +399,13 @@ const ODE_LOCALS = ['items', 'vars', 'marks', 'acc', 'pairs', 'names', 'eqs', 'f
  */
 const WORD_OPTIONS = /^\s*(colou?r|style|axes|symbol|linestyle|scaling|coords|shading|arrows|projection|lightmodel|align|legendstyle|adaptive)\s*=/;
 
+/** `color = x*y` (uma função das variáveis, como matiz) em vez de uma cor: fica como está, sem aspas. */
+const isColorFunction = (value: string): boolean => /[-+*/^]|\w\s*\(/.test(value.replace(/\bCOLOU?R\s*\([^()]*\)/gi, ''));
+
 function quoteWords(arg: string): string {
   const m = WORD_OPTIONS.exec(arg);
   if (!m) return arg;
+  if (/^\s*colou?r\s*=/.test(m[0]) && isColorFunction(arg.slice(m[0].length))) return arg;
   const value = arg.slice(m[0].length).replace(/(?<!["\w])([A-Za-z_]\w*)(?![\w"(])/g, '"$1"');
   return m[0] + value;
 }

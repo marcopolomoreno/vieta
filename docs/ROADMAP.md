@@ -157,7 +157,9 @@ Em andamento desde 2026-11-27.
    as curvas (2026-11-30). A junção das curvas de nível não se quebra mais perto de zero.
 
 8. ✅ `tubeplot`, com uma ou várias curvas, `radius` constante ou variando em `t`,
-   `numpoints` e `tubepoints` (2026-11-30). Falta: cor como função.
+   `numpoints` e `tubepoints` (2026-11-30). ✅ Cor como função (2026-12-02): `color = f(x, y)` no
+   `plot3d` e `color = f(t)` no `tubeplot` valem como matiz (`HUE`) de cada ponto; campo `hue` por
+   superfície no `.vws`, opcional, aprovado. Falta: `color = [r, g, b]` com funções (RGB).
 
 9. ✅ Corrigido (2026-11-30): no `dsolve` numérico o Giac parava depois de 1000 passos sem
    avisar, e `sol(t)` e os gráficos saíam errados em intervalos longos ou sistemas rígidos

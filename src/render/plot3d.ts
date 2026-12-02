@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { attachPlotMenu } from './plot-menu';
 import { DEFAULT_SIZE_3D, type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
-import { type LightSet, lightsOf, shade } from '../plot/shading';
+import { type LightSet, hue, lightsOf, shade } from '../plot/shading';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
@@ -160,7 +160,8 @@ function surfaceObjects(s: Surface, f: Plot3D, norm: ReturnType<typeof normalize
     ok[k] = Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? 1 : 0;
     const p = ok[k] ? norm(x, y, z) : [0, 0, 0];
     pos.set(p, 3 * k);
-    const color = fixed ?? c.setRGB(...shade(shading, within(x, box.x), within(y, box.y), within(z, box.z)));
+    const h = s.hue?.[k];
+    const color = fixed ?? (h !== undefined && Number.isFinite(h) ? c.setRGB(...hue(h)) : c.setRGB(...shade(shading, within(x, box.x), within(y, box.y), within(z, box.z))));
     col.set([color.r, color.g, color.b], 3 * k);
   }
   const objects: THREE.Object3D[] = [];

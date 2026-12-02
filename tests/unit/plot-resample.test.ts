@@ -55,3 +55,45 @@ describe('reamostragem de curvas no zoom', () => {
     expect(JSON.stringify(g.outputs)).toContain('"source"');
   });
 });
+
+describe('cor como função (hue por vértice)', () => {
+  const surfaces = (src: string) => {
+    const out = engine.evaluate(src).find((o): o is Extract<Output, { kind: 'plot' }> => o.kind === 'plot');
+    return (out!.plot.frames[0] as import('../../src/plot/types').Plot3D).surfaces;
+  };
+
+  it('plot3d com color = f(x, y) guarda um matiz por vértice', () => {
+    const [s] = surfaces('plot3d(x*y, x=0..1, y=0..1, grid=[3,3], color=x/2+y/2);');
+    expect(s.hue).toHaveLength(9);
+    expect(s.hue![0]).toBeCloseTo(0, 9);
+    expect(s.hue![8]).toBeCloseTo(0, 9); // 1/2+1/2 = 1 dá a volta
+    expect(s.hue![4]).toBeCloseTo(0.5, 9);
+  });
+
+  it('cor fixa, nome de cor e COLOR(HUE, ..) não viram função', () => {
+    expect(surfaces('plot3d(x*y, x=0..1, y=0..1, grid=[3,3], color=red);')[0].hue).toBeUndefined();
+    expect(surfaces('plot3d(x*y, x=0..1, y=0..1, grid=[3,3], color=COLOR(HUE, 0.3));')[0].hue).toBeUndefined();
+  });
+
+  it('tubeplot com color = f(t): um matiz por anel', () => {
+    const [s] = surfaces('tubeplot([cos(t), sin(t), t], t=0..1, radius=0.1, numpoints=5, tubepoints=4, color=t);');
+    expect(s.hue).toHaveLength(5 * 5);
+    expect(s.hue![0]).toBeCloseTo(0, 9);
+    expect(s.hue![24]).toBeCloseTo(0, 9);
+    expect(s.hue![12]).toBeCloseTo(0.5, 9);
+  });
+
+  it('vai para o .vws e volta; formato estranho é descartado', async () => {
+    const { parse, serialize } = await import('../../src/formats/cws');
+    const src = 'plot3d(x*y, x=0..1, y=0..1, grid=[3,3], color=x);';
+    const g = group(src, engine.evaluate(src));
+    const text = serialize({ items: [g] });
+    expect(text).toContain('"hue"');
+    const back = parse(text);
+    const plot = (back.items[0] as { outputs: Extract<Output, { kind: 'plot' }>[] }).outputs[0].plot.frames[0] as import('../../src/plot/types').Plot3D;
+    expect(plot.surfaces[0].hue).toHaveLength(9);
+    const bad = parse(text.replace(/"hue": \[[^\]]*\]/, '"hue": [1, 2]'));
+    const badPlot = (bad.items[0] as { outputs: Extract<Output, { kind: 'plot' }>[] }).outputs[0].plot.frames[0] as import('../../src/plot/types').Plot3D;
+    expect(badPlot.surfaces[0].hue).toBeUndefined();
+  });
+});

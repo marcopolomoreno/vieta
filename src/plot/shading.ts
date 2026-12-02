@@ -9,7 +9,7 @@ export type Rgb = [number, number, number];
 export const SHADINGS: readonly Shading[] = ['xyz', 'xy', 'z', 'zgrayscale', 'zhue', 'none'];
 
 /** Matiz (0 a 1) em cor saturada. */
-function hue(h: number): Rgb {
+export function hue(h: number): Rgb {
   const channel = (n: number) => {
     const k = (n + h * 6) % 6;
     return 1 - Math.max(0, Math.min(k, 4 - k, 1));

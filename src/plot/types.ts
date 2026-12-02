@@ -72,6 +72,11 @@ export interface Surface {
   xyz: number[];
   /** Cor fixa; ausente = cor do sombreamento. */
   color?: string;
+  /**
+   * Cor como função (`color = f(x, y)`): o matiz (0 a 1, como o `HUE` do Maple) de cada nó, na ordem
+   * de `xyz`; NaN = sem cor própria. Vale mais que o sombreamento.
+   */
+  hue?: number[];
   /** Opção `shading`; ausente = cor pela altura (branca se o gráfico pede luzes). */
   shading?: Shading;
   /**

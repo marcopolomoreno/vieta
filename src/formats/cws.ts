@@ -17,6 +17,8 @@
  * Gráfico 3D pode levar `shading` em cada superfície e `lightmodel`, `lights` e `ambient`;
  * uma superfície pode ser uma malha (`tri` e `edges`, com `nu` e `nv` zero, que um app antigo
  * não desenha). Tudo opcional, desde 2026-11-30, também sem mudar a versão.
+ * Superfície com `color = f(x, y)` leva `hue`: um matiz (0 a 1) por vértice, na ordem de `xyz`
+ * (opcional, desde 2026-12-02, sem mudar a versão; um app antigo a desenha pelo sombreamento).
  * Ao mudar o formato: incrementar FORMAT_VERSION e escrever a migração em `migrate`.
  * Arquivos gravados quando o app se chamava Calc trazem "calc-worksheet" e abrem igual.
  */
@@ -87,7 +89,12 @@ function isPlot(p: unknown): boolean {
     } else if (f?.dim === 3) {
       if (!Array.isArray(f.surfaces) || !Array.isArray(f.lines)) return false;
       for (const s of [...(f.surfaces as { xyz: unknown }[]), ...(f.lines as { xyz: unknown }[])]) { if (!nums(s?.xyz)) return false; fix(s.xyz as (number | null)[]); }
-      for (const s of f.surfaces as { xyz: unknown[]; tri?: unknown; edges?: unknown }[]) {
+      for (const s of f.surfaces as { xyz: unknown[]; tri?: unknown; edges?: unknown; hue?: unknown }[]) {
+        // cor como função: um matiz por vértice; formato estranho = a superfície volta ao sombreamento
+        if (s.hue !== undefined) {
+          if (nums(s.hue) && (s.hue as unknown[]).length === s.xyz.length / 3) fix(s.hue as (number | null)[]);
+          else delete s.hue;
+        }
         // índices de vértices que existem
         const within = (a: unknown) => a === undefined || (Array.isArray(a) && a.every((v) => Number.isInteger(v) && v >= 0 && v < s.xyz.length / 3));
         if (!within(s.tri) || !within(s.edges)) return false;

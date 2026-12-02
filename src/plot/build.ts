@@ -144,6 +144,22 @@ function colorOf(n: Node, ev: Evaluator): string | undefined {
   return undefined;
 }
 
+/**
+ * `color = f(x, y)`: uma expressão das variáveis do gráfico no lugar de uma cor. Vale como o
+ * matiz (`HUE`) de cada ponto. `null` se `color` é uma cor, uma lista ou não depende das variáveis.
+ */
+function colorFunction(opts: Options, ev: Evaluator, vars: readonly string[]): Node | null {
+  let n = opts.get('color');
+  // `color=x` chega como a palavra "x" (ver `quoteWords`): uma variável do gráfico, não uma cor
+  if (n?.t === 'str' && vars.includes(n.v)) n = { t: 'name', v: n.v };
+  if (!n || n.t === 'list' || n.t === 'set' || n.t === 'str' || (n.t === 'call' && n.f.t === 'name' && /^COLOU?R$/.test(n.f.v))) return null;
+  if (n.t === 'name' && colorOf(n, ev) !== undefined) return null;
+  return vars.some((v) => freeIn(n, v)) ? n : null;
+}
+
+/** Matiz de 0 a 1 (dá a volta, como o círculo de cores); `NaN` fica `NaN`. */
+const wrapHue = (h: number): number => h - Math.floor(h);
+
 /** `color=` como lista de cores, uma por curva (uma cor só vale para todas). */
 function colorList(opts: Options, ev: Evaluator, name = 'color'): string[] | undefined {
   const n = opts.get(name);
@@ -1168,20 +1184,24 @@ function buildPlot3D(pos: Arg[], opts: Options, ev: Evaluator, points = 25): Plo
   const ur = namedRange(pos[1]?.node);
   const vr = namedRange(pos[2]?.node);
   const [nu, nv] = grid2(opts, ev, points);
-  const color = colorList(opts, ev);
+  const colorNode = ur && vr ? colorFunction(opts, ev, [ur.v, vr.v]) : null;
+  const color = colorNode ? undefined : colorList(opts, ev);
   const coords = opts.word('coords');
   const surfaces: Surface[] = [];
+  const hueAt = colorNode ? pointFn2(colorNode, ur!.v, vr!.v, ev) : null;
   const addSurface = (fx: (u: number, v: number) => [number, number, number], U: Range, V: (u: number) => Range, k: number) => {
     const xyz: number[] = [];
+    const hue: number[] = [];
     for (let i = 0; i < nu; i++) {
       const u = U[0] + ((U[1] - U[0]) * i) / (nu - 1);
       const vv = V(u);
       for (let j = 0; j < nv; j++) {
         const v = vv[0] + ((vv[1] - vv[0]) * j) / (nv - 1);
         xyz.push(...fx(u, v));
+        if (hueAt) hue.push(wrapHue(hueAt(u, v)));
       }
     }
-    surfaces.push({ nu, nv, xyz, ...(color ? { color: color[Math.min(k, color.length - 1)] } : {}) });
+    surfaces.push({ nu, nv, xyz, ...(color ? { color: color[Math.min(k, color.length - 1)] } : {}), ...(hueAt ? { hue } : {}) });
   };
   if (!n) throw new PlotError('expecting a function to plot');
   if (ur && vr) {
@@ -1273,8 +1293,11 @@ function buildTubeplot(pos: Arg[], opts: Options, ev: Evaluator): Plot3D {
     });
     const radius = option('radius');
     const radii = radius ? ev.fn1(radius, range.v)(ts) : ts.map(() => 1);
-    const color = colorList(local, ev)?.[0] ?? colors?.[Math.min(k, colors.length - 1)];
-    return { ...tubeSurface(here, tangents, radii, sides), ...(color ? { color } : {}) };
+    // color = f(t): um matiz por anel do tubo
+    const along = colorFunction(local.get('color') ? local : opts, ev, [range.v]);
+    const color = along ? undefined : colorList(local, ev)?.[0] ?? colors?.[Math.min(k, colors.length - 1)];
+    const hue = along ? ev.fn1(along, range.v)(ts).flatMap((h) => Array.from({ length: sides + 1 }, () => wrapHue(h))) : null;
+    return { ...tubeSurface(here, tangents, radii, sides), ...(color ? { color } : {}), ...(hue ? { hue } : {}) };
   });
   applyFrame3D(p, opts, ev);
   return p;
