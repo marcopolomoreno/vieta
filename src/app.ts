@@ -8,6 +8,7 @@ import { isFormatError, openWorksheet } from './formats/import';
 import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { TabList, baseName, tabLabels } from './tabs';
+import { SESSION_KEY, parseSession, sessionOf } from './session';
 import { loadDrafts, saveDrafts } from './webdraft';
 
 const STRICT_KEY = 'vieta.strictTerminator';
@@ -41,6 +42,31 @@ export class App implements SheetHost {
     // o primeiro kernel sobe já, para a primeira execução não esperar a compilação do .wasm
     this.addTab(true);
     if (!platform.inTauri) void this.restoreDrafts();
+    else void this.restoreSession(parseSession(localStorage.getItem(SESSION_KEY)));
+  }
+
+  // ---------- sessão anterior (só no app nativo) ----------
+
+  /** Enquanto a sessão anterior volta, as abas ainda não são as dela: gravar apagaria o que se quer ler. */
+  private sessionReady = false;
+
+  private async restoreSession(saved: ReturnType<typeof parseSession>): Promise<void> {
+    try {
+      for (const p of saved.paths) await this.open(p, true);
+      const i = this.tabs.items.findIndex((s) => s.source === saved.active);
+      if (i >= 0) this.selectTab(i);
+    } finally {
+      this.sessionReady = true;
+      this.persistSession();
+    }
+  }
+
+  /** Guarda os arquivos das abas abertas; `leaving` é a aba que está sendo fechada. */
+  private persistSession(leaving?: Sheet): void {
+    if (!platform.inTauri || !this.sessionReady) return;
+    const open = this.tabs.items.filter((s) => s !== leaving);
+    const front = this.tabs.active && this.tabs.active !== leaving ? this.tabs.active.source : null;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(sessionOf(open.map((s) => s.source), front)));
   }
 
   // ---------- rascunho (só no navegador) ----------
@@ -202,7 +228,10 @@ export class App implements SheetHost {
     if (!(await s.confirmDiscard())) return;
     if (this.tabs.size === 1) {
       // última aba: fecha a janela, como no Bloco de Notas (no navegador, recomeça vazia)
-      if (platform.inTauri) return platform.closeWindow();
+      if (platform.inTauri) {
+        this.persistSession(s); // quem fecha a última aba não quer que ela volte
+        return platform.closeWindow();
+      }
       this.addTab(false);
     }
     const wasActive = this.tabs.indexOf(s) === this.tabs.activeIndex;
@@ -288,6 +317,7 @@ export class App implements SheetHost {
     add.addEventListener('click', () => this.addTab(false));
     this.tabBar.replaceChildren(...nodes, add);
     nodes[this.tabs.activeIndex]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.persistSession();
   }
 
   /** Clique ativa, clique do meio fecha, arrastar muda a ordem. */
@@ -335,9 +365,9 @@ export class App implements SheetHost {
 
   /**
    * Abre numa aba nova (ou na atual, se ela é uma aba vazia que ninguém tocou). Se o arquivo já
-   * estiver aberto, só vai para a aba dele.
+   * estiver aberto, só vai para a aba dele. `quiet`: arquivo ilegível é ignorado, sem diálogo.
    */
-  async open(path?: string): Promise<void> {
+  async open(path?: string, quiet = false): Promise<void> {
     const p = path ?? (await platform.pickOpen());
     if (!p) return;
     const already = this.tabs.items.findIndex((s) => s.source === p);
@@ -346,6 +376,7 @@ export class App implements SheetHost {
     try {
       r = openWorksheet(p, decodeText(await platform.readBytes(p)));
     } catch (err) {
+      if (quiet) return; // sessão anterior: o arquivo mudou de lugar ou sumiu, e ninguém pediu para abri-lo agora
       await platform.showError(isFormatError(err) ? `Não foi possível abrir ${baseName(p)}: ${err.message}` : `Não foi possível abrir ${p}.\n${String(err)}`);
       return;
     }

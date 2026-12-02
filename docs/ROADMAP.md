@@ -85,8 +85,10 @@ Prioridade 3: fidelidade da worksheet
     (`a+a` → `2a`, `q*q` → `q^2`) com `regroup`. ✅ Aspas de não-avaliação: `'x'`, `y := 'x'` e
     `x := 'x'` aparecem como no Maple (2026-11-30). ✅ `assume`, `additionally`, `about` e `is`,
     com os tipos do Maple (`positive`, `posint`, `RealRange`…) (2026-11-30). ✅ `assuming` numa
-    instrução de nível de cima (2026-11-30). Falta: o til em `a~`, `assuming` dentro de laços e
-    procedimentos (hoje dá erro), e `is` responder `false` onde o Giac não decide (hoje `FAIL`).
+    instrução de nível de cima (2026-11-30). ✅ `a~` na entrada vale `a` (2026-12-02). Falta: o til na
+    saída (o Maple mostra `a~` para nomes com hipótese), `assuming` dentro de laços e procedimentos
+    (dá erro de propósito: o `purge` do Giac não tira a hipótese dentro de um `proc`) e `is` responder
+    `false` onde o Giac não decide (hoje `FAIL`).
 12. Erro de sintaxe impede o grupo inteiro; laços com `;` mostram cada atribuição (printlevel).
 13. Saída: ✅ `ifactor` como `(274177) (67280421310721)` (2026-11-30); ✅ `Int`/`Sum`/`Product` inertes (com `value` e
     `evalf`); aviso "using implicit multiplication" traduzido. ✅ Ordem dos fatores de um produto
@@ -210,7 +212,8 @@ Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se poss�
 
 - Exportar .mws; impressão/PDF; paleta de símbolos; ajuda `?comando`.
 - ✅ `a[1] := 7` mostra `a[1] := 7`, e não a tabela inteira (também em listas e matrizes;
-  2026-11-29). Falta: `a;` mostrar só `a` quando é tabela e `table([1 = 7])` no `print`.
+  2026-11-29). ✅ `a;` mostra só `a` quando é tabela e `print(a)` mostra `table([1 = 7])`
+  (2026-12-02).
 - ✅ `trapezoid`, `simpson` e as somas de Riemann com muitas partes e outras letras ficam
   indicadas, como no Maple: laços que somam e depois substituem terminam em ~1,5 min em vez de
   ~50 (2026-11-29).
@@ -238,12 +241,14 @@ Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se poss�
 - ✅ "Sobre o Vieta" no menu do app, com versão, créditos e licença (2026-11-30)
 - ✅ Tabelas de lembrança: `f(0) := 1` (base de recursão) e `conjugate(z) := w` guardam um valor
   para aqueles argumentos; só com nomes (`f(x) := x^2`) a instrução continua definindo a função
-  (o Maple 6 guardaria na tabela) (2026-11-30). Falta: `option remember` e `forget`
+  (o Maple 6 guardaria na tabela) (2026-11-30). `option remember` e `forget` também existem
+  (`compat/memo.ts`)
 - ✅ "Limpar tudo" (barra e menu Editar): apaga a worksheet depois de perguntar Sim/Não; ⌘Z
   desfaz e o kernel não é reiniciado (2026-11-29).
 - ✅ Abas como no Bloco de Notas, com um kernel por aba (D11, 2026-11-27): ⌘N nova, ⌘W fecha,
-  ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. Falta: reabrir as abas
-  da última sessão.
+  ⌃Tab/⌃⇧Tab e ⌘1…⌘9 trocam, arrastar reordena, clique do meio fecha. ✅ O app nativo reabre os arquivos das abas da última sessão
+  (`session.ts`, 2026-12-02; abas sem arquivo não voltam: ao sair o app pergunta); no navegador
+  o rascunho automático faz isso. Não testado no app nativo compilado.
 - ✅ Giac stable 2.1.0 compilado para WASM (D2, 2026-11-27; `docs/spike-giac-wasm.md`):
   - exceções capturadas e memória que cresce;
   - `caseval` avaliando por completo;
