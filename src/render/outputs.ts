@@ -13,9 +13,17 @@ const fitter = new ResizeObserver((entries) => {
   for (const { target } of entries) fit(target as HTMLElement);
 });
 
-function fit(div: HTMLElement): void {
+/** LaTeX de cada saída, para redesenhar com parênteses que deixam a linha quebrar. */
+const latexOf = new WeakMap<HTMLElement, string>();
+
+function draw(div: HTMLElement, latex: string): void {
+  katex.render(`\\displaystyle ${latex}`, div, { throwOnError: false, strict: 'ignore', output: 'html' });
+}
+
+/** Reduz o `.katex` até caber e devolve o zoom usado (1 = tamanho normal). */
+function shrink(div: HTMLElement): number {
   const k = div.querySelector<HTMLElement>(':scope > .katex');
-  if (!k || div.clientWidth === 0) return;
+  if (!k) return 1;
   k.style.zoom = '';
   // .katex é inline: quem mostra a largura que sobra é o div (o que quebrou já cabe)
   const room = div.clientWidth;
@@ -26,6 +34,36 @@ function fit(div: HTMLElement): void {
     if (width <= room + 1) break;
     z = Math.max(MIN_ZOOM, (z * room) / width - 0.005);
     k.style.zoom = String(z);
+  }
+  return z;
+}
+
+/**
+ * Abaixo deste zoom vale tentar outro desenho: o KaTeX não quebra a linha dentro de
+ * \left( … \right), e uma soma longa entre parênteses (`1/30*(cos(…)+cos(…)+…)`) ficaria miúda.
+ */
+const SOFT_BELOW = 0.7;
+
+/** Largura e fonte com que cada saída foi ajustada: redesenhar muda a altura e acorda o observador. */
+const fitted = new WeakMap<HTMLElement, string>();
+
+function fit(div: HTMLElement): void {
+  if (div.clientWidth === 0) return;
+  const key = `${div.clientWidth}|${getComputedStyle(div).fontSize}`;
+  if (fitted.get(div) === key) return;
+  fitted.set(div, key);
+  const latex = latexOf.get(div);
+  if (latex === undefined) return;
+  draw(div, latex);
+  const z = shrink(div);
+  if (z >= SOFT_BELOW) return;
+  const soft = latex.replace(/\\left\(/g, '\\bigl(').replace(/\\right\)/g, '\\bigr)');
+  if (soft === latex) return;
+  // parênteses comuns deixam a linha quebrar em + e -; se não adiantar, volta ao desenho original
+  draw(div, soft);
+  if (shrink(div) <= z) {
+    draw(div, latex);
+    shrink(div);
   }
 }
 
@@ -56,7 +94,8 @@ function renderOne(o: Output, resized?: () => void): HTMLElement {
     } else renderPlot2D(div, o.plot, size, done);
   } else if ((o.kind === 'math' || o.kind === 'print') && o.latex !== undefined) {
     // modo inline com \displaystyle: o KaTeX pode quebrar linhas longas em + - =
-    katex.render(`\\displaystyle ${o.latex}`, div, { throwOnError: false, strict: 'ignore', output: 'html' });
+    draw(div, o.latex);
+    latexOf.set(div, o.latex);
     div.dataset.text = o.text;
     div.title = o.text;
     fitter.observe(div);
