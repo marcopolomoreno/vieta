@@ -17,6 +17,11 @@ describe('assume', () => {
     );
   });
 
+  it('o til de a~ (nome com hipóteses) sai antes de ir ao Giac', () => {
+    expect(preprocess('sqrt(a~^2) + b~')).toBe(preprocess('sqrt(a^2) + b'));
+    expect(preprocess('x~y')).toBe('x~y');
+  });
+
   it('um tipo que não conhecemos vai ao Giac como está', () => {
     expect(preprocess('assume(n, prime)')).toBe('assume(n, prime)');
   });

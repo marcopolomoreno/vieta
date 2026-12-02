@@ -13,10 +13,18 @@ import { type Token, detokenize, matchGroup, skipBlank, tokenize } from './token
 
 /** `loaded`: os nomes que um `with` anterior ligou (ver `loaded.ts`). */
 export function preprocess(code: string, index: ShimIndex = SHIM_INDEX, loaded: LoadedNames = new Map()): string {
-  const tokens = rewriteMemo(rewriteLoops(splitQuotedSequences(spaceAfterQuotes(parenthesizeConditions(tokenize(code))))));
+  const tokens = rewriteMemo(rewriteLoops(splitQuotedSequences(spaceAfterQuotes(parenthesizeConditions(untilde(tokenize(code)))))));
   const visible = new Map(loaded);
   if (visible.size > 0) for (const name of declaredNames(tokens)) visible.delete(name);
   return rewrite(tokens, 0, tokens.length, index, visible);
+}
+
+/**
+ * `a~` é como o Maple mostra um nome que tem hipóteses (`assume(a>0)`) e vale a mesma variável
+ * `a`: o til sai antes de a instrução ir ao Giac, que o leria como parte de outro nome.
+ */
+function untilde(tokens: Token[]): Token[] {
+  return tokens.map((t) => (t.kind === 'name' && /[^~]~+$/.test(t.text) ? { ...t, text: t.text.replace(/~+$/, '') } : t));
 }
 
 /**
