@@ -32,7 +32,7 @@ const DEFINE = `${P}np := 0;
   ${P}plot := proc(kind, L) global ${P}np; local R, i;
     ${P}np := ${P}np + 1;
     R := ["plot", ${P}np, kind];
-    for i from 1 to size(L) do R := [op(R), ${P}desum(L[i], 0)] od;
+    for i from 1 to size(L) do R := [op(R), ${P}unert(L[i], 0)] od;
     ${P}emit(R);
     ${P}PLOT(${P}np) end proc;
   ${P}samp := proc(e, v, L) local r, k;

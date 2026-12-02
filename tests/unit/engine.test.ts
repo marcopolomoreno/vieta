@@ -208,6 +208,24 @@ describe('Engine (Giac real em Node)', () => {
     expect(one('1+1;')).toMatchObject({ text: '2' });
   });
 
+  it('plot calcula Sum, Int e Product (formas inertes), como o Maple', () => {
+    const ys = (code: string): (number | null)[] => {
+      const o = one(code);
+      if (o.kind !== 'plot') throw new Error(`não é gráfico: ${JSON.stringify(o)}`);
+      const c = o.plot.frames[0]!.curves[0]!;
+      if (!('xy' in c)) throw new Error('curva sem pontos');
+      return c.xy.filter((_, i) => i % 2 === 1);
+    };
+    // 1/N*Sum(cos(n*w*Tr), n=0..N-1) ao quadrado: vale 1 em w=0
+    const sum = ys('N := 3: Eq := 1/N*Sum(cos(n*w), n=0..N-1): plot(Eq^2, w=0..1, numpoints=20);');
+    expect(sum.every((y) => y !== null && Number.isFinite(y))).toBe(true);
+    expect(sum[0]).toBeCloseTo(1, 6);
+    const direct = ys('plot(Sum(k*x, k=1..3), x=0..1, numpoints=10);');
+    expect(direct.at(-1)).toBeCloseTo(6, 6);
+    expect(ys('plot(Int(t, t=0..x), x=0..2, numpoints=10);').at(-1)).toBeCloseTo(2, 6);
+    expect(ys('plot(Product(k + x, k=1..2), x=0..1, numpoints=10);').at(-1)).toBeCloseTo(6, 6);
+  });
+
   it('erro ao montar um gráfico interrompe o grupo', () => {
     expect(run('plot(x, x=a..b); 1+1;')).toEqual([{ kind: 'error', text: 'Error, (in plot) the range must be numeric' }]);
   });
