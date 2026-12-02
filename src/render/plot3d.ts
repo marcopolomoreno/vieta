@@ -14,6 +14,8 @@ import { type LightSet, lightsOf, shade } from '../plot/shading';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
 
+/** Aproximação máxima da câmera. */
+const MAX_ZOOM = 40;
 const FONT = '11px "Helvetica Neue", Helvetica, Arial, sans-serif';
 
 let shared: THREE.WebGLRenderer | null = null;
@@ -44,18 +46,37 @@ export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize =
   info.className = 'plot-coords';
   wrap.append(canvas, info);
   host.append(wrap);
-  attachPlotMenu(canvas);
 
   const box = dataBox(frames);
   let orientation: [number, number] = [...frames[0].orientation];
+  // 1 = o gráfico inteiro na janela; o zoom só aproxima a câmera (não vai para o arquivo)
+  let zoom = 1;
   let current = 0;
   const ctx = canvas.getContext('2d')!;
   const draw = (k: number) => {
     current = k;
-    drawFrame(ctx, frames[k], box, orientation, size);
+    drawFrame(ctx, frames[k], box, orientation, size, zoom);
   };
   draw(0);
   addResizeHandle(wrap, canvas, size, () => draw(current), resized);
+  const zoomText = () => (zoom > 1 ? `zoom ${zoom.toFixed(1)}×` : '');
+  const setZoom = (z: number) => {
+    zoom = Math.min(MAX_ZOOM, Math.max(1, z));
+    info.textContent = zoomText();
+    draw(current);
+  };
+  attachPlotMenu(canvas, { enabled: () => zoom !== 1, restore: () => setZoom(1) });
+  // Ctrl/⌘/⌥ + rolagem (a pinça do trackpad chega como rolagem com Ctrl no Chromium)
+  canvas.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.003)));
+  }, { passive: false });
+  // pinça no WebKit (Safari, o app): eventos de gesto, `scale` acumulado desde o começo
+  let pinch = 1;
+  canvas.addEventListener('gesturestart', (e) => { e.preventDefault(); pinch = zoom; });
+  canvas.addEventListener('gesturechange', (e) => { e.preventDefault(); setZoom(pinch * (e as Event & { scale: number }).scale); });
+  canvas.addEventListener('dblclick', () => zoom !== 1 && setZoom(1));
 
   let drag: { x: number; y: number; o: [number, number] } | null = null;
   canvas.addEventListener('pointerdown', (e) => {
@@ -72,7 +93,7 @@ export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize =
   });
   const end = () => {
     drag = null;
-    info.textContent = '';
+    info.textContent = zoomText();
   };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
@@ -213,9 +234,10 @@ function lineObject(xyz: number[], color: string, style: 'line' | 'point', norm:
   return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }));
 }
 
-function camera(orientation: [number, number], aspect: number): THREE.OrthographicCamera {
+function camera(orientation: [number, number], aspect: number, zoom: number): THREE.OrthographicCamera {
   const [theta, phi] = orientation.map((d) => (d * Math.PI) / 180);
-  const cam = new THREE.OrthographicCamera(-2.25 * aspect, 2.25 * aspect, 2.25, -2.25, 0.1, 100);
+  const h = 2.25 / zoom;
+  const cam = new THREE.OrthographicCamera(-h * aspect, h * aspect, h, -h, 0.1, 100);
   const dir = new THREE.Vector3(Math.cos(theta) * Math.sin(phi), Math.sin(theta) * Math.sin(phi), Math.cos(phi));
   cam.position.copy(dir.multiplyScalar(10));
   cam.up.set(0, 0, 1);
@@ -225,13 +247,13 @@ function camera(orientation: [number, number], aspect: number): THREE.Orthograph
   return cam;
 }
 
-function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientation: [number, number], size: PlotSize): void {
+function drawFrame(ctx: CanvasRenderingContext2D, f: Plot3D, b: Box3, orientation: [number, number], size: PlotSize, zoom = 1): void {
   const norm = normalizer(b, f.constrained);
   const scene = new THREE.Scene();
   const lights = lightsOf(f);
   for (const s of f.surfaces) scene.add(...surfaceObjects(s, f, norm, b, lights));
   for (const l of f.lines) scene.add(lineObject(l.xyz, l.color, l.style, norm));
-  const cam = camera(orientation, size.w / size.h);
+  const cam = camera(orientation, size.w / size.h, zoom);
   if (lights === null) {
     // padrão: luz ambiente e uma luz que acompanha quem olha
     const head = new THREE.DirectionalLight(0xffffff, 1.1);

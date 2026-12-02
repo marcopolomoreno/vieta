@@ -50,8 +50,8 @@ const pngOf = (canvas: HTMLCanvasElement) =>
 export interface ZoomMenu {
   enabled(): boolean;
   restore(): void;
-  /** Escala 1:1 (mesma unidade nos dois eixos), ligada ou desligada na hora. */
-  equal: { available(): boolean; checked(): boolean; toggle(): void };
+  /** Escala 1:1 (mesma unidade nos dois eixos), ligada ou desligada na hora; o 3D não tem. */
+  equal?: { available(): boolean; checked(): boolean; toggle(): void };
 }
 
 export function attachPlotMenu(canvas: HTMLCanvasElement, zoom?: ZoomMenu): void {
@@ -75,7 +75,8 @@ export function attachPlotMenu(canvas: HTMLCanvasElement, zoom?: ZoomMenu): void
     };
     if (zoom) {
       item('Restaurar zoom', async () => zoom.restore(), zoom.enabled());
-      item(`${zoom.equal.checked() ? '✓ ' : ''}Escala 1:1`, async () => zoom.equal.toggle(), zoom.equal.available());
+      const { equal } = zoom;
+      if (equal) item(`${equal.checked() ? '✓ ' : ''}Escala 1:1`, async () => equal.toggle(), equal.available());
       menu.append(Object.assign(document.createElement('hr'), { className: 'plot-menu-sep' }));
     }
     item('Copiar imagem', async () => {

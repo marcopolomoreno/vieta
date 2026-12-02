@@ -8,6 +8,14 @@ export type LineStyle = 'solid' | 'dot' | 'dash' | 'dashdot';
 export type Symbol = 'point' | 'box' | 'cross' | 'circle' | 'diamond' | 'solidcircle' | 'solidbox' | 'soliddiamond' | 'asterisk';
 export type Axes = 'normal' | 'boxed' | 'frame' | 'none';
 
+/**
+ * Como a curva foi amostrada, para reamostrá-la no zoom (`plot/sample.ts`). Só existe em memória:
+ * não vai para o `.vws` (as expressões ficam na entrada da worksheet).
+ */
+export type CurveSource =
+  | { kind: 'fn'; expr: string; v: string; range: Range; n: number; adaptive: boolean; discont: boolean; logx: boolean }
+  | { kind: 'param'; x: string; y: string; v: string; range: Range };
+
 /** Um traço: linha ligando os pontos, pontos soltos ou polígono preenchido. */
 export interface Curve {
   style: 'line' | 'point' | 'polygon';
@@ -24,6 +32,7 @@ export interface Curve {
   filled?: boolean;
   /** Polígono: contorno preto (padrão) ou só o preenchimento (densityplot). */
   outline?: boolean;
+  source?: CurveSource;
 }
 
 export interface Text2D {

@@ -6,11 +6,11 @@
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { tokenize } from '../compat/tokens';
 import { type Node, parseGiac } from '../render/giac-parse';
-import { type NumFn, compileNode } from './compile';
+import { type NumFn, compile, compileNode } from './compile';
 import { type Vec3, isosurface, joinSegments, surfaceContour, tubeSurface } from './geometry';
 import { numText, printNode, substitute } from './print';
 import { SHADINGS } from './shading';
-import type { Axes, Curve, Lighting, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Shading, Style3D, Surface, Symbol, Text2D } from './types';
+import type { Axes, Curve, CurveSource, Lighting, LineStyle, Plot2D, Plot3D, PlotData, PlotFrame, Range, Shading, Style3D, Surface, Symbol, Text2D } from './types';
 
 const P = HELPER_PREFIX;
 
@@ -469,12 +469,17 @@ function buildPlot2D(pos: Arg[], opts: Options, ev: Evaluator, polar = false): P
 
   const pieces = pos[0].node || pos[0].text ? piecesOf(pos[0], v, ev) : [];
   // uma variável livre sem intervalo: plot(sin(x)) usa x = -10..10
-  const xy: number[][] = pieces.map((pc) => {
+  // como cada curva foi amostrada, para reamostrar no zoom (só se a expressão compila em JS)
+  const sources: (CurveSource | undefined)[] = [];
+  const xy: number[][] = pieces.map((pc, k) => {
     switch (pc.t) {
       case 'points': return pc.xy;
       case 'param': {
         const fx = ev.fn1(pc.x, pc.v);
         const fy = ev.fn1(pc.y, pc.v);
+        const xt = printNode(pc.x), yt = printNode(pc.y);
+        const [sx, sy] = isPolar ? [`(${xt})*cos(${yt})`, `(${xt})*sin(${yt})`] : [xt, yt];
+        if (compile(sx, [pc.v]) && compile(sy, [pc.v])) sources[k] = { kind: 'param', x: sx, y: sy, v: pc.v, range: pc.range };
         if (isPolar) {
           const r = fx, th = fy;
           return sampleParam((ts) => zip(r(ts), th(ts), (a, b) => a * Math.cos(b)), (ts) => zip(r(ts), th(ts), (a, b) => a * Math.sin(b)), pc.range[0], pc.range[1], Math.max(numpoints, 100), adaptive);
@@ -491,6 +496,14 @@ function buildPlot2D(pos: Arg[], opts: Options, ev: Evaluator, polar = false): P
         }
         const isOp = pc.v === null || (node !== null && (arrowOf(node) !== null || (node.t === 'name' && node.v !== pc.v && !freeIn(node, pc.v))));
         const f = isOp ? ev.op1(pc.expr) : ev.fn1(node!, pc.v!);
+        const body = isOp ? { arrow: node ? arrowOf(node) : null } : null;
+        const [bn, bv] = isOp ? (body?.arrow?.params.length === 1 ? [body.arrow.body, body.arrow.params[0]] : [null, null]) : [node, pc.v];
+        if (bn && bv && compileNode(bn, [bv])) {
+          const rt = printNode(bn);
+          sources[k] = isPolar
+            ? { kind: 'param', x: `(${rt})*cos(${bv})`, y: `(${rt})*sin(${bv})`, v: bv, range }
+            : { kind: 'fn', expr: rt, v: bv, range, n: Math.max(numpoints, 100), adaptive, discont, logx };
+        }
         if (isPolar) {
           return sampleParam((ts) => zip(f(ts), ts, (r, t) => r * Math.cos(t)), (ts) => zip(f(ts), ts, (r, t) => r * Math.sin(t)), range[0], range[1], Math.max(numpoints, 100), adaptive);
         }
@@ -498,7 +511,7 @@ function buildPlot2D(pos: Arg[], opts: Options, ev: Evaluator, polar = false): P
       }
     }
   });
-  p.curves = xy.map((pts, k) => makeCurve(pts, style, k, xy.length));
+  p.curves = xy.map((pts, k) => ({ ...makeCurve(pts, style, k, xy.length), ...(sources[k] ? { source: sources[k] } : {}) }));
   if (opts.bool('filled')) for (const c of p.curves) c.filled = true;
   if (!isPolar && v && pieces.some((pc) => pc.t === 'fn')) {
     p.labels = [v, yname ?? ''];

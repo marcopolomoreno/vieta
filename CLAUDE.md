@@ -273,6 +273,14 @@ mexer no visual; configuração em `.claude/launch.json`.
   Giac, por critério próprio (`g*h1*m`). Só o `latex` é reordenado, nunca o `text`. Vale para o que
   é nome, índice ou potência de nome já digitado na sessão; coeficiente, funções e somas ficam como
   o Giac pôs. As bases `scripts/_base-*.jsonl` comparam só o `text`, então não mudam.
+- **`factor` de inteiro** (`shims/core.ts`): o Giac devolve o número como veio. O shim vira um `ifte` que
+  escolhe `ifactor` (só com argumento simples, avaliado duas vezes); um procedimento reavaliaria o
+  produto (`2^3*3^2*5` → 360), por isso `isFactorization` (`compat/history.ts`) reconhece o `ifte` e o
+  histórico guarda o resultado sem reavaliar. `expand` aplica `trigexpand` e `expexpand`; `collect` monta
+  os coeficientes com `coeff` e confere o resultado contra a expressão (senão fica o `collect` do Giac).
+- **Reamostragem no zoom 2D**: `Curve.source` (tipos em `plot/types.ts`) existe só em memória; `serialize`
+  (`formats/cws.ts`) o retira. Quem muda como uma curva é amostrada em `plot/build.ts` deve manter a
+  fonte em dia com a amostragem (`sampleFn`/`sampleParam` moraram lá e hoje estão em `plot/sample.ts`).
 - **Entrada 2D do `.mw`** (`formats/mw/math2d.ts`): com `input-equation=""`, o código está só no `display`
   (base64 da serialização `%m` de uma árvore `mrow/mi/mo/mn/mfrac…`). Referências `F` são 1-based sobre a
   ordem de início de cada objeto; as de dois caracteres valem `baixo + 16*(alto-'n') - 10`. Letras gregas

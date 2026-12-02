@@ -6,6 +6,7 @@
 import { type Axes2D, type Hit, hitCurve, roundOnLine, zoomWindow } from './plot-hit';
 import { attachPlotMenu } from './plot-menu';
 import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
+import { resampleCurve } from '../plot/sample';
 import type { Curve, Plot2D, PlotData, Range } from '../plot/types';
 
 /** Tamanho inicial de um gráfico 2D. */
@@ -56,6 +57,8 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   // a janela fica fixa durante a animação: união dos quadros; o zoom a troca por um recorte
   const bounds = frameBounds(frames);
   let zoom: Bounds | null = null;
+  // quadros desenhados: os originais, ou com as curvas reamostradas na janela do zoom
+  let shown = frames;
   // escala 1:1 escolhida no menu; `null` segue o `scaling` do próprio gráfico
   let equal: boolean | null = null;
   const isEqual = () => equal ?? frames[0].constrained;
@@ -78,12 +81,13 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     current = k;
     readout(null);
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    scale = drawFrame(ctx, equal === null ? frames[k] : { ...frames[k], constrained: equal }, zoom ?? bounds, size);
+    scale = drawFrame(ctx, equal === null ? shown[k] : { ...shown[k], constrained: equal }, zoom ?? bounds, size);
   };
   draw(0);
   addResizeHandle(wrap, canvas, size, () => draw(current), resized);
   const setZoom = (z: Bounds | null) => {
     zoom = z;
+    shown = z ? frames.map((f) => ({ ...f, curves: f.curves.map((c) => resampleCurve(c, z.x)) })) : frames;
     restore.hidden = !z;
     draw(current);
   };
@@ -118,7 +122,7 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
     if (!scale) return;
     const p = at(e);
     if (!drag) {
-      readout(hitCurve(frames[current].curves, p.x, p.y, axesOf(scale)));
+      readout(hitCurve(shown[current].curves, p.x, p.y, axesOf(scale)));
       return;
     }
     // o retângulo não sai da área de desenho

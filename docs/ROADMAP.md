@@ -179,9 +179,11 @@ Em andamento desde 2026-11-27.
 14. ✅ Zoom no gráfico 2D (2026-12-01): arrastar na área do gráfico desenha um retângulo e dá zoom
     nele; duplo clique, o botão "Restaurar" ou o menu do botão direito voltam à janela original. O
     zoom não vai para o `.cws` e zera ao reexecutar; vale para todos os quadros de uma animação.
-    Limite: o zoom recorta os pontos já amostrados (o gráfico não guarda a expressão), então
-    perto de dar zoom 20x ou mais a curva aparece em segmentos retos. Falta: reamostrar no worker
-    com a janela nova, e o mesmo gesto no 3D (que já gira com o mouse).
+    Reamostragem (2026-12-02): `plot` de função, paramétrica e polar guardam como foram amostradas
+    (`Curve.source`, só em memória, não vai para o `.vws`) e o zoom as amostra de novo na janela
+    nova, em JS (`plot/sample.ts`); curvas sem expressão compilável (pontos, `dsolve` numérico,
+    funções do usuário) continuam recortadas. No 3D (2026-12-02): ⌘/⌥/Ctrl + rolagem, pinça do
+    trackpad e duplo clique ou menu do botão direito para restaurar (só aproxima a câmera).
 15. ✅ Escala 1:1 no gráfico 2D (2026-12-01): o `scaling=constrained` do Maple já valia; o menu do
     botão direito ganhou "Escala 1:1" (liga e desliga na hora, sem ir ao `.cws`; desabilitado com
     eixo logarítmico), que vale por cima da opção do comando.
@@ -193,8 +195,8 @@ Em andamento desde 2026-11-27.
     parecidos. A tabela escrita à mão (`src/help/topics.ts`, ~70 comandos) tem os exemplos rodados
     pelo teste; comandos só com shim ganham ajuda gerada dos exemplos dele. Não usa o `?` do Giac
     (inglês, sintaxe do Xcas). Falta: mais comandos na tabela e um painel em vez de saída de texto.
-    Achados ao escrever os exemplos (não corrigidos): `factor(360)` devolve 360 (no Maple, 2^3 3^2 5;
-    `ifactor` funciona), `expand(sin(x+y))` não expande e `collect` sai em forma de Horner.
+    Achados ao escrever os exemplos, corrigidos em 2026-12-02: `factor(360)` devolvia 360, `expand(sin(x+y))`
+    não expandia e `collect` saía em forma de Horner (shims `factor`, `expand` e `collect`).
 18. ✅ Versão web, base (2026-12-02; `docs/versao-web.md`): `npm run build:web` gera um site estático
     que roda em qualquer pasta (caminhos relativos, URL do `.wasm` com hash); salvar e abrir por
     seletor (gravação direta no Chrome/Edge) ou download, arrastar e soltar, rascunho automático no

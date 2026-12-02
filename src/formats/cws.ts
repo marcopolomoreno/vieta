@@ -22,6 +22,7 @@
  */
 import type { Output } from '../kernel/engine';
 import { SHADINGS } from '../plot/shading';
+import type { PlotFrame } from '../plot/types';
 import { type Item, type Worksheet, group, para, section } from '../worksheet/model';
 
 export const FORMAT = 'vieta-worksheet';
@@ -39,11 +40,18 @@ export function serialize(ws: Worksheet, app = 'Vieta'): string {
   const save = (it: Item): SavedItem => {
     switch (it.kind) {
       case 'section': return { kind: 'section', title: it.title, collapsed: it.collapsed, items: it.children.map(save) };
-      case 'group': return { kind: 'group', input: it.input, outputs: it.outputs };
+      case 'group': return { kind: 'group', input: it.input, outputs: it.outputs.map(withoutSources) };
       case 'text': return { kind: 'text', text: it.text };
     }
   };
   return JSON.stringify({ format: FORMAT, version: FORMAT_VERSION, app, items: ws.items.map(save) }, null, 1) + '\n';
+}
+
+/** A fonte de reamostragem das curvas (ver `CurveSource`) só vale em memória: não vai para o arquivo. */
+function withoutSources(o: Output): Output {
+  if (o.kind !== 'plot') return o;
+  const strip = (f: PlotFrame): PlotFrame => (f.dim === 2 && f.curves.some((c) => c.source) ? { ...f, curves: f.curves.map(({ source: _, ...c }) => c) } : f);
+  return { ...o, plot: { ...o.plot, frames: o.plot.frames.map(strip) } };
 }
 
 const OUTPUT_KINDS = new Set(['math', 'code', 'print', 'text', 'warning', 'error']);
