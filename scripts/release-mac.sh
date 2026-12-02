@@ -5,18 +5,29 @@
 #   scripts/release-mac.sh notarizar  notariza o .app, grampeia, monta o .dmg, assina, notariza e grampeia
 #   scripts/release-mac.sh tudo       os dois, em sequência
 #
-# Pré-requisito da notarização (uma vez; a senha é digitada por você, nunca por script):
-#   xcrun notarytool store-credentials "vieta-notarizacao" --apple-id SEU_ID --team-id CQ5T9K3MFD
-# (a senha pedida é a de app, gerada em appleid.apple.com). Outro nome de perfil: NOTARY_PROFILE=...
+# A notarização usa o perfil do Keychain "simufisica-notarizacao" (o mesmo dos outros apps, time
+# CQ5T9K3MFD). Outro perfil: NOTARY_PROFILE=... Um perfil novo se cria uma vez, com a senha de app
+# digitada por você: xcrun notarytool store-credentials NOME --apple-id SEU_ID --team-id CQ5T9K3MFD
+#
+# Por padrão só Apple Silicon. Para um app universal (Intel + Apple Silicon): ARQUITETURA=universal
+# (precisa de `rustup target add x86_64-apple-darwin`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 IDENTITY="${APPLE_SIGNING_IDENTITY:-Developer ID Application: Marco Polo Moreno de Souza (CQ5T9K3MFD)}"
-PROFILE="${NOTARY_PROFILE:-vieta-notarizacao}"
-BUNDLE=src-tauri/target/release/bundle
+PROFILE="${NOTARY_PROFILE:-simufisica-notarizacao}"
+if [ "${ARQUITETURA:-}" = universal ]; then
+  ALVO=(--target universal-apple-darwin)
+  BUNDLE=src-tauri/target/universal-apple-darwin/release/bundle
+  SUFIXO=universal
+else
+  ALVO=()
+  BUNDLE=src-tauri/target/release/bundle
+  SUFIXO=aarch64
+fi
 APP="$BUNDLE/macos/Vieta.app"
 VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-DMG="$BUNDLE/dmg/Vieta_${VERSION}_aarch64.dmg"
+DMG="$BUNDLE/dmg/Vieta_${VERSION}_${SUFIXO}.dmg"
 
 construir() {
   # Nunca mexer num Vieta aberto: a compilação troca o .app que ele está usando.
@@ -27,7 +38,7 @@ construir() {
   security find-identity -v -p codesigning | grep -qF "$IDENTITY" \
     || { echo "Identidade não encontrada no Keychain: $IDENTITY" >&2; exit 1; }
   rm -rf "$APP" "$BUNDLE/dmg"
-  APPLE_SIGNING_IDENTITY="$IDENTITY" npx tauri build --bundles app
+  APPLE_SIGNING_IDENTITY="$IDENTITY" npx tauri build ${ALVO[@]+"${ALVO[@]}"} --bundles app
   echo "== Conferindo a assinatura"
   codesign --verify --deep --strict --verbose=2 "$APP"
   codesign -dvv "$APP" 2>&1 | grep -E "Authority|TeamIdentifier|flags|Timestamp"
