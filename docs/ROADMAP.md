@@ -195,6 +195,11 @@ Em andamento desde 2026-11-27.
     (inglês, sintaxe do Xcas). Falta: mais comandos na tabela e um painel em vez de saída de texto.
     Achados ao escrever os exemplos (não corrigidos): `factor(360)` devolve 360 (no Maple, 2^3 3^2 5;
     `ifactor` funciona), `expand(sin(x+y))` não expande e `collect` sai em forma de Horner.
+18. ✅ Versão web, base (2026-12-02; `docs/versao-web.md`): `npm run build:web` gera um site estático
+    que roda em qualquer pasta (caminhos relativos, URL do `.wasm` com hash); salvar e abrir por
+    seletor (gravação direta no Chrome/Edge) ou download, arrastar e soltar, rascunho automático no
+    IndexedDB, atalhos próprios (`⌥⇧…`) e aviso de navegador sem `exnref`. Falta: testar em Safari,
+    Firefox e celular reais, service worker (offline), link de compartilhar, publicar o código-fonte.
 
 Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se possível, as de
 `shading` e `lightmodel` (um .mws do Maple 6 com esses gráficos traz as cores das curvas).

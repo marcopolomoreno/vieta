@@ -2,7 +2,7 @@
  * Menu de contexto dos gráficos (clique direito): copiar a imagem para a área de
  * transferência ou salvar como PNG.
  */
-import { inTauri, pickSaveImage, showError, writeBytes } from '../platform';
+import { pickSaveImage, showError, writeBytes } from '../platform';
 
 let open: HTMLElement | null = null;
 let unwatch: (() => void) | null = null;
@@ -85,7 +85,7 @@ export function attachPlotMenu(canvas: HTMLCanvasElement, zoom?: ZoomMenu): void
       const path = await pickSaveImage('grafico.png');
       if (!path) return;
       await writeBytes(path, new Uint8Array(await (await pngOf(canvas)).arrayBuffer()));
-    }, inTauri);
+    });
     document.body.append(menu);
     open = menu;
     watchDismiss(menu);

@@ -2,11 +2,13 @@
  * Controlador: abas de worksheets. Cada aba é um Sheet (sheet.ts) com modelo, view e kernel
  * próprios; os comandos de menu, barra de ferramentas e teclado vão para a aba ativa.
  */
+import { parse } from './formats/cws';
 import { decodeText } from './formats/decode';
 import { isFormatError, openWorksheet } from './formats/import';
 import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { TabList, baseName, tabLabels } from './tabs';
+import { loadDrafts, saveDrafts } from './webdraft';
 
 const STRICT_KEY = 'vieta.strictTerminator';
 const FONT_KEY = 'vieta.fontLevel';
@@ -38,6 +40,61 @@ export class App implements SheetHost {
     this.applyFont();
     // o primeiro kernel sobe já, para a primeira execução não esperar a compilação do .wasm
     this.addTab(true);
+    if (!platform.inTauri) void this.restoreDrafts();
+  }
+
+  // ---------- rascunho (só no navegador) ----------
+
+  /** Só depois de recuperar o rascunho anterior: antes disso, gravar apagaria o que se quer ler. */
+  private draftsReady = false;
+  private draftTimer: number | undefined;
+
+  /** O rascunho não pôde ser guardado neste navegador (sem IndexedDB): aí fechar a página perde trabalho. */
+  private draftFailed = false;
+
+  /** Fechar a página perderia alterações? Não, enquanto o rascunho automático funciona. */
+  get hasUnsaved(): boolean {
+    return this.draftFailed && this.tabs.items.some((s) => s.dirty);
+  }
+
+  /** Chamado a cada edição: agenda a gravação do rascunho (logo depois que o usuário para). */
+  edited(): void {
+    if (platform.inTauri || !this.draftsReady) return;
+    window.clearTimeout(this.draftTimer);
+    this.draftTimer = window.setTimeout(() => this.persistDrafts(), 1500);
+  }
+
+  persistDrafts(): void {
+    if (platform.inTauri || !this.draftsReady) return;
+    window.clearTimeout(this.draftTimer);
+    const drafts = this.tabs.items.filter((s) => s.dirty).map((s) => ({ name: s.importedFrom ?? s.displayName(), text: s.toText() }));
+    saveDrafts(drafts).catch(() => {
+      this.draftFailed = true;
+      this.statusLeft.textContent = 'Não foi possível guardar o rascunho neste navegador.';
+    });
+  }
+
+  private async restoreDrafts(): Promise<void> {
+    try {
+      const drafts = await loadDrafts();
+      let restored = 0;
+      for (const d of drafts) {
+        try {
+          const ws = parse(d.text);
+          const target = this.sheet.pristine ? this.sheet : this.addTab(false);
+          // "importada": sem arquivo por trás e ainda com alterações, como um rascunho de fato é
+          target.load(ws, d.name, true, 'Rascunho da visita anterior recuperado: as saídas estão como ficaram; use !!! para executar de novo.', true);
+          restored++;
+        } catch {
+          /* rascunho ilegível: segue com os outros */
+        }
+      }
+      if (restored > 0) this.selectTab(0);
+    } catch {
+      this.draftFailed = true; // IndexedDB indisponível (navegação privada em alguns navegadores)
+    } finally {
+      this.draftsReady = true;
+    }
   }
 
   private get sheet(): Sheet {
@@ -152,6 +209,7 @@ export class App implements SheetHost {
     this.saveScroll();
     this.tabs.remove(this.tabs.indexOf(s));
     s.dispose();
+    this.edited();
     if (wasActive) this.activate();
     else this.renderTabs();
   }
@@ -174,6 +232,7 @@ export class App implements SheetHost {
   }
 
   changed(sheet: Sheet): void {
+    this.edited(); // salvar (dirty → false) também tira a worksheet do rascunho
     this.renderTabs();
     if (sheet === this.tabs.active) this.renderChrome();
   }
@@ -204,7 +263,7 @@ export class App implements SheetHost {
       tab.classList.toggle('active', i === this.tabs.activeIndex);
       tab.classList.toggle('dirty', s.dirty);
       tab.classList.toggle('busy', s.kernelBusy);
-      tab.title = s.source ?? labels[i];
+      tab.title = s.source && !s.source.startsWith('web:') ? s.source : labels[i];
       const name = document.createElement('span');
       name.className = 'tab-name';
       name.textContent = labels[i];

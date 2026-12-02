@@ -25,6 +25,8 @@ export interface SheetHost {
   readonly strictTerminator: boolean;
   /** Nome, alterações, estado do kernel ou status mudaram: redesenhar aba, título e rodapé. */
   changed(sheet: Sheet): void;
+  /** A worksheet foi editada de novo (mesmo já estando com alterações): para o rascunho do navegador. */
+  edited?(sheet: Sheet): void;
   /** Só o texto do rodapé mudou (muda a cada passo de um arrasto: não redesenhar o resto). */
   footerChanged(sheet: Sheet): void;
 }
@@ -34,6 +36,8 @@ export class Sheet {
   path: string | null = null;
   /** Nome do .mws de origem, quando a worksheet foi importada e ainda não salva como .vws. */
   importedFrom: string | null = null;
+  /** `importedFrom` é o nome de um rascunho recuperado do navegador, não de um arquivo importado. */
+  private isDraft = false;
   /** Pasta do arquivo aberto (.vws ou importado): base dos caminhos relativos. */
   private folder: string | null = null;
   dirty = false;
@@ -376,7 +380,7 @@ export class Sheet {
   }
 
   /** Põe uma worksheet aberta do disco nesta aba (o kernel, se já subiu, recomeça do zero). */
-  load(ws: Worksheet, file: string, imported: boolean, notice?: string): void {
+  load(ws: Worksheet, file: string, imported: boolean, notice?: string, draft = false): void {
     this.runToken++;
     if (this.kernel.started) this.kernel.restart(notice ?? 'Kernel reiniciado.');
     else if (notice) this.statusLeft = notice;
@@ -385,6 +389,7 @@ export class Sheet {
     this.folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : null;
     this.path = imported ? null : file;
     this.importedFrom = imported ? baseName(file) : null;
+    this.isDraft = draft;
     this.dirty = imported; // importada: ainda não existe como .vws
     this.view.render(ws);
     const first = groups(ws)[0] ?? ws.items[0];
@@ -398,7 +403,13 @@ export class Sheet {
     return this.importedFrom && this.folder ? `${this.folder}/${this.importedFrom}` : null;
   }
 
+  /** A worksheet inteira como texto .vws, para o rascunho do navegador. */
+  toText(): string {
+    return serialize(this.ws, `${APP_NAME} ${APP_VERSION}`);
+  }
+
   private markDirty(): void {
+    this.host.edited?.(this);
     if (this.dirty) return;
     this.dirty = true;
     this.host.changed(this);
@@ -406,7 +417,7 @@ export class Sheet {
 
   /** Nome sem o caminho (para quando não há arquivo, ou para diálogos). */
   fallbackName(): string {
-    if (this.importedFrom) return `${this.importedFrom} (importada)`;
+    if (this.importedFrom) return `${this.importedFrom} (${this.isDraft ? 'rascunho' : 'importada'})`;
     return `Sem título (${this.untitled})`;
   }
 

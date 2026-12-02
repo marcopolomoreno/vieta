@@ -3,6 +3,7 @@
  * usado para desenvolver a interface) as funções de arquivo avisam que não estão disponíveis.
  */
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { pickOpenWeb, pickSaveWeb, readBytesWeb, writeWeb } from './webfiles';
 
 export const inTauri = isTauri();
 
@@ -15,24 +16,28 @@ const OPEN_FILTERS = [
 ];
 
 export async function readText(path: string): Promise<string> {
+  if (!inTauri) return new TextDecoder().decode(await readBytesWeb(path));
   return invoke<string>('read_text_file', { path });
 }
 
 export async function readBytes(path: string): Promise<Uint8Array> {
+  if (!inTauri) return readBytesWeb(path);
   return new Uint8Array(await invoke<ArrayBuffer>('read_file_bytes', { path }));
 }
 
 export async function writeText(path: string, contents: string): Promise<void> {
+  if (!inTauri) return writeWeb(path, contents);
   await invoke('write_text_file', { path, contents });
 }
 
 export async function writeBytes(path: string, contents: Uint8Array): Promise<void> {
+  if (!inTauri) return writeWeb(path, contents as Uint8Array<ArrayBuffer>);
   await invoke('write_file_bytes', { path, contents: Array.from(contents) });
 }
 
 /** Onde salvar uma imagem PNG; `null` se cancelado (ou fora do app). */
 export async function pickSaveImage(defaultPath: string): Promise<string | null> {
-  if (!inTauri) return null;
+  if (!inTauri) return `web:dl/${defaultPath}`; // no navegador a imagem é baixada
   const { save } = await import('@tauri-apps/plugin-dialog');
   const r = await save({ defaultPath, filters: [{ name: 'Imagem PNG', extensions: ['png'] }] });
   if (!r) return null;
@@ -41,20 +46,20 @@ export async function pickSaveImage(defaultPath: string): Promise<string | null>
 
 /** Pasta pessoal do usuário. */
 export async function homeDir(): Promise<string> {
-  if (!inTauri) throw new Error('gravar arquivos só funciona no app');
+  if (!inTauri) return 'web:home'; // arquivos relativos pedidos pela worksheet viram downloads
   const { homeDir } = await import('@tauri-apps/api/path');
   return (await homeDir()).replace(/\/$/, '');
 }
 
 export async function pickOpen(): Promise<string | null> {
-  if (!inTauri) return notAvailable();
+  if (!inTauri) return pickOpenWeb();
   const { open } = await import('@tauri-apps/plugin-dialog');
   const r = await open({ multiple: false, directory: false, filters: OPEN_FILTERS });
   return typeof r === 'string' ? r : null;
 }
 
 export async function pickSave(defaultPath: string): Promise<string | null> {
-  if (!inTauri) return notAvailable();
+  if (!inTauri) return pickSaveWeb(defaultPath);
   const { save } = await import('@tauri-apps/plugin-dialog');
   const r = await save({ defaultPath, filters: SAVE_FILTERS });
   if (!r) return null;
@@ -93,10 +98,15 @@ export async function setTitle(title: string): Promise<void> {
   await getCurrentWindow().setTitle(title);
 }
 
-/** `canClose` decide se a janela pode fechar (ex.: perguntar sobre alterações). */
-export async function onCloseRequested(canClose: () => Promise<boolean>): Promise<void> {
+/**
+ * `canClose` decide se a janela pode fechar (ex.: perguntar sobre alterações). No navegador só
+ * vale o aviso do próprio navegador, e só quando `hasUnsaved` diz que há algo a perder.
+ */
+export async function onCloseRequested(canClose: () => Promise<boolean>, hasUnsaved: () => boolean = () => true): Promise<void> {
   if (!inTauri) {
-    window.addEventListener('beforeunload', (e) => e.preventDefault());
+    window.addEventListener('beforeunload', (e) => {
+      if (hasUnsaved()) e.preventDefault();
+    });
     return;
   }
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -119,9 +129,4 @@ export async function onOpenFiles(cb: (paths: string[]) => void): Promise<void> 
   await listen<string[]>('open-files', (e) => cb(e.payload));
   const pending = await invoke<string[]>('take_opened_files');
   if (pending.length > 0) cb(pending);
-}
-
-async function notAvailable(): Promise<null> {
-  window.alert('Abrir e salvar arquivos só funciona no app (npx tauri dev).');
-  return null;
 }

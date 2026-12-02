@@ -8,6 +8,7 @@
     "setup:giac": "./scripts/setup-giac.sh",
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:web": "tsc && VIETA_WEB=1 vite build --outDir dist-web",
     "test": "vitest run",
     "tauri": "tauri",
     "corpus": "tsx scripts/corpus/run-corpus.ts"

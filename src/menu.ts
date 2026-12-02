@@ -9,30 +9,35 @@ interface Command {
   id: string;
   text: string;
   accel?: string;
+  /**
+   * Atalho no navegador, onde o ⌘N, ⌘T, ⌘W, ⌘[ e outros são do próprio navegador e não chegam à
+   * página. Letras por `e.code` (com o Option, `e.key` vem trocada): `Alt+Shift+KeyN`.
+   */
+  web?: string;
   run(app: App): void;
 }
 
 const FILE: Command[] = [
-  { id: 'new', text: 'Novo', accel: 'CmdOrCtrl+N', run: (a) => void a.newSheet() },
+  { id: 'new', text: 'Novo', accel: 'CmdOrCtrl+N', web: 'Alt+Shift+KeyN', run: (a) => void a.newSheet() },
   { id: 'open', text: 'Abrir…', accel: 'CmdOrCtrl+O', run: (a) => void a.open() },
   { id: 'save', text: 'Salvar', accel: 'CmdOrCtrl+S', run: (a) => void a.save() },
   { id: 'saveas', text: 'Salvar como…', accel: 'CmdOrCtrl+Shift+S', run: (a) => void a.saveAs() },
-  { id: 'close-tab', text: 'Fechar aba', accel: 'CmdOrCtrl+W', run: (a) => void a.closeTab() },
+  { id: 'close-tab', text: 'Fechar aba', accel: 'CmdOrCtrl+W', web: 'Alt+Shift+KeyW', run: (a) => void a.closeTab() },
   { id: 'close-window', text: 'Fechar janela', accel: 'CmdOrCtrl+Shift+W', run: (a) => void a.quit() },
 ];
 // ⌃Tab e ⌃⇧Tab também são tratados pelo App (keydown): aqui é para aparecer no menu
 const TABS: Command[] = [
-  { id: 'next-tab', text: 'Próxima aba', accel: 'Ctrl+Tab', run: (a) => a.cycleTab(1) },
-  { id: 'prev-tab', text: 'Aba anterior', accel: 'Ctrl+Shift+Tab', run: (a) => a.cycleTab(-1) },
+  { id: 'next-tab', text: 'Próxima aba', accel: 'Ctrl+Tab', web: 'Alt+Shift+ArrowRight', run: (a) => a.cycleTab(1) },
+  { id: 'prev-tab', text: 'Aba anterior', accel: 'Ctrl+Shift+Tab', web: 'Alt+Shift+ArrowLeft', run: (a) => a.cycleTab(-1) },
 ];
 const INSERT: Command[] = [
   { id: 'group-after', text: 'Grupo de execução depois', accel: 'CmdOrCtrl+J', run: (a) => a.insertGroup('after') },
   { id: 'group-before', text: 'Grupo de execução antes', accel: 'CmdOrCtrl+K', run: (a) => a.insertGroup('before') },
-  { id: 'text', text: 'Texto', accel: 'CmdOrCtrl+T', run: (a) => a.insertText() },
+  { id: 'text', text: 'Texto', accel: 'CmdOrCtrl+T', web: 'Alt+Shift+KeyT', run: (a) => a.insertText() },
 ];
 const FORMAT: Command[] = [
-  { id: 'indent', text: 'Recuar (criar seção)', accel: 'CmdOrCtrl+]', run: (a) => a.indent() },
-  { id: 'outdent', text: 'Desrecuar', accel: 'CmdOrCtrl+[', run: (a) => a.outdent() },
+  { id: 'indent', text: 'Recuar (criar seção)', accel: 'CmdOrCtrl+]', web: 'Alt+Shift+BracketRight', run: (a) => a.indent() },
+  { id: 'outdent', text: 'Desrecuar', accel: 'CmdOrCtrl+[', web: 'Alt+Shift+BracketLeft', run: (a) => a.outdent() },
   { id: 'delete', text: 'Excluir elemento', accel: 'CmdOrCtrl+Shift+Backspace', run: (a) => a.deleteCurrent() },
   { id: 'font-up', text: 'Aumentar fonte', accel: 'CmdOrCtrl+=', run: (a) => a.changeFont(1) },
   { id: 'font-down', text: 'Diminuir fonte', accel: 'CmdOrCtrl+-', run: (a) => a.changeFont(-1) },
@@ -41,8 +46,8 @@ const CLEAR: Command = { id: 'clear-all', text: 'Limpar tudo…', run: (a) => vo
 const EVAL: Command[] = [
   { id: 'exec', text: 'Executar grupo', run: (a) => void a.executeCurrent() },
   { id: 'exec-all', text: 'Executar worksheet', accel: 'CmdOrCtrl+Shift+Enter', run: (a) => void a.executeAll() },
-  { id: 'interrupt', text: 'Interromper', accel: 'CmdOrCtrl+.', run: (a) => a.interrupt() },
-  { id: 'restart', text: 'Reiniciar kernel (restart)', accel: 'CmdOrCtrl+Shift+R', run: (a) => a.restartKernel() },
+  { id: 'interrupt', text: 'Interromper', accel: 'CmdOrCtrl+.', web: 'Alt+Shift+KeyI', run: (a) => a.interrupt() },
+  { id: 'restart', text: 'Reiniciar kernel (restart)', accel: 'CmdOrCtrl+Shift+R', web: 'Alt+Shift+KeyR', run: (a) => a.restartKernel() },
 ];
 const ALL = [...FILE, ...INSERT, ...FORMAT, CLEAR, ...EVAL, ...TABS];
 
@@ -121,9 +126,37 @@ function matches(e: KeyboardEvent, accel: string): boolean {
   return k === key.toUpperCase() || k === key;
 }
 
+/** `Alt+Shift+KeyN` contra um KeyboardEvent (pelo `code`, não pela letra que o Option produz). */
+function matchesWeb(e: KeyboardEvent, web: string): boolean {
+  const parts = web.split('+');
+  const code = parts.pop()!;
+  return e.code === code && e.altKey && e.shiftKey === parts.includes('Shift') && !e.metaKey && !e.ctrlKey;
+}
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const KEY_NAMES: Record<string, string> = { ArrowRight: '→', ArrowLeft: '←', BracketRight: ']', BracketLeft: '[' };
+const MAC_MODIFIERS: Record<string, string> = { Alt: '⌥', Shift: '⇧' };
+
+/** "Alt+Shift+KeyN" para mostrar: ⌥⇧N no Mac, Alt+Shift+N nos outros. */
+function showWeb(web: string): string {
+  const keys = web.split('+').map((k) => (isMac ? MAC_MODIFIERS[k] : undefined) ?? (k.startsWith('Key') ? k.slice(3) : (KEY_NAMES[k] ?? k)));
+  return keys.join(isMac ? '' : '+');
+}
+
+/** Os botões da barra falam do ⌘N etc., que no navegador é do navegador: troca pelos atalhos que valem aqui. */
+function retitleToolbar(): void {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('#toolbar [data-cmd]')) {
+    const c = commandById(btn.dataset.cmd!);
+    if (!c || !btn.title) continue;
+    const shown = c.web ? showWeb(c.web) : null;
+    btn.title = shown ? btn.title.replace(/\([^)]*\)\s*$/, `(${shown})`) : isMac ? btn.title : btn.title.replace('⇧⌘', 'Ctrl+Shift+').replace('⌘', 'Ctrl+');
+  }
+}
+
 function installKeyboardFallback(app: App): void {
+  retitleToolbar();
   window.addEventListener('keydown', (e) => {
-    const cmd = ALL.find((c) => c.accel && matches(e, c.accel));
+    const cmd = ALL.find((c) => (c.accel && matches(e, c.accel)) || (c.web && matchesWeb(e, c.web)));
     if (!cmd) return;
     e.preventDefault();
     cmd.run(app);

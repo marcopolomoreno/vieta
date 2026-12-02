@@ -21,12 +21,19 @@ const printed = (line: string) => {
 };
 let engine: Engine | null = null;
 
+/**
+ * Pasta do motor (giac.js e giac.wasm). No build, fica ao lado de `assets/` onde este worker mora,
+ * seja qual for a pasta do site; no `vite dev`, na raiz.
+ */
+const GIAC_DIR = import.meta.env.DEV ? '/giac/' : new URL('../giac/', self.location.href).href;
+const WASM_URL = `${GIAC_DIR}giac.wasm?v=${__GIAC_VERSION__}`;
+
 /** Compila o .wasm (por streaming, se o servidor mandar o tipo certo). */
 async function compileGiac(): Promise<WebAssembly.Module> {
   try {
-    return await WebAssembly.compileStreaming(fetch('/giac/giac.wasm'));
+    return await WebAssembly.compileStreaming(fetch(WASM_URL));
   } catch {
-    const r = await fetch('/giac/giac.wasm');
+    const r = await fetch(WASM_URL);
     if (!r.ok) throw new Error(`giac.wasm: HTTP ${r.status}`);
     return WebAssembly.compile(await r.arrayBuffer());
   }
@@ -34,7 +41,7 @@ async function compileGiac(): Promise<WebAssembly.Module> {
 
 async function boot(shared: WebAssembly.Module | null): Promise<void> {
   const t0 = performance.now();
-  const glue = fetch('/giac/giac.js').then((r) => {
+  const glue = fetch(`${GIAC_DIR}giac.js?v=${__GIAC_VERSION__}`).then((r) => {
     if (!r.ok) throw new Error(`giac.js: HTTP ${r.status}`);
     return r.text();
   });
@@ -42,7 +49,7 @@ async function boot(shared: WebAssembly.Module | null): Promise<void> {
   const compiled = shared ?? (await compileGiac());
   await new Promise<void>((resolve, reject) => {
     g.Module = {
-      locateFile: (p: string) => `/giac/${p}`,
+      locateFile: (p: string) => `${GIAC_DIR}${p}`,
       instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) => {
         WebAssembly.instantiate(compiled, imports).then(done, reject);
         return {};

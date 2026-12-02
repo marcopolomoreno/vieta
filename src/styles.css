@@ -175,3 +175,9 @@ body:not(.kernel-busy) #toolbar .stop { color: #bbb; }
 .plot-menu button { text-align: left; padding: 4px 14px; border: 0; background: none; font: inherit; color: #222; cursor: default; }
 .plot-menu button:hover:not(:disabled) { background: #2f6fde; color: #fff; }
 .plot-menu button:disabled { color: #aaa; }
+
+/* versão no navegador */
+#compat-warning { padding: 8px 14px; background: #fff3cd; color: #5c4400; border-bottom: 1px solid #e6c870; font: 13px -apple-system, "Helvetica Neue", sans-serif; }
+body.dropping #sheets { outline: 3px dashed #2f6fde; outline-offset: -6px; }
+#source-link { margin-left: 14px; color: inherit; opacity: .75; font-size: 11px; }
+#source-link:hover { opacity: 1; }

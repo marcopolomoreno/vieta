@@ -273,6 +273,10 @@ mexer no visual; configuração em `.claude/launch.json`.
   Giac, por critério próprio (`g*h1*m`). Só o `latex` é reordenado, nunca o `text`. Vale para o que
   é nome, índice ou potência de nome já digitado na sessão; coeficiente, funções e somas ficam como
   o Giac pôs. As bases `scripts/_base-*.jsonl` comparam só o `text`, então não mudam.
+- **Versão web** (`docs/versao-web.md`): fora do Tauri os "caminhos" são virtuais (`web:3/x.vws`,
+  `web:dl/x.vws` = só download; `webfiles.ts`). O worker acha o motor por `../giac/` relativo a si
+  mesmo (no `vite dev`, `/giac/`), e o `base` do Vite é `./` só com `VIETA_WEB=1`. `Sheet.markDirty`
+  chama `host.edited` a cada edição (o rascunho do navegador), não só na primeira.
 - **`?nome`** (ajuda): o `splitStatements` trata `?` no começo de uma instrução como pedido de ajuda até
   o fim da linha, sem terminador. O engine responde com `help/help.ts` (linhas de `text`), nunca com o
   `?` do Giac, que devolve HTML em inglês com nomes do Xcas. Um exemplo novo em `help/topics.ts` tem de
