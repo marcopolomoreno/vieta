@@ -84,7 +84,7 @@ src/
                plots ← tabela
   render/      giac-parse.ts ✓, maple-latex.ts ✓, outputs.ts ✓, plot2d/, plot3d/ (lazy)
   formats/     cws.ts ✓, decode.ts ✓ (UTF-8/Windows-1252), mws/tree.ts ✓, mws/convert.ts ✓,
-               mw/xml.ts ✓ + mw/convert.ts ✓ (.mw XML), import.ts ✓ (abre qualquer formato)
+               mw/xml.ts ✓ + mw/convert.ts ✓ (.mw XML) + mw/math2d.ts ✓ (entrada 2D), import.ts ✓ (abre qualquer formato)
 src-tauri/     read/write atômico, arquivos abertos pelo Finder ✓
 scripts/       setup-giac.sh ✓, giac-wasm/ ✓ (build do Giac), extract-wasm.mjs ✓, corpus/run-corpus.ts ✓ + report.ts ✓,
                run-sheet.mts ✓ (roda uma worksheet instrução a instrução), probe.mts ✓ (Giac cru)
@@ -273,6 +273,11 @@ mexer no visual; configuração em `.claude/launch.json`.
   Giac, por critério próprio (`g*h1*m`). Só o `latex` é reordenado, nunca o `text`. Vale para o que
   é nome, índice ou potência de nome já digitado na sessão; coeficiente, funções e somas ficam como
   o Giac pôs. As bases `scripts/_base-*.jsonl` comparam só o `text`, então não mudam.
+- **Entrada 2D do `.mw`** (`formats/mw/math2d.ts`): com `input-equation=""`, o código está só no `display`
+  (base64 da serialização `%m` de uma árvore `mrow/mi/mo/mn/mfrac…`). Referências `F` são 1-based sobre a
+  ordem de início de cada objeto; as de dois caracteres valem `baixo + 16*(alto-'n') - 10`. Letras gregas
+  viram nomes em inglês (`π` → `Pi`, `ω` → `omega`) e `~` é espaço. Os grupos do modo apresentação ficam
+  dentro de `<Presentation-Block>`.
 - **Versão web** (`docs/versao-web.md`): fora do Tauri os "caminhos" são virtuais (`web:3/x.vws`,
   `web:dl/x.vws` = só download; `webfiles.ts`). O worker acha o motor por `../giac/` relativo a si
   mesmo (no `vite dev`, `/giac/`), e o `base` do Vite é `./` só com `VIETA_WEB=1`. `Sheet.markDirty`

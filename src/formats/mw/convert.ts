@@ -12,6 +12,7 @@
  * O texto vem com escapes do Maple: bytes UTF-8 em octal (`\303\247` = ç) e `\134` = `\`.
  */
 import { type Item, type Section, type Worksheet, group, para, section } from '../../worksheet/model';
+import { math2dToInput } from './math2d';
 import { type XmlElement, elements, parseXml } from './xml';
 
 export interface MwImport {
@@ -34,6 +35,8 @@ export function importMw(source: string): MwImport {
       switch (el.name) {
         case 'Section': return [convertSection(el)];
         case 'Group': return convertGroup(el);
+        // modo apresentação: os grupos ficam dentro de <Presentation-Block>
+        case 'Presentation-Block': return convertList(el);
         default: return [];
       }
     });
@@ -82,7 +85,11 @@ export function importMw(source: string): MwImport {
         if (typeof c === 'string') return c;
         if (c.name === 'Equation') {
           const linear = c.attrs['input-equation'];
-          if (linear !== undefined) return linear;
+          if (linear) return linear;
+          // sem a forma linear (entrada 2D): decodifica a serialização interna do Maple
+          const decoded = c.attrs.display ? math2dToInput(c.attrs.display) : null;
+          if (decoded !== null) return decoded;
+          if (linear !== undefined && c.attrs.display === undefined) return linear;
           stats.skipped2d++;
           return '# (entrada 2D que não foi possível importar)';
         }
@@ -102,7 +109,7 @@ function fieldText(el: XmlElement): string {
     el.children
       .map((c) => {
         if (typeof c === 'string') return c;
-        if (c.name === 'Equation') return c.attrs['input-equation'] ?? '';
+        if (c.name === 'Equation') return c.attrs['input-equation'] || (c.attrs.display ? math2dToInput(c.attrs.display) : null) || '';
         return fieldText(c);
       })
       .join(''),
