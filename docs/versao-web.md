@@ -22,7 +22,16 @@ o código (inclusive os patches de `scripts/giac-wasm/`). Sem a variável, o lin
   2,8 MB (brotli) ou 3,3 MB (gzip). Sem compressão, o primeiro carregamento baixa os 9,9 MB.
 - Cache longo para `assets/` (nomes com hash) e para `giac/` (a URL leva `?v=<hash do .wasm>`).
   `index.html` sem cache longo.
+- `manifest.webmanifest` com `Content-Type: application/manifest+json` (os navegadores costumam
+  aceitar outro tipo, mas é o correto).
 - Nada de cabeçalhos especiais (o motor não usa SharedArrayBuffer).
+
+## Ícones
+
+Favicon (`.svg` e `.ico`), `apple-touch-icon.png` e o manifest com ícones de 192 e 512 px (um deles
+"maskable") ficam em `public/`. As imagens saem do ícone do app por `node scripts/web-icons.mjs`;
+só rodar de novo se `src-tauri/icons/icon.svg` mudar. Os caminhos são relativos, como o resto do
+site.
 
 ## Navegadores
 
