@@ -59,19 +59,8 @@ Copy-Item $exe (Join-Path $layout 'vieta.exe')
 Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $layout
 Copy-Item licenses (Join-Path $layout 'licenses') -Recurse
 
-# ícones, todos tirados do mesmo desenho (icon.svg)
-$tiles = Join-Path $work 'icones'
-$sizes = Join-Path $work 'tamanhos'
-Invoke-Tool npx.cmd @('tauri', 'icon', 'src-tauri\icons\icon.svg', '-o', $tiles)
-Invoke-Tool npx.cmd @('tauri', 'icon', 'src-tauri\icons\icon.svg', '-o', $sizes, '-p', '16,24,32,48,256')
-foreach ($name in 'StoreLogo', 'Square44x44Logo', 'Square150x150Logo') {
-    Copy-Item "$tiles\$name.png" "$layout\Assets\$name.png"
-}
-foreach ($s in 16, 24, 32, 48, 256) {   # barra de tarefas e Explorador, sem a placa do sistema
-    Copy-Item "$sizes\${s}x${s}.png" "$layout\Assets\Square44x44Logo.targetsize-$s.png"
-    Copy-Item "$sizes\${s}x${s}.png" "$layout\Assets\Square44x44Logo.targetsize-${s}_altform-unplated.png"
-    Copy-Item "$sizes\${s}x${s}.png" "$layout\Assets\Square44x44Logo.targetsize-${s}_altform-lightunplated.png"
-}
+# ícones, na versão do Windows do desenho do app (um arquivo por escala e por tamanho)
+Invoke-Tool node @('scripts\windows-icons.mjs', '--assets', (Join-Path $layout 'Assets'))
 
 $manifest = Get-Content src-tauri\msix\AppxManifest.xml -Raw -Encoding UTF8
 foreach ($pair in @{ name = $identity.name; publisher = $identity.publisher

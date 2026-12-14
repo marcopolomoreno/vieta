@@ -139,7 +139,8 @@ scripts/release-mac.sh tudo         # .app assinado (Developer ID) + .dmg notari
 npm test                          # testes
 powershell -ExecutionPolicy Bypass -File scripts\msix.ps1 -Sign  # Windows: .appx assinado em src-tauri/target/msix (não instala)
 npm run corpus                    # relatório de tests/corpus/ → reports/corpus.md
-npx tauri icon src-tauri/icons/icon.svg -o /tmp/icones   # copiar para src-tauri/icons os do tauri.conf e o icon.png
+npx tauri icon src-tauri/icons/icon.svg -o /tmp/icones   # macOS: copiar para src-tauri/icons os do tauri.conf (menos o .ico) e o icon.png
+node scripts/windows-icons.mjs    # icon.ico (Windows: sem a margem do macOS); o pacote gera as imagens dele
 node scripts/web-icons.mjs        # favicon e ícones da versão web (public/), a partir do mesmo icon.svg
 ```
 
