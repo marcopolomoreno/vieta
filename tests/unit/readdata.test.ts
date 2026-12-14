@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { dataLiteral } from '../../src/compat/shims/io';
 import { Engine, type GiacBinding, type Output } from '../../src/kernel/engine';
-import { resolvePath } from '../../src/paths';
 import { loadGiacNode } from '../helpers/giac-node';
 
 const FILES: Record<string, string> = {
@@ -62,12 +61,11 @@ describe('readdata no Giac', () => {
   it('caminho do Windows chega inteiro', () => {
     expect(run('readdata("C:\\\\dados\\\\a.txt");')).toEqual(['[4.0]']);
   });
-  it('o `../` sobrevive ao espaço que o Giac põe nos textos', () => {
-    // o motor recebe o nome já alterado; quem resolve o caminho desfaz
+  it('o nome com `../` chega como foi escrito', () => {
     let asked = '';
     const spy = new Engine(giac, {}, (name) => ((asked = name), '1\n'));
     spy.evaluate('readdata("../a.txt");');
-    expect(resolvePath(asked, '/x/y', '/h')).toBe('/x/y/../a.txt');
+    expect(asked).toBe('../a.txt');
   });
   it('arquivo vazio dá a lista vazia', () => {
     expect(run('nops(readdata("vazio.txt"));')).toEqual(['0']);

@@ -3,7 +3,7 @@
  * leitura é síncrona: um `XMLHttpRequest` ao protocolo de arquivos do Tauri (`asset:`).
  */
 import { decodeText } from '../formats/decode';
-import { collapseDots, resolvePath, unspaceDots } from '../paths';
+import { collapseDots, resolvePath } from '../paths';
 
 /** O que o app diz ao worker a cada execução; `null` na versão web, que não tem disco. */
 export interface ReadContext {
@@ -17,7 +17,7 @@ export interface ReadContext {
 export function readDataFile(name: string, context: ReadContext | null): string {
   if (!context) throw new Error('reading files is not available in the web version');
   const path = collapseDots(resolvePath(name, context.folder, context.home));
-  const missing = new Error(`file or directory does not exist or cannot be read: ${unspaceDots(name)}`);
+  const missing = new Error(`file or directory does not exist or cannot be read: ${name}`);
   const request = new XMLHttpRequest();
   try {
     request.open('GET', context.base + encodeURIComponent(path), false);

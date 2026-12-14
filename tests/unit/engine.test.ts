@@ -401,3 +401,23 @@ describe('tabelas como no Maple', () => {
     expect(run('b := table(); print(b);').map((o) => ('text' in o ? o.text : ''))).toEqual(['b := table([])', 'table([])']);
   });
 });
+
+// patch do lexer (scripts/giac-wasm/build-giac.sh)
+describe('`..` dentro de textos', () => {
+  let engine: Engine;
+  beforeAll(async () => {
+    engine = new Engine(await loadGiacNode(), { implicitTerminator: true });
+  });
+  const run = (src: string) => engine.evaluate(src).map((o) => ('text' in o ? o.text : o.kind));
+
+  it('o texto não ganha espaço', () => {
+    expect(run('printf("Aguarde...\\n");')).toEqual(['Aguarde...']);
+    expect(run('"../a..b";')).toEqual(['"../a..b"']);
+  });
+  it('fora dos textos, os intervalos continuam valendo', () => {
+    expect(run('seq(i, i=1..3);')).toEqual(['1,2,3']);
+    expect(run('s := "c:\\\\": seq(i, i=1..2);')).toEqual(['1,2']);
+    expect(run('t := "\\"": seq(i, i=1..2);')).toEqual(['1,2']);
+    expect(run('# um "comentário\nseq(i, i=1..2);')).toEqual(['1,2']);
+  });
+});

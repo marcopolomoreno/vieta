@@ -34,17 +34,10 @@ export function joinPath(dir: string, name: string): string {
 const isAbsolute = (p: string): boolean => /^([/\\]|[A-Za-z]:[/\\])/.test(p);
 
 /**
- * O Giac põe um espaço antes de todo `..`, até dentro de um texto (`"../a.txt"` vira
- * `" ../a.txt"`). Aqui sai o dos trechos que sobem de pasta.
- */
-export const unspaceDots = (p: string): string => p.replace(/(^|[/\\]) \.\.(?=[/\\]|$)/g, '$1..');
-
-/**
  * Onde fica um arquivo que a worksheet pediu (ExportMatrix, writedata): caminho relativo vale a
  * partir da pasta dela, `folder`, ou da pasta pessoal, `home`, se ela ainda não foi salva.
  */
-export function resolvePath(name: string, folder: string | null, home: string): string {
-  const p = unspaceDots(name);
+export function resolvePath(p: string, folder: string | null, home: string): string {
   if (isAbsolute(p)) return p;
   if (/^~[/\\]/.test(p)) return joinPath(home, p.slice(2));
   return joinPath(folder ?? home, p.replace(/^\.[/\\]/, ''));
