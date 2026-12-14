@@ -5,8 +5,18 @@
 set -euo pipefail
 WORK=${WORK:?defina WORK}
 PREFIX=$WORK/prefix
-JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
+JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
+# compilador do próprio computador (no MSYS2 não há /usr/bin/cc)
+HOSTCC=${HOSTCC:-$(command -v cc || command -v gcc)}
 source "$WORK/emsdk/emsdk_env.sh" >/dev/null 2>&1
+# No Windows (MSYS2) o emconfigure é um .exe e não executa um script: vai pelo bash. E os
+# compiladores vão pelo nome: o caminho com \ que ele passaria é comido pelo shell do configure
+CONFIGURE=(./configure)
+case "$(uname -s)" in
+  MINGW* | MSYS*)
+    CONFIGURE=("$(cygpath -m "$BASH")" ./configure CC=emcc CXX=em++ LD=emcc AR=emar RANLIB=emranlib NM=emnm)
+    ;;
+esac
 mkdir -p "$WORK/build" "$PREFIX"
 
 echo "conferindo hashes"
@@ -20,7 +30,7 @@ EOF
 cd "$WORK/build"
 rm -rf gmp-6.3.0 && tar xf "$WORK/src-dl/gmp-6.3.0.tar.xz"
 cd gmp-6.3.0
-CC_FOR_BUILD=/usr/bin/cc emconfigure ./configure --host=none --build="$(./config.guess)" \
+CC_FOR_BUILD=$HOSTCC emconfigure "${CONFIGURE[@]}" --host=none --build="$(./config.guess)" \
   --disable-assembly --disable-shared --enable-static --disable-cxx \
   --prefix="$PREFIX" CFLAGS="-O2" >../gmp-configure.log
 emmake make -j"$JOBS" >../gmp-make.log 2>&1
@@ -29,7 +39,7 @@ emmake make install >>../gmp-make.log 2>&1
 cd "$WORK/build"
 rm -rf mpfr-4.2.2 && tar xf "$WORK/src-dl/mpfr-4.2.2.tar.xz"
 cd mpfr-4.2.2
-emconfigure ./configure --host=none --build="$(./config.guess)" --disable-shared --enable-static \
+emconfigure "${CONFIGURE[@]}" --host=none --build="$(./config.guess)" --disable-shared --enable-static \
   --with-gmp="$PREFIX" --prefix="$PREFIX" CFLAGS="-O2" >../mpfr-configure.log
 emmake make -j"$JOBS" >../mpfr-make.log 2>&1
 emmake make install >>../mpfr-make.log 2>&1

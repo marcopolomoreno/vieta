@@ -12,13 +12,23 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:?defina WORK}
 OUT=${1:?pasta de saída}
 PREFIX=$WORK/prefix
-JOBS=${JOBS:-$(sysctl -n hw.ncpu)}
+JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
+# `sed -i` que serve no BSD (macOS) e no GNU: deixa um .bak na pasta de build
+sedi() { sed -i.bak "$@"; }
 EH=${EH:--fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0}
 # -Oz: .wasm de 9,9 MB (-O2: 20,2 MB), carga mais rápida, ~30 MB a menos no WebContent e a mesma
 # velocidade nos comandos medidos (docs/spike-giac-wasm.md, seção 7)
 OPT=${OPT:--Oz}
 GIAC_SHA=cdec29897d6a55f9e53f82285ffd85cd82bcaba0bd90a494f710be002bd73f57
 source "$WORK/emsdk/emsdk_env.sh" >/dev/null 2>&1
+# No Windows (MSYS2) o emconfigure é um .exe e não executa um script: vai pelo bash. E os
+# compiladores vão pelo nome: o caminho com \ que ele passaria é comido pelo shell do configure
+CONFIGURE=(./configure)
+case "$(uname -s)" in
+  MINGW* | MSYS*)
+    CONFIGURE=("$(cygpath -m "$BASH")" ./configure CC=emcc CXX=em++ LD=emcc AR=emar RANLIB=emranlib NM=emnm)
+    ;;
+esac
 
 cd "$WORK/src-dl"
 echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
@@ -32,9 +42,17 @@ STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
   rm -rf "$SRC" && mkdir -p "$SRC"
-  tar xzf giac_stable.tgz -C "$SRC" --strip-components 1
+  # os links simbólicos do pacote ficam de fora: dois são de partes desligadas (fltk, micropython)
+  # e o MSYS2 não os cria; o src/giac -> . (para #include <giac/...>) é feito à parte, e no Windows
+  # pede o Modo de Desenvolvedor
+  tar xzf giac_stable.tgz -C "$SRC" --strip-components 1 \
+    --exclude='*/src/giac' --exclude='*/src/fltk-1.3.8' --exclude='*/xcas/ulab'
+  MSYS=winsymlinks:nativestrict ln -s . "$SRC/src/giac"
   cd "$SRC"
-  emconfigure ./configure --host=none --build="$(./config.guess)" --disable-shared --enable-static \
+  # o config.sub do Giac não conhece o nome que o MSYS2 dá ao Windows
+  BUILD=$(./config.guess)
+  case "$BUILD" in *-mingw64) BUILD=x86_64-w64-mingw32 ;; esac
+  emconfigure "${CONFIGURE[@]}" --host=none --build="$BUILD" --disable-shared --enable-static \
     --disable-gui --disable-fltk --disable-ntl --disable-pari --disable-gsl --disable-lapack \
     --disable-ecm --disable-bernmm --disable-glpk --disable-ao --disable-samplerate --disable-curl \
     --disable-png --disable-gettext --disable-nls --disable-micropy --disable-quickjs --disable-cocoa \
@@ -43,20 +61,20 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
     CFLAGS="$OPT $EH" CXXFLAGS="$OPT $EH" >../giac-configure.log 2>&1
   # Sem threads: o caseval com pthread perde o histórico (ans()) quando pthread_create falha.
   # src/config.h (que vem no tarball) tem precedência sobre o da raiz: mudar os dois.
-  sed -i '' -e 's|^#define HAVE_LIBPTHREAD 1|/* #undef HAVE_LIBPTHREAD */|' \
+  sedi -e 's|^#define HAVE_LIBPTHREAD 1|/* #undef HAVE_LIBPTHREAD */|' \
             -e 's|^#define HAVE_PTHREAD_H 1|/* #undef HAVE_PTHREAD_H */|' config.h src/config.h
   cd src
   # libc++ recente: std::inserter precisa de <iterator>
-  grep -q '<iterator>' graphe.cc || sed -i '' '1,/^#include/s/^\(#include .*\)$/#include <iterator>\n\1/' graphe.cc
+  grep -q '<iterator>' graphe.cc || sedi '1,/^#include/s/^\(#include .*\)$/#include <iterator>\n\1/' graphe.cc
   # O caseval avalia um nível só (iprotecteval(g,1,...)): a:=b+1; b:=5; a dava b+1. O nível de
   # cima do Maple avalia por completo; eval_level é o nível do contexto (25 por padrão).
-  sed -i '' 's/iprotecteval(g,1,&C)/iprotecteval(g,eval_level(\&C),\&C)/g' gen.cc
+  sedi 's/iprotecteval(g,1,&C)/iprotecteval(g,eval_level(\&C),\&C)/g' gen.cc
   grep -q 'iprotecteval(g,eval_level(&C),&C)' gen.cc || { echo "patch do caseval não aplicou" >&2; exit 1; }
   # Recursão além de MAX_RECURSION_LEVEL: o Giac trocava para o nr_eval, que devolvia lixo
   # (matrix[matrix[...]]) e, numa recursão infinita, rodava para sempre. Vira erro, como no Maple.
   perl -0pi -e 's/>= MAX_RECURSION_LEVEL\+10\)\{/>= MAX_RECURSION_LEVEL){ \/\/ calc: sem nr_eval/' gen.cc
-  sed -i '' -e 's/"Too many recursions)"/"too many levels of recursion"/' gen.cc
-  sed -i '' -e 's/"Too many recursions"/"too many levels of recursion"/g' prog.cc
+  sedi -e 's/"Too many recursions)"/"too many levels of recursion"/' gen.cc
+  sedi -e 's/"Too many recursions"/"too many levels of recursion"/g' prog.cc
   grep -q 'calc: sem nr_eval' gen.cc || { echo "patch da recursão não aplicou" >&2; exit 1; }
   # ilaplace (e o desolve de sistemas, que o usa): a hipótese "inteiro" ia para um nome local, e a
   # tabela de variáveis guarda o ponteiro do nome: ficava apontando para memória liberada, e depois
@@ -78,7 +96,8 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   perl -0pi -e 's/(v\[i\]=eval_except_equal\(v\[i\],contextptr\);\n)(\s*return gen\(v,b\.subtype\);)/$1      if (xcas_mode(contextptr)==1 && b.subtype!=_SEQ__VECT){ \/\/ calc: sequências se desfazem nas listas\n\tvecteur w;\n\tfor (int i=0;i<int(v.size());++i){\n\t  if (v[i].type!=_VECT || v[i].subtype!=_SEQ__VECT){\n\t    w.push_back(v[i]);\n\t    continue;\n\t  }\n\t  for (int j=0;j<int(v[i]._VECTptr->size());++j)\n\t    w.push_back((*v[i]._VECTptr)[j]);\n\t}\n\tif (b.subtype==_SET__VECT){\n\t  vecteur u=w;\n\t  chk_set(u);\n\t  if (u.size()!=w.size())\n\t    return gen(u,b.subtype);\n\t}\n\treturn gen(w,b.subtype);\n      }\n$2/' usual.cc
   grep -q 'calc: sequências se desfazem nas listas' usual.cc || { echo "patch das sequências não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
-  /usr/bin/c++ mkjs.cc -o mkjs && ./mkjs
+  rm -f mkjs # no Windows o nosso sai como mkjs.exe, e o ./mkjs pegaria o do pacote
+  "$(command -v c++ || command -v g++)" mkjs.cc -o mkjs && ./mkjs
   # o tar mexe nas datas; não deixar o make tentar regenerar o configure
   emmake make -j"$JOBS" AUTOCONF=: AUTOMAKE=: ACLOCAL=: AUTOHEADER=: libgiac.la >../../giac-make.log 2>&1
   echo "$STAMP" >"$SRC/.calc-flags"
