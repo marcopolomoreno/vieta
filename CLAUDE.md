@@ -33,6 +33,8 @@ salvam em `.vws` (Vieta WorkSheet, desde 2026-12-01); o `.cws` antigo (Calc Work
   `docs/ROADMAP.md`). O app compila e roda no Windows 11; o pacote de teste sai por `scripts/msix.ps1`.
   No Windows os menus são uma barra da página (`ui/menubar.ts`), com Sair no Arquivo e o Sobre na
   Ajuda (`about.ts`); o menu nativo ficou só para o macOS. Não conferido no macOS desde então.
+  Licenças: `LICENSE`, `THIRD-PARTY-NOTICES.md` e `licenses/` (vão no pacote); ao mudar uma
+  dependência, `node scripts/third-party.mjs`.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
