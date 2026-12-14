@@ -95,7 +95,7 @@ if ($Sign) {
     $text = [IO.File]::ReadAllText($manifestPath).Replace("Version=`"$version`"", "Version=`"$testVersion`"")
     # identidade própria: o teste convive com o app baixado da loja, sem disputar a versão
     $text = $text -replace '<Identity Name="[^"]*"', '<Identity Name="Vieta.Teste"'
-    $text = $text.Replace('>Vieta</DisplayName>', '>Vieta (teste)</DisplayName>').Replace('DisplayName="Vieta"', 'DisplayName="Vieta (teste)"')
+    $text = $text.Replace('>Vieta Worksheet</DisplayName>', '>Vieta Worksheet (teste)</DisplayName>').Replace('DisplayName="Vieta Worksheet"', 'DisplayName="Vieta Worksheet (teste)"')
     [IO.File]::WriteAllText($manifestPath, $text, (New-Object Text.UTF8Encoding $false))
     New-ResourceIndex
 

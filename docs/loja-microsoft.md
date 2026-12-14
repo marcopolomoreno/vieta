@@ -10,17 +10,16 @@ Regras conferidas em 2026-12-14 nas páginas da Microsoft ([requisitos do pacote
 ## O que falta, na ordem
 
 1. **Reservar o nome** no [Partner Center](https://partner.microsoft.com/dashboard) (a mesma conta
-   do Fourier): Apps e jogos ▸ Novo produto ▸ Aplicativo MSIX ou PWA ▸ **Vieta**. Em 2026-12-14 "Vieta"
-   apareceu como indisponível: reservar outro (o `DisplayName` de
-   `src-tauri/msix/AppxManifest.xml` e `scripts/msix.ps1` mudam junto).
+   do Fourier): Apps e jogos ▸ Novo produto ▸ Aplicativo MSIX ou PWA ▸ **Vieta Worksheet**. É o nome da ficha
+   e do menu Iniciar ("Vieta" apareceu como indisponível em 2026-12-14); a janela e o Sobre seguem
+   como Vieta. O `DisplayName` do pacote tem de ser o nome reservado.
 2. **Identidade**: em Gerenciamento do produto ▸ Identidade do produto, copiar
    **Package/Identity/Name** para o campo `name` de `src-tauri/msix/identidade.json`.
 3. **Versão**: a 1.0.0 já está no projeto. Cada envio novo pede uma maior, igual em
    `src-tauri/tauri.conf.json`, `package.json`, `src-tauri/Cargo.toml` e `APP_VERSION`
    (`src/sheet.ts`); `npm test` confere.
-4. **Publicar o código**: juntar `windows-store` à `main`, enviar ao GitHub, deixar o repositório
-   público e anexar a uma release o `giac_stable.tgz` usado (ver `THIRD-PARTY-NOTICES.md`). Sem
-   isso, a GPL não é atendida e os endereços abaixo não abrem.
+4. **Publicar o código**: a `main` já está no repositório público. Falta anexar a uma release o
+   `giac_stable.tgz` usado (ver `THIRD-PARTY-NOTICES.md`), para atender à GPL.
 5. **Gerar o pacote** e enviar o `.appx` **sem** `_teste`:
 
    ```powershell
