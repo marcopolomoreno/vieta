@@ -290,7 +290,8 @@ O `bundle.targets` segue só com `app` e `dmg`: no Windows quem empacota é o `s
 Falta:
 - guardar junto do código o `giac_stable.tgz` usado (release no GitHub): o autor troca o arquivo
   quando publica um stable novo, e a GPL pede o fonte da versão distribuída;
-- nome reservado no Partner Center (identidade do pacote);
+- nome reservado no Partner Center (identidade do pacote): em 2026-12-14 "Vieta" apareceu como
+  indisponível, falta escolher o nome da ficha;
 - preencher o envio (classificação etária inclusive), sempre com a GPL nos termos de licença;
 - o link do código-fonte precisa ser público e conter este código antes da publicação;
 - conferir com teclado de verdade, em DPI 125% e com caminhos `\\servidor\...`;

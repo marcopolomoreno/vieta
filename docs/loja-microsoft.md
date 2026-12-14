@@ -10,8 +10,9 @@ Regras conferidas em 2026-12-14 nas páginas da Microsoft ([requisitos do pacote
 ## O que falta, na ordem
 
 1. **Reservar o nome** no [Partner Center](https://partner.microsoft.com/dashboard) (a mesma conta
-   do Fourier): Apps e jogos ▸ Novo produto ▸ Aplicativo MSIX ou PWA ▸ **Vieta**. Se estiver
-   ocupado, o `DisplayName` de `src-tauri/msix/AppxManifest.xml` muda junto.
+   do Fourier): Apps e jogos ▸ Novo produto ▸ Aplicativo MSIX ou PWA ▸ **Vieta**. Em 2026-12-14 "Vieta"
+   apareceu como indisponível: reservar outro (o `DisplayName` de
+   `src-tauri/msix/AppxManifest.xml` e `scripts/msix.ps1` mudam junto).
 2. **Identidade**: em Gerenciamento do produto ▸ Identidade do produto, copiar
    **Package/Identity/Name** para o campo `name` de `src-tauri/msix/identidade.json`.
 3. **Versão**: a 1.0.0 já está no projeto. Cada envio novo pede uma maior, igual em
