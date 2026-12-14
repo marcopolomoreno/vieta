@@ -71,3 +71,21 @@ describe('Kernel: saídas durante o cálculo', () => {
     expect(texts(await next)).toEqual(['Warning, computation interrupted']);
   });
 });
+
+describe('Kernel: o motor não carrega', () => {
+  it('devolve o erro, não sobe outro worker e tenta de novo na próxima execução', async () => {
+    const kernel = new Kernel();
+    const states: string[] = [];
+    kernel.onStatus((s) => states.push(s));
+    const result = kernel.evaluate('1+1;');
+    const first = FakeWorker.last;
+    first.reply({ type: 'fatal', message: 'CompileError' });
+    expect(texts(await result)).toEqual(['Error, (in kernel) could not load the engine: CompileError']);
+    expect(FakeWorker.last).toBe(first);
+    expect(kernel.started).toBe(false);
+    expect(states.at(-1)).toBe('failed');
+
+    void kernel.evaluate('2+2;');
+    expect(FakeWorker.last).not.toBe(first);
+  });
+});

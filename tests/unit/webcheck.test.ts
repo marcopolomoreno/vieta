@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { supportsWasmExnref } from '../../src/webcheck';
+import { supportsWasmExnref, unsupportedMessage } from '../../src/webcheck';
 import { loadGiacNode } from '../helpers/giac-node';
 
 // o carregador do Giac liga a opção exnref do V8, que o próprio motor também exige
@@ -10,5 +10,16 @@ beforeAll(async () => {
 describe('conferência do navegador', () => {
   it('o módulo mínimo com try_table é válido onde o motor roda', () => {
     expect(supportsWasmExnref()).toBe(true);
+  });
+});
+
+describe('aviso de motor incompatível', () => {
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Edg/120';
+  const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
+
+  it('no app do Windows fala do WebView2; no do macOS, do sistema; no site, do navegador', () => {
+    expect(unsupportedMessage(true, windows)).toContain('WebView2');
+    expect(unsupportedMessage(true, mac)).toContain('macOS');
+    expect(unsupportedMessage(false, windows)).toContain('Este navegador');
   });
 });

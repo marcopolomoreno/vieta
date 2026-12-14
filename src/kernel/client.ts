@@ -18,7 +18,8 @@ export interface EvalResult {
   heapBytes: number;
 }
 
-export type KernelStatus = 'starting' | 'ready' | 'busy';
+/** `failed`: o motor não carregou; a próxima execução tenta de novo. */
+export type KernelStatus = 'starting' | 'ready' | 'busy' | 'failed';
 
 interface Job {
   id: number;
@@ -154,6 +155,9 @@ export class Kernel {
   /** O WASM morreu: devolve erro para o grupo em execução e sobe outro worker. */
   private onFatal(w: Worker, message: string): void {
     if (w !== this.worker) return;
+    // antes de ficar pronto é falha de carga (WebView antigo, arquivo ausente): outro worker
+    // repetiria o erro, sem parar
+    if (!this.ready) return this.giveUp(message);
     const job = this.running;
     this.running = null;
     job?.resolve({
@@ -163,6 +167,14 @@ export class Kernel {
       heapBytes: 0,
     });
     this.respawn('O kernel falhou e foi reiniciado; as variáveis foram apagadas.');
+  }
+
+  private giveUp(message: string): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.notice = undefined;
+    this.finishAll([{ kind: 'error', text: `Error, (in kernel) could not load the engine: ${message}` }]);
+    this.emit('failed', message);
   }
 
   private finishAll(outputs: Output[]): void {

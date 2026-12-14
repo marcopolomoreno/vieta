@@ -214,7 +214,7 @@ export class Sheet {
   }
 
   private onKernelStatus(s: KernelStatus, info?: string): void {
-    const label = { starting: 'Iniciando o kernel…', ready: 'Pronto', busy: 'Calculando…' }[s];
+    const label = { starting: 'Iniciando o kernel…', ready: 'Pronto', busy: 'Calculando…', failed: 'O motor de cálculo não carregou' }[s];
     this.kernelBusy = s === 'busy';
     // 'busy' vem no começo de cada grupo: o relógio recomeça com ele
     window.clearInterval(this.clock);
