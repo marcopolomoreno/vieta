@@ -23,6 +23,7 @@
     "active": true,
     "targets": ["app", "dmg"],
     "category": "Education",
+    "resources": { "../LICENSE": "LICENSE", "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md", "../licenses/*": "licenses/" },
     "fileAssociations": [
       { "ext": ["vws", "cws"], "name": "Vieta Worksheet", "role": "Editor", "mimeType": "application/x-vieta-worksheet" },
       { "ext": ["mws"], "name": "Classic Worksheet", "role": "Viewer", "rank": "Alternate" },

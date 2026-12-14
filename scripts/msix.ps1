@@ -55,7 +55,9 @@ if (Test-Path $work) { Remove-Item $work -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $layout 'Assets') | Out-Null
 
 Copy-Item $exe (Join-Path $layout 'vieta.exe')
-if (Test-Path LICENSE) { Copy-Item LICENSE (Join-Path $layout 'LICENSE') }
+# a licença do app e os avisos dos componentes vão com o pacote (GPL, LGPL, MIT e OFL pedem)
+Copy-Item LICENSE, THIRD-PARTY-NOTICES.md $layout
+Copy-Item licenses (Join-Path $layout 'licenses') -Recurse
 
 # ícones, todos tirados do mesmo desenho (icon.svg)
 $tiles = Join-Path $work 'icones'
