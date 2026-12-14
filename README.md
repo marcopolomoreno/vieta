@@ -1,6 +1,6 @@
 # Vieta
 
-Worksheet de álgebra simbólica para macOS (Apple Silicon) no estilo das worksheets clássicas:
+Worksheet de álgebra simbólica para macOS (Apple Silicon) e Windows no estilo das worksheets clássicas:
 prompt `>`, entrada em vermelho, saída 2D centralizada, seções recolhíveis. Funciona offline.
 O motor é o [Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html)
 (B. Parisse e R. De Graeve) em modo de compatibilidade Maple, compilado para WebAssembly.
@@ -15,5 +15,11 @@ npm test                           # testes (parser, impressor 2D, motor com o G
 
 O app não é assinado: na primeira vez, abra com Ctrl+clique → Abrir.
 
-Licença: GPL-3.0-or-later (o Giac é GPL-3.0). Decisões e convenções em [CLAUDE.md](CLAUDE.md),
-roteiro em [docs/ROADMAP.md](docs/ROADMAP.md).
+## Licença
+
+© 2026 Marco Polo Moreno de Souza. Software livre, sem garantia, sob a
+**GPL-3.0-or-later**: ver [LICENSE](LICENSE). O Giac é GPL, e o app inteiro segue a mesma licença.
+Os componentes de terceiros e as licenças deles estão em
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Decisões e convenções em [CLAUDE.md](CLAUDE.md), roteiro em [docs/ROADMAP.md](docs/ROADMAP.md).
