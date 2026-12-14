@@ -5,6 +5,7 @@
 import { parse } from './formats/cws';
 import { decodeText } from './formats/decode';
 import { isFormatError, openWorksheet } from './formats/import';
+import { onlyMod } from './keys';
 import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { TabList, baseName, tabLabels } from './tabs';
@@ -130,10 +131,12 @@ export class App implements SheetHost {
   private onKey(e: KeyboardEvent): void {
     // tecla digitada sem nenhum editor com foco (depois de clicar na barra, numa aba, fora da
     // janela…): vai para o último editor da aba, como se o cursor nunca tivesse saído de lá
-    if (!e.metaKey && !e.ctrlKey && e.key.length === 1 && !isEditing() && (window.getSelection()?.isCollapsed ?? true)) {
+    // Ctrl com Alt é o AltGr, que digita
+    const typing = e.key.length === 1 && !e.metaKey && (!e.ctrlKey || e.altKey);
+    if (typing && !isEditing() && (window.getSelection()?.isCollapsed ?? true)) {
       this.sheet.refocus();
     }
-    const cmd = e.metaKey && !e.ctrlKey && !e.altKey;
+    const cmd = onlyMod(e); // ⌘ no Mac, Ctrl nos outros sistemas
     // ⌘Z logo depois de uma exclusão traz os itens de volta (o editor não tem o que desfazer)
     if (cmd && !e.shiftKey && e.key.toLowerCase() === 'z' && this.sheet.undoDeletion()) {
       stop(e);

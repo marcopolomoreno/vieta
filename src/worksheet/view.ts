@@ -3,6 +3,7 @@
  * Mudanças de estrutura chamam `render()` de novo (barato para worksheets típicas);
  * saídas e estado de execução são atualizados por grupo.
  */
+import { isContextClick, onlyMod } from '../keys';
 import { appendOutputs, renderOutputs } from '../render/outputs';
 import { type Group, type Item, type Worksheet, itemsText, selectRange, stepSelection } from './model';
 
@@ -83,7 +84,7 @@ export class WorksheetView {
    */
   private onMouseDown(e: MouseEvent): void {
     this.endDrag?.();
-    if (e.button !== 0 || e.ctrlKey) return; // menu de contexto
+    if (e.button !== 0 || isContextClick(e)) return;
     const t = e.target as HTMLElement;
     if (t.closest('button, input, canvas, a, .plot')) {
       this.clearSelection();
@@ -175,7 +176,7 @@ export class WorksheetView {
     const s = this.selection;
     if (!s || this.root.hidden || e.isComposing) return;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-    const cmd = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+    const cmd = onlyMod(e) && !e.shiftKey ? e.key.toLowerCase() : '';
     const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
     if (plain && (e.key === 'Backspace' || e.key === 'Delete')) this.h.deleteItems(new Set(s.ids));
     else if (plain && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey))) this.focus(s.head);

@@ -3,6 +3,7 @@
  * branco, eixos cruzando na origem, marcas e números pequenos, curva vermelha por padrão.
  * Animações ganham botões de tocar/pausar e um controle de quadro.
  */
+import { isContextClick } from '../keys';
 import { type Axes2D, type Hit, hitCurve, roundOnLine, zoomWindow } from './plot-hit';
 import { attachPlotMenu } from './plot-menu';
 import { type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
@@ -110,7 +111,7 @@ export function renderPlot2D(host: HTMLElement, data: PlotData, size: PlotSize =
   };
   const inside = (p: { x: number; y: number }, b: Box) => p.x >= b.left && p.x <= b.left + b.width && p.y >= b.top && p.y <= b.top + b.height;
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.ctrlKey || !scale) return;
+    if (e.button !== 0 || isContextClick(e) || !scale) return;
     const p = at(e);
     if (!inside(p, scale.box)) return;
     e.preventDefault();
