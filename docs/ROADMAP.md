@@ -279,14 +279,19 @@ Feito:
 - `scripts/msix.ps1`: pacote assinado para teste;
 - licença GPL-3 (`LICENSE`), avisos de terceiros (`THIRD-PARTY-NOTICES.md`, `licenses/`), no
   repositório e dentro do pacote;
-- ícone próprio do Windows, sem a margem e a sombra do macOS (`scripts/windows-icons.mjs`).
+- ícone próprio do Windows, sem a margem e a sombra do macOS (`scripts/windows-icons.mjs`);
+- identificador `io.github.marcopolomoreno.vieta`;
+- ficha da Store pronta para preencher (`docs/loja-microsoft.md`), política de privacidade
+  (`docs/privacidade.md`), cinco capturas e o ícone do bloco (`docs/loja/`);
+- matrizes e funções por partes com frações ganharam folga entre as linhas.
+
+O `bundle.targets` segue só com `app` e `dmg`: no Windows quem empacota é o `scripts/msix.ps1`.
 
 Falta:
 - guardar junto do código o `giac_stable.tgz` usado (release no GitHub): o autor troca o arquivo
   quando publica um stable novo, e a GPL pede o fonte da versão distribuída;
-- na ficha, informar a GPL nos termos de licença (sem isso vale o contrato padrão da Microsoft);
 - nome reservado no Partner Center (identidade do pacote) e versão 1.0.0;
-- ficha da Store: descrição, categoria, classificação etária, política de privacidade, screenshots;
+- preencher o envio (classificação etária inclusive), sempre com a GPL nos termos de licença;
 - o link do código-fonte precisa ser público e conter este código antes da publicação;
 - conferir com teclado de verdade, em DPI 125% e com caminhos `\\servidor\...`;
 - conferir o macOS (recompilar o Giac lá).
