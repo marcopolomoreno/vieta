@@ -354,3 +354,6 @@ mexer no visual; configuração em `.claude/launch.json`.
   motivo e quem reclama é o de fora. Ele escreve `sqrt(delta^2)` como `abs(delta)` e, sem
   conseguir resolver, devolve `ilaplace`/`rootof`. `ratnormal` simplifica sem trocar
   `exp(3*t)` por `exp(t)^3`.
+- **`..` em textos**: o lexer do Giac põe um espaço antes de todo `..` que não tenha um, até dentro de
+  strings (`printf("Aguarde...")` sai `Aguarde ...`). Nos caminhos, `unspaceDots` (`src/paths.ts`) desfaz
+  o dos trechos `..`; no resto do texto continua (e num nome como `v1..txt`).

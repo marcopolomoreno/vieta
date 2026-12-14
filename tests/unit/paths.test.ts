@@ -50,3 +50,14 @@ describe('arquivos pedidos pela worksheet', () => {
     expect(resolvePath('./a.txt', '/Users/ana/aulas', '/Users/ana')).toBe('/Users/ana/aulas/a.txt');
   });
 });
+
+describe('o espaço que o Giac põe antes de `..`', () => {
+  it('sai dos trechos que sobem de pasta', () => {
+    expect(resolvePath(' ../a.txt', '/x/y', '/h')).toBe('/x/y/../a.txt');
+    expect(resolvePath('d/ ../ ../a.txt', '/x', '/h')).toBe('/x/d/../../a.txt');
+    expect(resolvePath(' ..\\a.txt', 'C:\\x', 'C:\\h')).toBe('C:\\x\\..\\a.txt');
+  });
+  it('fica onde não é um trecho `..`', () => {
+    expect(resolvePath('a ..b', '/x', '/h')).toBe('/x/a ..b');
+  });
+});
