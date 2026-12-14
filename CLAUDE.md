@@ -36,7 +36,7 @@ salvam em `.vws` (Vieta WorkSheet, desde 2026-12-01); o `.cws` antigo (Calc Work
 | # | Decisão | Por quê | Alternativa guardada |
 |---|---|---|---|
 | D1 | **Tauri 2** + TypeScript/Vite, sem framework de UI | `.app` de ~9 MB, abre rápido, WebKit do sistema | — |
-| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB, `-Oz`, patches no `caseval`, na recursão, no `ilaplace`, em `x(a)`/`t(a)`, nas sequências em argumentos e no `..` dentro de textos) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. `.wasm` de 9,9 MB; no app, WebContent ~124 MB depois da carga. Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
+| D2 | **Giac 2.1.0 em WASM, compilado por nós** (`scripts/giac-wasm/`: Emscripten 7.0.1, GMP/MPFR, exceções WASM **exnref**, memória que cresce de 32 MB a 2 GB, `-Oz`, patches no `caseval`, na recursão, no `ilaplace`, em `x(a)`/`t(a)`, nas sequências em argumentos e no `..` e no `#` dentro de textos) num **Web Worker**. Adotado em 2026-11-27 no lugar do giacjs 1.9.0 oficial | Erros internos do Giac viram mensagem em vez de derrubar o kernel (o 1.9 abortava em `linsolve` comum), sem teto de 256 MB, Giac atual. `.wasm` de 9,9 MB; no app, WebContent ~124 MB depois da carga. Exceções legadas dobravam a memória no WebKit; as emuladas em JS são 2,5x mais lentas (`docs/spike-giac-wasm.md`) | giacjs 1.9.0 (`setup-giac.sh --giacjs`); sidecar nativo |
 | D3 | `.wasm` separado do JS e carregado por streaming (o build próprio já sai assim; `scripts/extract-wasm.mjs` só para o giacjs 1.9) | Cola de ~70 KB; menos memória e parse | — |
 | D4 | Reiniciar e interromper = `worker.terminate()` + novo worker | WASM não tem cancelamento; o restart sai barato | — |
 | D5 | **KaTeX**, com LaTeX gerado por um **impressor 2D próprio** (`render/giac-parse.ts` + `render/maple-latex.ts`) a partir da saída linear do Giac (`string(ans())`) | KaTeX é síncrono e pequeno. O `latex()` do Giac 1.9 gera LaTeX inválido em casos comuns (`sin(x)^2`, conjuntos) e não segue o Maple 6 (arctan, e^x, floats `.333`, `O(x^n)`). Se o impressor não entender algo, a saída vira texto (`kind: 'code'`) | `latex()` do Giac; MathML do Giac |
@@ -323,8 +323,8 @@ mexer no visual; configuração em `.claude/launch.json`.
 - **Eventos do `dsolve` numérico** (`calc_odeevents`): o Giac trata como zero o que está abaixo
   de 1e-12, então o instante do evento deixa um resíduo desse tamanho. Logo depois de um evento
   vai um trecho mínimo (1e-8) até ele voltar a valer, e saltos a menos de 1e-6 um do outro viram
-  erro (bola quicando para sempre). O `#` dentro de uma string vira `//` no código dos
-  auxiliares: usar `char(35)`.
+  erro (bola quicando para sempre). Nos auxiliares, o `#` de um texto se escreve
+  `char(35)` (ver "`..` e `#` em textos").
 - **`x` e `t` aplicados a um argumento** eram, no Giac original, a identidade: `x(0)` valia 0 e
   `x(t+h)` virava `t+h`, sem aviso (`gen::operator()` em `gen.cc`). Corrigido no nosso build,
   só no modo Maple; o giacjs 1.9 (`--giacjs`) segue assim.
@@ -359,7 +359,8 @@ mexer no visual; configuração em `.claude/launch.json`.
   arquivo (`kernel/read-file.ts`: `XMLHttpRequest` síncrono ao protocolo `asset:` do Tauri, ligado em
   `tauri.conf.json` para qualquer caminho) e o grava no disco em memória do Giac, de onde o `read` o
   traz, com um byte a mais no fim (a marca de fim de arquivo). Conferido no WebView2; no WebKit, não.
-- **`..` em textos**: o lexer original do Giac põe um espaço antes de todo `..` que não tenha um, até
-  dentro de strings (`printf("Aguarde...")` saía `Aguarde ...`, e `"../a.txt"` virava `" ../a.txt"`).
-  Corrigido no nosso build (patch no `input_lexer.cc`); o giacjs 1.9 (`--giacjs`) segue assim. O mesmo
-  laço ainda troca `#` por `//` dentro de textos.
+- **`..` e `#` em textos**: o lexer original do Giac põe um espaço antes de todo `..` que não tenha um
+  e, no modo Maple, troca `#` por `//`, até dentro de strings (`printf("Aguarde...")` saía `Aguarde ...`,
+  `"../a.txt"` virava `" ../a.txt"`, `"item #3"` saía `item //3`). Corrigido no nosso build (patch no
+  `input_lexer.cc`); o giacjs 1.9 (`--giacjs`) segue assim, e por isso os auxiliares continuam com
+  `char(35)`.

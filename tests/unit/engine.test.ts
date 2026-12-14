@@ -403,7 +403,7 @@ describe('tabelas como no Maple', () => {
 });
 
 // patch do lexer (scripts/giac-wasm/build-giac.sh)
-describe('`..` dentro de textos', () => {
+describe('`..` e `#` dentro de textos', () => {
   let engine: Engine;
   beforeAll(async () => {
     engine = new Engine(await loadGiacNode(), { implicitTerminator: true });
@@ -413,6 +413,12 @@ describe('`..` dentro de textos', () => {
   it('o texto não ganha espaço', () => {
     expect(run('printf("Aguarde...\\n");')).toEqual(['Aguarde...']);
     expect(run('"../a..b";')).toEqual(['"../a..b"']);
+    expect(run('printf("item #%d\\n", 3);')).toEqual(['item #3']);
+    expect(run('"a # b";')).toEqual(['"a # b"']);
+  });
+  it('fora dos textos, o `#` continua sendo comentário', () => {
+    expect(run('seq(i, i=1..2); # "aspas" e ..')).toEqual(['1,2']);
+    expect(run('x := 1: # um\nx + 1;')).toEqual(['2']);
   });
   it('fora dos textos, os intervalos continuam valendo', () => {
     expect(run('seq(i, i=1..3);')).toEqual(['1,2,3']);

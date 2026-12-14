@@ -37,7 +37,7 @@ echo "$GIAC_SHA  giac_stable.tgz" | shasum -a 256 -c - || {
 }
 
 SRC=$WORK/build/giac
-PATCHES=6 # subir quando mudar algum patch abaixo
+PATCHES=7 # subir quando mudar algum patch abaixo
 STAMP="$OPT $EH $GIAC_SHA patches=$PATCHES"
 # o libgiac.a só vale para as mesmas opções de compilação
 if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/null)" != "$STAMP" ]; then
@@ -95,14 +95,17 @@ if [ ! -f "$SRC/src/.libs/libgiac.a" ] || [ "$(cat "$SRC/.calc-flags" 2>/dev/nul
   # camada de compatibilidade recebem uma sequência num argumento só (calc_set).
   perl -0pi -e 's/(v\[i\]=eval_except_equal\(v\[i\],contextptr\);\n)(\s*return gen\(v,b\.subtype\);)/$1      if (xcas_mode(contextptr)==1 && b.subtype!=_SEQ__VECT){ \/\/ calc: sequências se desfazem nas listas\n\tvecteur w;\n\tfor (int i=0;i<int(v.size());++i){\n\t  if (v[i].type!=_VECT || v[i].subtype!=_SEQ__VECT){\n\t    w.push_back(v[i]);\n\t    continue;\n\t  }\n\t  for (int j=0;j<int(v[i]._VECTptr->size());++j)\n\t    w.push_back((*v[i]._VECTptr)[j]);\n\t}\n\tif (b.subtype==_SET__VECT){\n\t  vecteur u=w;\n\t  chk_set(u);\n\t  if (u.size()!=w.size())\n\t    return gen(u,b.subtype);\n\t}\n\treturn gen(w,b.subtype);\n      }\n$2/' usual.cc
   grep -q 'calc: sequências se desfazem nas listas' usual.cc || { echo "patch das sequências não aplicou" >&2; exit 1; }
-  # O lexer põe um espaço antes de todo `..` (para 1..2 não ser lido como 1. e .2), até dentro de
-  # textos: printf("Aguarde...") saía "Aguarde ...", e "../a.txt" virava " ../a.txt". O laço passa
-  # a acompanhar aspas e comentários, e dentro de um texto não mexe. (O input_lexer.cc já vem
-  # gerado no pacote e é ele que se compila.)
+  # O lexer põe um espaço antes de todo `..` (para 1..2 não ser lido como 1. e .2) e, no modo
+  # Maple, troca `#` por `//`, até dentro de textos: printf("Aguarde...") saía "Aguarde ...",
+  # "../a.txt" virava " ../a.txt" e "item #3", "item //3". O laço passa a acompanhar aspas e
+  # comentários, e dentro de um texto não mexe. (O input_lexer.cc já vem gerado no pacote e é ele
+  # que se compila.)
   perl -0pi -e 's/(\n[ \t]*ss\.reserve\(s\.size\(\)\*1\.1\);\n)([ \t]*for \(int i=0;i<l;\+\+i\)\{\n)/$1\tbool calc_str=false,calc_esc=false,calc_com=false; \/\/ calc: dentro de um texto?\n$2\t  if (s[i]==10) calc_com=false;\n\t  else if (!calc_com){\n\t    if (s[i]==34 && !calc_esc) calc_str=!calc_str;\n\t    else if (!calc_str && (s[i]==35 || (s[i]==47 && s[i+1]==47))) calc_com=true;\n\t    calc_esc=calc_str && s[i]==92 && !calc_esc;\n\t  }\n/' input_lexer.cc
   perl -0pi -e 's/if \( i && \(i<l-1\) && \(s\[i-1\]!=\x27 \x27\)/if ( !calc_str && i && (i<l-1) && (s[i-1]!=\x27 \x27)/' input_lexer.cc
-  grep -q 'calc: dentro de um texto' input_lexer.cc && grep -q 'if ( !calc_str && i' input_lexer.cc ||
-    { echo "patch do .. nos textos não aplicou" >&2; exit 1; }
+  perl -0pi -e 's/if \(s\[i\]==\x27#\x27\)(\n[ \t]*ss \+= "\/\/";)/if (!calc_str && s[i]==\x27#\x27)$1/' input_lexer.cc
+  grep -q 'calc: dentro de um texto' input_lexer.cc && grep -q 'if ( !calc_str && i' input_lexer.cc &&
+    grep -q "if (!calc_str && s\[i\]=='#')" input_lexer.cc ||
+    { echo "patch dos textos (.. e #) não aplicou" >&2; exit 1; }
   # mkjs vem no tarball como binário Linux; gera js.c/js.h com um mkjs nativo
   rm -f mkjs # no Windows o nosso sai como mkjs.exe, e o ./mkjs pegaria o do pacote
   "$(command -v c++ || command -v g++)" mkjs.cc -o mkjs && ./mkjs
