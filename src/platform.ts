@@ -52,7 +52,7 @@ export async function pickSaveImage(defaultPath: string): Promise<string | null>
 export async function homeDir(): Promise<string> {
   if (!inTauri) return 'web:home'; // arquivos relativos pedidos pela worksheet viram downloads
   const { homeDir } = await import('@tauri-apps/api/path');
-  return (await homeDir()).replace(/\/$/, '');
+  return (await homeDir()).replace(/[\\/]$/, '');
 }
 
 export async function pickOpen(): Promise<string | null> {

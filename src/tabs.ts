@@ -2,6 +2,8 @@
  * Lista de abas (sem DOM): ordem, aba ativa, para onde ir ao fechar e os rótulos.
  * Testada em tests/unit/tabs.test.ts; o desenho fica em app.ts.
  */
+import { baseName, dirName } from './paths';
+
 export class TabList<T> {
   private list: T[] = [];
   private current = -1;
@@ -87,9 +89,8 @@ export function tabLabels(names: readonly TabName[]): string[] {
     if (!n.path) return base[i];
     const clash = names.some((m, j) => j !== i && m.path && m.path !== n.path && base[j] === base[i]);
     if (!clash) return base[i];
-    const dir = n.path.split('/').slice(0, -1).pop();
-    return dir ? `${base[i]} — ${dir}` : base[i];
+    const dir = dirName(n.path);
+    const folder = dir && baseName(dir);
+    return folder ? `${base[i]} — ${folder}` : base[i];
   });
 }
-
-export const baseName = (p: string): string => p.split('/').pop() ?? p;

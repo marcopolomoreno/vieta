@@ -12,7 +12,7 @@ import {
   nextGroup, outdent, para, remove, removeMany, wrapInSection,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
-import { baseName } from './tabs';
+import { baseName, dirName, joinPath, resolvePath } from './paths';
 
 /** Extensão antiga das worksheets do Vieta (quando se chamava Calc). */
 const LEGACY = /\.cws$/i;
@@ -162,19 +162,11 @@ export class Sheet {
    */
   private async writeDataFile(path: string, text: string): Promise<string | null> {
     try {
-      await platform.writeText(await this.resolvePath(path), text);
+      await platform.writeText(resolvePath(path, this.folder, await platform.homeDir()), text);
       return null;
     } catch (err) {
       return `Error, (in ExportMatrix) file or directory does not exist or cannot be written: ${path} (${String(err)})`;
     }
-  }
-
-  private async resolvePath(p: string): Promise<string> {
-    if (p.startsWith('/')) return p;
-    const home = await platform.homeDir();
-    if (p.startsWith('~/')) return `${home}/${p.slice(2)}`;
-    const base = this.folder ?? home;
-    return `${base}/${p.replace(/^\.\//, '')}`;
   }
 
   private async run(g: Group): Promise<void> {
@@ -366,7 +358,7 @@ export class Sheet {
     const p = await platform.pickSave(suggested);
     if (!p) return false;
     this.path = p;
-    this.folder = p.slice(0, p.lastIndexOf('/'));
+    this.folder = dirName(p);
     this.importedFrom = null;
     return this.save();
   }
@@ -386,7 +378,7 @@ export class Sheet {
     else if (notice) this.statusLeft = notice;
     this.ws = ws;
     this.undoDelete = null;
-    this.folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : null;
+    this.folder = dirName(file);
     this.path = imported ? null : file;
     this.importedFrom = imported ? baseName(file) : null;
     this.isDraft = draft;
@@ -400,7 +392,7 @@ export class Sheet {
   /** Caminho do arquivo de origem (o .vws, ou o .mws/.mw importado), para não abrir duas vezes. */
   get source(): string | null {
     if (this.path) return this.path;
-    return this.importedFrom && this.folder ? `${this.folder}/${this.importedFrom}` : null;
+    return this.importedFrom && this.folder ? joinPath(this.folder, this.importedFrom) : null;
   }
 
   /** A worksheet inteira como texto .vws, para o rascunho do navegador. */

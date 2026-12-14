@@ -10,6 +10,8 @@
  *   (o navegador escolhe a pasta, e salvar de novo baixa outra cópia).
  */
 
+import { baseName } from './paths';
+
 const PREFIX = 'web:';
 const DOWNLOAD = `${PREFIX}dl`;
 
@@ -37,17 +39,12 @@ interface FsaWindow {
 const registry = new Map<string, Entry>();
 let counter = 0;
 
-const baseOf = (p: string): string => p.split('/').pop() ?? p;
-
 /** Caminho virtual novo para um arquivo escolhido pelo usuário. */
 function register(entry: Entry): string {
   const path = `${PREFIX}${++counter}/${entry.name}`;
   registry.set(path, entry);
   return path;
 }
-
-/** Nome do arquivo sem pasta, e sem "web:" caso o caminho seja virtual. */
-export const webBaseName = baseOf;
 
 const WORKSHEET_TYPES: PickerTypes[] = [
   { description: 'Worksheets (.vws, .cws, .mws, .mw)', accept: { 'application/octet-stream': ['.vws', '.cws', '.mws', '.mw'] } },
@@ -112,7 +109,7 @@ export const downloadPath = (name: string): string => `${DOWNLOAD}/${name}`;
 
 /** Onde salvar. Sem gravação direta, pergunta o nome: o salvamento vira download. */
 export async function pickSaveWeb(defaultPath: string): Promise<string | null> {
-  const base = baseOf(defaultPath).replace(/\.cws$/i, '.vws');
+  const base = baseName(defaultPath).replace(/\.cws$/i, '.vws');
   const name = /\.vws$/i.test(base) ? base : `${base}.vws`;
   const w = fsa();
   if (!w.showSaveFilePicker) {
@@ -144,7 +141,7 @@ export async function writeWeb(path: string, contents: string | Uint8Array<Array
     await out.close();
     return;
   }
-  download(baseOf(path), contents);
+  download(baseName(path), contents);
 }
 
 function download(name: string, contents: string | Uint8Array<ArrayBuffer>): void {

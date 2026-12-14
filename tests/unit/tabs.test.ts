@@ -85,3 +85,11 @@ describe('tabLabels', () => {
     ).toEqual(['notas.cws — fisica', 'notas.cws — calculo', 'outra.cws']);
   });
 });
+
+describe('rótulos das abas no Windows', () => {
+  it('mostra o nome do arquivo e desempata pela pasta', () => {
+    const name = (path: string) => ({ path, fallback: '' });
+    expect(tabLabels([name('C:\\aulas\\notas.vws')])).toEqual(['notas.vws']);
+    expect(tabLabels([name('C:\\fisica\\notas.vws'), name('\\\\srv\\calculo\\notas.vws')])).toEqual(['notas.vws — fisica', 'notas.vws — calculo']);
+  });
+});

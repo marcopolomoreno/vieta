@@ -8,7 +8,8 @@ import { isFormatError, openWorksheet } from './formats/import';
 import { onlyMod } from './keys';
 import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
-import { TabList, baseName, tabLabels } from './tabs';
+import { baseName } from './paths';
+import { TabList, tabLabels } from './tabs';
 import { SESSION_KEY, parseSession, sessionOf } from './session';
 import { loadDrafts, saveDrafts } from './webdraft';
 
