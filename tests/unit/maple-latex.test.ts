@@ -50,6 +50,8 @@ const CASES: [string, string][] = [
   ['diff(y(x),x,2)', '\\frac{\\partial^{2}}{\\partial x^{2}}y\\left(x\\right)'],
   ['matrix[[1,2],[3,4]]', '\\left[\\begin{array}{cc}1 & 2 \\\\ 3 & 4\\end{array}\\right]'],
   ['(x)->x^2+1', 'x\\rightarrow {x}^{2}+1'],
+  // com frações, as linhas ganham folga para não encostar uma na outra
+  ['matrix[[1/2,0],[0,1]]', '\\left[\\begin{array}{cc}\\frac{1}{2} & 0 \\\\[0.5em] 0 & 1\\end{array}\\right]'],
   ['"hello"', '\\text{"hello"}'],
   ['"a""b"', '\\text{"a"b"}'],
   ['((not(a)) and b) or c', '\\mathbf{not}\\ a \\mathbf{and} b \\mathbf{or} c'],

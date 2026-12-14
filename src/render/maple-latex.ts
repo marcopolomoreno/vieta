@@ -357,11 +357,16 @@ function rangeEq(n: Node): [Node, Node, Node] | null {
   return null;
 }
 
+/** Separa as linhas de uma matriz; com frações dentro, elas precisam de folga para não encostar. */
+function joinRows(rows: string[]): string {
+  return rows.join(rows.some((r) => r.includes('\\frac')) ? ' \\\\[0.5em] ' : ' \\\\ ');
+}
+
 function emitMatrix(rows: Node[], ctx: Ctx): string | null {
   if (rows.length === 0 || !rows.every((r) => r.t === 'list')) return null;
   const cols = (rows[0] as { items: Node[] }).items.length;
   if (cols === 0 || !rows.every((r) => (r as { items: Node[] }).items.length === cols)) return null;
-  const body = rows.map((r) => (r as { items: Node[] }).items.map((x) => emit(x, ctx)).join(' & ')).join(' \\\\ ');
+  const body = joinRows(rows.map((r) => (r as { items: Node[] }).items.map((x) => emit(x, ctx)).join(' & ')));
   return `\\left[\\begin{array}{${'c'.repeat(cols)}}${body}\\end{array}\\right]`;
 }
 
@@ -432,7 +437,7 @@ function emitCall(n: Extract<Node, { t: 'call' }>, ctx: Ctx): string {
         const rows: string[] = [];
         for (let i = 0; i + 1 < a.length; i += 2) rows.push(`${emit(a[i + 1], ctx)} & ${emit(a[i], ctx)}`);
         if (a.length % 2 === 1) rows.push(`${emit(a[a.length - 1], ctx)} & \\mathit{otherwise}`);
-        return `\\begin{cases}${rows.join(' \\\\ ')}\\end{cases}`;
+        return `\\begin{cases}${joinRows(rows)}\\end{cases}`;
       }
       break;
   }
