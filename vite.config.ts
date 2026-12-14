@@ -9,14 +9,14 @@ const giacVersion = existsSync('public/giac/giac.wasm')
   : 'dev';
 
 // https://v2.tauri.app/start/frontend/vite/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   clearScreen: false,
-  // VIETA_WEB=1 (npm run build:web): caminhos relativos, para o site poder ficar em qualquer pasta
-  base: process.env.VIETA_WEB ? './' : '/',
+  // --mode web (npm run build:web): caminhos relativos, para o site poder ficar em qualquer pasta
+  base: mode === 'web' ? './' : '/',
   define: { __GIAC_VERSION__: JSON.stringify(giacVersion) },
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
   worker: { format: 'es' },
   // o three.js (~500 kB) fica num pedaço próprio, carregado só no primeiro gráfico 3D
   build: { target: 'safari16', sourcemap: false, chunkSizeWarningLimit: 600 },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 20000 },
-});
+}));

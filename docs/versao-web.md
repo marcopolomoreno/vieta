@@ -9,6 +9,8 @@ WASM num Web Worker), sem servidor de cálculo. Dá para pôr em qualquer pasta 
 VITE_SOURCE_URL=https://endereco-do-codigo-fonte npm run build:web
 ```
 
+No PowerShell: `$env:VITE_SOURCE_URL='https://…'; npm run build:web`.
+
 Gera `dist-web/` (caminhos relativos). Copiar a pasta inteira para o site, por exemplo para
 `/vieta/`, e abrir `…/vieta/index.html`. `VITE_SOURCE_URL` põe no rodapé o link "Código-fonte e
 licença (GPL-3.0)": o Giac é GPL e quem recebe o programa pelo navegador precisa do caminho para

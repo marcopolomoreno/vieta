@@ -43,7 +43,9 @@ function render(name, svg, sizes) {
   const dir = join(work, name);
   writeFileSync(file, svg);
   const png = sizes ? ['--png', sizes.join(',')] : [];
-  execFileSync('npx', ['tauri', 'icon', file, '-o', dir, ...png], { cwd: root, stdio: 'ignore' });
+  // pelo node, sem npx: no Windows ele é um .cmd, que o execFileSync não executa
+  const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js');
+  execFileSync(process.execPath, [cli, 'icon', file, '-o', dir, ...png], { cwd: root, stdio: 'ignore' });
   return (output) => join(dir, output);
 }
 

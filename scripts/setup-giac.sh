@@ -7,10 +7,9 @@
 # ~5 min e ~2 GB; depois, só o que mudou. Na primeira vez o emsdk pede Python 3.10 ou mais novo (o
 # do Xcode não serve): EMSDK_PYTHON=/opt/homebrew/bin/python3 ./scripts/setup-giac.sh
 #
-# No Windows, rodar no terminal UCRT64 do MSYS2 (pacotes make, m4, diffutils e
-# mingw-w64-ucrt-x86_64-gcc), com git no PATH (MSYS2_PATH_TYPE=inherit), o Modo de Desenvolvedor
-# do Windows ligado (links simbólicos) e WORK sem espaços:
-#   WORK=/d/calc-giac ./scripts/setup-giac.sh
+# No Windows: `npm run setup:giac` (scripts/setup-giac.mjs chama este aqui pelo MSYS2). Pede o
+# MSYS2 com make, m4, diffutils e mingw-w64-ucrt-x86_64-gcc, git e Python do Windows no PATH e o
+# Modo de Desenvolvedor ligado (links simbólicos).
 #
 #   ./scripts/setup-giac.sh            # Giac 2.1.0 compilado aqui
 #   ./scripts/setup-giac.sh --giacjs   # giacjs 1.9.0 oficial (o motor anterior), sem compilar
@@ -31,6 +30,17 @@ if [ "${1:-}" = "--giacjs" ]; then
   exit 0
 fi
 
+# No Windows o autotools não aguenta caminhos com espaços (C:\Users\Nome Sobrenome): a pasta de
+# trabalho vai para a raiz da unidade do projeto, e o emsdk usa o Python do Windows
+case "$(uname -s)" in
+  MINGW* | MSYS*)
+    case "${WORK:-$HOME}" in *" "*) WORK=$(echo "$ROOT" | cut -d/ -f1,2)/calc-giac ;; esac
+    WORK=${WORK:-$HOME/.cache/calc-giac}
+    mkdir -p "$WORK/home" "$WORK/tmp"
+    export HOME=$WORK/home TMPDIR=$WORK/tmp
+    export EMSDK_PYTHON=${EMSDK_PYTHON:-$(command -v python)}
+    ;;
+esac
 export WORK=${WORK:-$HOME/.cache/calc-giac}
 EMSDK_VERSION=7.0.1
 mkdir -p "$WORK/src-dl" "$WORK/build"

@@ -290,7 +290,7 @@ mexer no visual; configuração em `.claude/launch.json`.
   dentro de `<Presentation-Block>`.
 - **Versão web** (`docs/versao-web.md`): fora do Tauri os "caminhos" são virtuais (`web:3/x.vws`,
   `web:dl/x.vws` = só download; `webfiles.ts`). O worker acha o motor por `../giac/` relativo a si
-  mesmo (no `vite dev`, `/giac/`), e o `base` do Vite é `./` só com `VIETA_WEB=1`. `Sheet.markDirty`
+  mesmo (no `vite dev`, `/giac/`), e o `base` do Vite é `./` só com `--mode web`. `Sheet.markDirty`
   chama `host.edited` a cada edição (o rascunho do navegador), não só na primeira.
 - **`?nome`** (ajuda): o `splitStatements` trata `?` no começo de uma instrução como pedido de ajuda até
   o fim da linha, sem terminador. O engine responde com `help/help.ts` (linhas de `text`), nunca com o
