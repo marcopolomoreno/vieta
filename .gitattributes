@@ -1,0 +1,11 @@
+# LF também no Windows: os scripts .sh não rodam com CRLF e os testes comparam texto
+* text=auto eol=lf
+
+# arquivos do Maple vêm do Windows com CRLF e Windows-1252: não mexer
+*.mws -text
+*.mw -text
+tests/fixtures/** -text
+
+*.png binary
+*.ico binary
+*.icns binary
