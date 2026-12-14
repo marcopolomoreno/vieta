@@ -113,7 +113,8 @@ Termos de busca (no máximo 7): `álgebra simbólica`, `cálculo`, `integrais`, 
 
 - **Capturas** em [loja/pt-br/](loja/pt-br/) (PNG, 1366 × 768 ou maior; pelo menos 1, melhor 4 ou
   mais), feitas com as worksheets de [loja/exemplos/](loja/exemplos/).
-- **Ícone do bloco** 300 × 300 em [loja/logotipos/](loja/logotipos/).
+- **Logotipos** em [loja/logotipos/](loja/logotipos/): pôster 9:16, caixa 1:1, arte de destaque 16:9
+  (sem o título, como a loja pede) e os ícones do bloco de 300, 150 e 71 pixels.
 
 [pac]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements
 [img]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
