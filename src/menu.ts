@@ -1,10 +1,14 @@
 /**
- * Menus e atalhos. No Tauri usa o menu nativo do macOS (que também precisa existir para
- * Cmd+C/V funcionarem no webview); no navegador, um tratador de teclado equivalente.
+ * Menus e atalhos. No macOS, o menu nativo (que também precisa existir para Cmd+C/V funcionarem no
+ * webview); no Windows e no Linux, uma barra de menus na página, que trata os atalhos; no navegador,
+ * só o tratador de teclado.
  */
+import { SOURCE_URL, showAbout, showCommands, showShortcuts } from './about';
 import type { App } from './app';
-import { accelLabel } from './keys';
+import { accelLabel, isBrowserKey, isMac, matchesAccel } from './keys';
 import { inTauri } from './platform';
+import { dialogOpen } from './ui/dialog';
+import { type BarItem, type BarMenu, menuBar } from './ui/menubar';
 
 interface Command {
   id: string;
@@ -57,7 +61,7 @@ const ABOUT_CREDITS = [
   'Álgebra simbólica em worksheets, sem internet.',
   'Desenvolvido por Marco Polo Moreno de Souza\ncom o Claude Opus e Sonnet, da Anthropic.',
   'Motor: Giac, de B. Parisse e R. De Graeve.\nUsa GMP, MPFR, KaTeX, three.js e Tauri.',
-  'Licença GPL-3.0 ou posterior, sem garantia.',
+  `Licença GPL-3.0 ou posterior, sem garantia.\nCódigo-fonte: ${SOURCE_URL}`,
 ].join('\n\n');
 
 /** Rótulos dos itens que o sistema executa; o texto padrão do Tauri é em inglês. */
@@ -69,8 +73,87 @@ const SYSTEM_ITEMS = {
 
 export async function installMenus(app: App): Promise<void> {
   retitleToolbar();
-  if (inTauri) await installNativeMenu(app);
-  else installKeyboardFallback(app);
+  if (!inTauri) installKeyboardFallback(app);
+  else if (isMac) await installNativeMenu(app);
+  else installPageMenu(app);
+}
+
+/** A barra de menus do Windows, no padrão de lá: Sair no Arquivo e Sobre na Ajuda. */
+function installPageMenu(app: App): void {
+  const item = (id: string, shortcut?: string): BarItem => {
+    const c = commandById(id)!;
+    return { label: c.text, shortcut: shortcut ?? (c.accel && accelLabel(c.accel)), action: () => c.run(app) };
+  };
+  const own = (label: string, shortcut: string | undefined, action: () => void): BarItem => ({ label, shortcut, action });
+  const menus: BarMenu[] = [
+    {
+      title: 'Arquivo',
+      entries: [item('new'), item('open'), null, item('save'), item('saveas'), null, item('close-tab'), null, own('Sair', 'Alt+F4', () => void app.quit())],
+    },
+    {
+      // recortar, copiar e colar ficam no teclado e no botão direito: a página não pode colar sozinha
+      title: 'Editar',
+      entries: [
+        own('Desfazer', 'Ctrl+Z', () => void (app.undoDeletion() || document.execCommand('undo'))),
+        own('Refazer', 'Ctrl+Y', () => void document.execCommand('redo')),
+        null,
+        own('Selecionar tudo', 'Ctrl+A', () => app.selectAll()),
+        null,
+        item('delete'),
+        { label: CLEAR.text, action: () => CLEAR.run(app) },
+      ],
+    },
+    { title: 'Inserir', entries: [item('group-after'), item('group-before'), item('text')] },
+    { title: 'Formatar', entries: [item('indent'), item('outdent'), null, item('font-up'), item('font-down')] },
+    {
+      title: 'Avaliar',
+      entries: [
+        item('exec', 'Enter'), item('exec-all'), null, item('interrupt'), item('restart'), null,
+        {
+          label: 'Exigir ; ou : no fim (como nas worksheets clássicas)',
+          checked: () => app.strictTerminator,
+          action: () => app.setStrictTerminator(!app.strictTerminator),
+        },
+      ],
+    },
+    { title: 'Janela', entries: [item('next-tab'), item('prev-tab')] },
+  ];
+  const shortcuts: [string, string][] = menus.flatMap((m) =>
+    m.entries.flatMap((e): [string, string][] => (e?.shortcut ? [[e.label, e.shortcut]] : [])),
+  );
+  shortcuts.push(['Nova linha na mesma entrada', 'Shift+Enter'], ['Abrir a barra de menus', 'F10']);
+  menus.push({
+    title: 'Ajuda',
+    entries: [
+      own('Comandos do Vieta', undefined, () => void showCommands()),
+      own('Atalhos de teclado', undefined, () => void showShortcuts(shortcuts)),
+      null,
+      own('Sobre o Vieta', undefined, () => void showAbout()),
+    ],
+  });
+  document.body.prepend(menuBar(menus));
+  installPageKeys(app);
+}
+
+/** Atalhos do Windows e bloqueio das teclas do navegador (F5 e Ctrl+R recarregariam a página). */
+function installPageKeys(app: App): void {
+  // as abas (Ctrl+Tab) o App já trata; Ctrl+Shift+W não está no menu, mas continua valendo
+  const commands = [...FILE, ...INSERT, ...FORMAT, ...EVAL];
+  window.addEventListener('keydown', (e) => {
+    const cmd = commands.find((c) => c.accel && matchesAccel(e, c.accel));
+    if (!cmd) {
+      if (isBrowserKey(e)) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation(); // a entrada não trata de novo (o Enter de Ctrl+Shift+Enter)
+    if (!dialogOpen()) cmd.run(app);
+  }, true);
+  // o menu de contexto do navegador tem "Atualizar": só onde há texto para copiar ou colar
+  window.addEventListener('contextmenu', (e) => {
+    const editing = e.target instanceof Element && e.target.closest('textarea, input, [contenteditable="true"]');
+    if (!editing && (window.getSelection()?.isCollapsed ?? true)) e.preventDefault();
+  });
 }
 
 async function installNativeMenu(app: App): Promise<void> {

@@ -3,6 +3,7 @@
  * Mudanças de estrutura chamam `render()` de novo (barato para worksheets típicas);
  * saídas e estado de execução são atualizados por grupo.
  */
+import { dialogOpen } from '../ui/dialog';
 import { isContextClick, onlyMod } from '../keys';
 import { appendOutputs, renderOutputs } from '../render/outputs';
 import { type Group, type Item, type Worksheet, itemsText, selectRange, stepSelection } from './model';
@@ -174,7 +175,7 @@ export class WorksheetView {
   /** Teclas enquanto há itens selecionados. */
   private onSelectionKey(e: KeyboardEvent): void {
     const s = this.selection;
-    if (!s || this.root.hidden || e.isComposing) return;
+    if (!s || this.root.hidden || e.isComposing || dialogOpen()) return;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     const cmd = onlyMod(e) && !e.shiftKey ? e.key.toLowerCase() : '';
     const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;

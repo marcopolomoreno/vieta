@@ -11,6 +11,7 @@ import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { baseName } from './paths';
 import { TabList, tabLabels } from './tabs';
+import { dialogOpen } from './ui/dialog';
 import { SESSION_KEY, parseSession, sessionOf } from './session';
 import { loadDrafts, saveDrafts } from './webdraft';
 
@@ -133,6 +134,7 @@ export class App implements SheetHost {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (dialogOpen()) return; // as teclas são da janela aberta
     // tecla digitada sem nenhum editor com foco (depois de clicar na barra, numa aba, fora da
     // janela…): vai para o último editor da aba, como se o cursor nunca tivesse saído de lá
     // Ctrl com Alt é o AltGr, que digita
@@ -172,6 +174,8 @@ export class App implements SheetHost {
   outdent = () => this.sheet.outdent();
   deleteCurrent = () => this.sheet.deleteCurrent();
   selectAll = () => this.sheet.view.selectAll();
+  /** Traz de volta os últimos itens apagados; `false` se não há o que desfazer. */
+  undoDeletion = () => this.sheet.undoDeletion();
   clearAll = () => this.sheet.clearAll();
   save = () => this.sheet.save();
   saveAs = () => this.sheet.saveAs();
