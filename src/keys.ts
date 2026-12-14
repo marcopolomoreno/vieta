@@ -34,3 +34,30 @@ export function accelLabel(accel: string, mac = isMac): string {
   const names = [...parts, key].map((p) => (mac ? MAC_SYMBOLS[p] : OTHER_NAMES[p]) ?? KEY_NAMES[p] ?? p);
   return names.join(mac ? '' : '+');
 }
+
+interface KeyPress extends Modifiers {
+  key: string;
+  shiftKey: boolean;
+}
+
+/**
+ * A tecla é o atalho ("CmdOrCtrl+Shift+S")? Só para o Windows e o Linux, onde a barra de menus é da
+ * página, e os atalhos também. O `+` também serve de `=`.
+ */
+export function matchesAccel(e: KeyPress, accel: string): boolean {
+  const parts = accel.split('+');
+  const key = parts.pop()!.toLowerCase();
+  if (!parts.includes('CmdOrCtrl') || !onlyMod(e, false)) return false;
+  const pressed = e.key.toLowerCase();
+  if (key === '=' && pressed === '+') return true;
+  return pressed === key && e.shiftKey === parts.includes('Shift');
+}
+
+/**
+ * Teclas do navegador que não podem valer no app: recarregar a página (perde o que não foi salvo),
+ * imprimir, buscar e o cursor de navegação.
+ */
+export function isBrowserKey(e: KeyPress): boolean {
+  if (e.key === 'F3' || e.key === 'F5' || e.key === 'F7') return true;
+  return onlyMod(e, false) && ['r', 'p', 'f', 'g', 'u'].includes(e.key.toLowerCase());
+}
