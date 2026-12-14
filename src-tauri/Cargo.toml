@@ -1,6 +1,6 @@
 [package]
 name = "vieta"
-version = "0.1.0"
+version = "1.0.0"
 description = "Vieta: worksheet de álgebra simbólica no estilo clássico"
 edition = "2024"
 license = "GPL-3.0-or-later"

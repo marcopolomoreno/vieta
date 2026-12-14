@@ -19,7 +19,7 @@ import { baseName, dirName, joinPath, resolvePath } from './paths';
 const LEGACY = /\.cws$/i;
 
 export const APP_NAME = 'Vieta';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '1.0.0';
 
 export interface SheetHost {
   /** Exigir `;`/`:` no fim de cada instrução (preferência do app, vale para todas as abas). */

@@ -14,8 +14,9 @@ Regras conferidas em 2026-12-14 nas páginas da Microsoft ([requisitos do pacote
    ocupado, o `DisplayName` de `src-tauri/msix/AppxManifest.xml` muda junto.
 2. **Identidade**: em Gerenciamento do produto ▸ Identidade do produto, copiar
    **Package/Identity/Name** para o campo `name` de `src-tauri/msix/identidade.json`.
-3. **Versão 1.0.0** (a loja recusa o primeiro número 0) em `src-tauri/tauri.conf.json`,
-   `package.json` e `src-tauri/Cargo.toml`. Cada envio novo pede uma versão maior.
+3. **Versão**: a 1.0.0 já está no projeto. Cada envio novo pede uma maior, igual em
+   `src-tauri/tauri.conf.json`, `package.json`, `src-tauri/Cargo.toml` e `APP_VERSION`
+   (`src/sheet.ts`); `npm test` confere.
 4. **Publicar o código**: juntar `windows-store` à `main`, enviar ao GitHub, deixar o repositório
    público e anexar a uma release o `giac_stable.tgz` usado (ver `THIRD-PARTY-NOTICES.md`). Sem
    isso, a GPL não é atendida e os endereços abaixo não abrem.
