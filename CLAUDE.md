@@ -29,6 +29,10 @@ salvam em `.vws` (Vieta WorkSheet, desde 2026-12-01); o `.cws` antigo (Calc Work
   no worker, expressões compiladas para JS, geometria em `geometry.ts`) e
   `render/plot2d.ts`/`plot3d.ts`.
   `.app` e `.dmg` gerados por `npx tauri build --bundles app,dmg`.
+- Windows e Microsoft Store em andamento desde 2026-12-13 (branch `windows-store`; ver
+  `docs/ROADMAP.md`). O app compila e roda no Windows 11; o pacote de teste sai por `scripts/msix.ps1`.
+  No Windows os menus são uma barra da página (`ui/menubar.ts`), com Sair no Arquivo e o Sobre na
+  Ajuda (`about.ts`); o menu nativo ficou só para o macOS. Não conferido no macOS desde então.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -71,6 +75,8 @@ Estrutura (✓ = existe; o resto é planejado):
 src/
   main.ts ✓  app.ts ✓ (abas)  sheet.ts ✓ (worksheet de uma aba)  tabs.ts ✓ (lista de abas, sem DOM)
   menu.ts ✓  platform.ts ✓ (ponte Tauri)  styles.css ✓
+  keys.ts ✓ (⌘ ou Ctrl)  paths.ts ✓ (caminhos com / e \)  about.ts ✓ (janelas da Ajuda)
+  ui/          menubar.ts ✓ (barra de menus no Windows), dialog.ts ✓
   worksheet/   model.ts ✓, view.ts ✓
   kernel/      engine.ts ✓ (roda em worker e em Node), worker.ts ✓, client.ts ✓, protocol.ts ✓
   compat/      split.ts ✓ (separa instruções), calls.ts ✓ (funções chamadas, comando principal),
@@ -186,6 +192,9 @@ mexer no visual; configuração em `.claude/launch.json`.
 - Entrada (`textarea`) medida fora da página ou dentro de aba escondida tem `scrollHeight` 0: o
   autosize deixava altura zero e o cursor não aparecia (digitar funcionava). A worksheet de uma
   aba entra na página antes de ser desenhada, e `view.relayout()` mede de novo ao trocar de aba.
+- No Windows os atalhos são da página (`installPageKeys` em `menu.ts`), que também segura F5,
+  Ctrl+R e Ctrl+P do WebView2: recarregar a página perderia o que não foi salvo. Com uma janela
+  `dialog` aberta os atalhos não valem (`dialogOpen`).
 - No app nativo o `keydown` chega à página **antes** do atalho do menu; `preventDefault` ali
   impede o menu (o ⌘Z de desfazer exclusão e o ⌃Tab das abas usam isso: o item de menu só
   mostra o atalho).

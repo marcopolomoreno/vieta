@@ -264,3 +264,26 @@ Falta: conferir as cores padrão do Maple 6 (várias curvas, DEplot) e, se poss�
     ordem maior que 1 e sistemas acoplados cujas raízes o Giac não escreve (usar `numeric`).
   - ✅ `assign(sol)` define as funções (`u(t)`, `u(0)`), pelo shim, e `unassign('u','v','w')`
     aceita vários nomes de uma vez (2026-11-29). Falta: tabelas de lembrança (`u(0) := 1`).
+
+## Windows e Store (desde 2026-12-13)
+
+Levar o app ao Windows 10/11 e à Microsoft Store (pacote MSIX, como o Fourier).
+
+Feito:
+- ambiente e build no Windows (Giac compilado pelo MSYS2: `npm run setup:giac`);
+- Ctrl no lugar de ⌘, caminhos com `\`, abrir por duplo clique (instância única e associações),
+  rótulos dos atalhos, fontes da interface, scripts do `package.json` no PowerShell;
+- `readdata`, e dois consertos no Giac (`..` e `#` dentro de textos);
+- barra de menus no padrão Windows, com Ajuda (comandos, atalhos e Sobre próprio);
+- fonte da worksheet até 200%;
+- `scripts/msix.ps1`: pacote assinado para teste.
+
+Falta:
+- `LICENSE`, `THIRD-PARTY-NOTICES.md` e os ponteiros no `README.md` e no `package.json`;
+- ícones para o Windows;
+- nome reservado no Partner Center (identidade do pacote) e versão 1.0.0;
+- ficha da Store: descrição, categoria, classificação etária, política de privacidade, screenshots;
+- o link do código-fonte precisa ser público e conter este código antes da publicação;
+- conferir com teclado de verdade, em DPI 125% e com caminhos `\\servidor\...`;
+- conferir o macOS (recompilar o Giac lá).
+
