@@ -43,9 +43,11 @@ export class App implements SheetHost {
     this.applyFont();
     // o primeiro kernel sobe já, para a primeira execução não esperar a compilação do .wasm
     this.addTab(true);
-    if (!platform.inTauri) void this.restoreDrafts();
-    else void this.restoreSession(parseSession(localStorage.getItem(SESSION_KEY)));
+    this.restored = platform.inTauri ? this.restoreSession(parseSession(localStorage.getItem(SESSION_KEY))) : this.restoreDrafts();
   }
+
+  /** A volta das abas da última vez: quem abre arquivos espera por ela. */
+  private readonly restored: Promise<void>;
 
   // ---------- sessão anterior (só no app nativo) ----------
 
@@ -389,8 +391,12 @@ export class App implements SheetHost {
     else target.load(r.worksheet, p, true, `Worksheet importada: ${r.summary}. As saídas não vêm junto: use !!! para executar.`);
   }
 
-  /** Vários arquivos de uma vez (Finder): uma aba para cada. */
+  /**
+   * Arquivos abertos de fora (duplo clique, arrastar): uma aba para cada. Esperam a sessão
+   * anterior voltar, senão o mesmo arquivo abriria duas vezes e a aba pedida perderia a frente.
+   */
   async openMany(paths: string[]): Promise<void> {
+    await this.restored;
     for (const p of paths) await this.open(p);
   }
 

@@ -31,6 +31,27 @@
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- as mesmas do bundle.fileAssociations; o caminho chega como argumento -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="vieta-worksheet">
+            <uap:DisplayName>Vieta Worksheet</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.vws</uap:FileType>
+              <uap:FileType>.cws</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="classic-worksheet">
+            <uap:DisplayName>Worksheet clássica</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mws</uap:FileType>
+              <uap:FileType>.mw</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
 
