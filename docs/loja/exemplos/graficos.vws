@@ -1,0 +1,16 @@
+{
+ "format": "vieta-worksheet",
+ "version": 1,
+ "app": "Vieta",
+ "items": [
+  {
+   "kind": "text",
+   "text": "A função seno e as suas aproximações de Taylor"
+  },
+  {
+   "kind": "group",
+   "input": "plot([sin(x), x - x^3/6, x - x^3/6 + x^5/120], x=-2*Pi..2*Pi, y=-2..2, color=[blue, red, green], thickness=2);",
+   "outputs": []
+  }
+ ]
+}

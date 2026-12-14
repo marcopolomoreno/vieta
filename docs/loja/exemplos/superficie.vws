@@ -1,0 +1,16 @@
+{
+ "format": "vieta-worksheet",
+ "version": 1,
+ "app": "Vieta",
+ "items": [
+  {
+   "kind": "text",
+   "text": "Superfícies em três dimensões: arraste para girar"
+  },
+  {
+   "kind": "group",
+   "input": "plot3d(sin(sqrt(x^2+y^2))/sqrt(x^2+y^2), x=-12..12, y=-12..12, grid=[60,60], axes=boxed, shading=zhue, style=patchnogrid, orientation=[35,65]);",
+   "outputs": []
+  }
+ ]
+}

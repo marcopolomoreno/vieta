@@ -1,0 +1,26 @@
+{
+ "format": "vieta-worksheet",
+ "version": 1,
+ "app": "Vieta",
+ "items": [
+  {
+   "kind": "text",
+   "text": "Oscilador amortecido: solução numérica de uma equação diferencial"
+  },
+  {
+   "kind": "group",
+   "input": "eq := diff(x(t), t$2) + 0.4*diff(x(t), t) + 4*x(t) = 0;",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "sol := dsolve({eq, x(0)=1, D(x)(0)=0}, x(t), numeric):",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "with(plots): odeplot(sol, [t, x(t)], 0..15, numpoints=400, color=blue);",
+   "outputs": []
+  }
+ ]
+}

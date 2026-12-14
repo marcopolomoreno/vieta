@@ -1,0 +1,36 @@
+{
+ "format": "vieta-worksheet",
+ "version": 1,
+ "app": "Vieta",
+ "items": [
+  {
+   "kind": "text",
+   "text": "Álgebra linear com matrizes exatas"
+  },
+  {
+   "kind": "group",
+   "input": "with(linalg):",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "A := matrix([[2,1,0],[1,2,1],[0,1,2]]);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "det(A);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "inverse(A);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "eigenvals(A);",
+   "outputs": []
+  }
+ ]
+}

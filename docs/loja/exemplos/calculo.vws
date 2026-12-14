@@ -1,0 +1,36 @@
+{
+ "format": "vieta-worksheet",
+ "version": 1,
+ "app": "Vieta",
+ "items": [
+  {
+   "kind": "text",
+   "text": "Cálculo simbólico, com o resultado em notação matemática"
+  },
+  {
+   "kind": "group",
+   "input": "Int(x^2*exp(-x), x=0..infinity) = int(x^2*exp(-x), x=0..infinity);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "diff(sin(x)^2*ln(x), x);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "limit((1+a/n)^n, n=infinity);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "solve(x^3 - 6*x^2 + 11*x - 6 = 0, x);",
+   "outputs": []
+  },
+  {
+   "kind": "group",
+   "input": "series(cos(x), x=0, 8);",
+   "outputs": []
+  }
+ ]
+}
