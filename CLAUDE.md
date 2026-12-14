@@ -129,6 +129,7 @@ npx tauri dev                     # desenvolvimento
 npx tauri build --bundles app,dmg # .app/.dmg sem assinatura
 scripts/release-mac.sh tudo         # .app assinado (Developer ID) + .dmg notarizado e grampeado (ver o cabeçalho do script)
 npm test                          # testes
+powershell -ExecutionPolicy Bypass -File scripts\msix.ps1 -Sign  # Windows: .appx assinado em src-tauri/target/msix (não instala)
 npm run corpus                    # relatório de tests/corpus/ → reports/corpus.md
 npx tauri icon src-tauri/icons/icon.svg -o /tmp/icones   # copiar para src-tauri/icons os do tauri.conf e o icon.png
 node scripts/web-icons.mjs        # favicon e ícones da versão web (public/), a partir do mesmo icon.svg
