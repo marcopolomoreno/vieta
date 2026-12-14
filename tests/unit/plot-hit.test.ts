@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine } from '../../src/kernel/engine';
 import type { Curve, Plot2D } from '../../src/plot/types';
-import { type Axes2D, hitCurve, isArrowField, roundOnLine, zoomWindow } from '../../src/render/plot-hit';
+import { type Axes2D, hitCurve, isArrowField, roundOnLine, wheelZoom, zoomWindow } from '../../src/render/plot-hit';
 import { loadGiacNode } from '../helpers/giac-node';
 
 /** Área de 100 × 100 px mostrando x e y de 0 a 10 (y para cima). */
@@ -119,5 +119,14 @@ describe('zoomWindow', () => {
     const win = zoomWindow(log, { x: 100 / 3, y: 0 }, { x: 200 / 3, y: 100 })!;
     expect(win.x[0]).toBeCloseTo(10, 6);
     expect(win.x[1]).toBeCloseTo(100, 6);
+  });
+});
+
+describe('zoom pela rolagem', () => {
+  it('a pinça (passos pequenos) passa inteira; um dente de roda com Ctrl é limitado', () => {
+    expect(wheelZoom(-10, true)).toBeCloseTo(Math.exp(0.1), 9);
+    expect(wheelZoom(-100, true)).toBeCloseTo(Math.exp(0.25), 9);
+    expect(wheelZoom(100, true)).toBeCloseTo(Math.exp(-0.25), 9);
+    expect(wheelZoom(-100, false)).toBeCloseTo(Math.exp(0.3), 9);
   });
 });

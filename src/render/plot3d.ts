@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { attachPlotMenu } from './plot-menu';
 import { DEFAULT_SIZE_3D, type PlotSize, addResizeHandle, sizeCanvas } from './plot-resize';
+import { wheelZoom } from './plot-hit';
 import { type LightSet, hue, lightsOf, shade } from '../plot/shading';
 import type { Plot3D, PlotData, Range, Surface } from '../plot/types';
 import { addAnimationControls, niceTicks, tickLabel } from './plot2d';
@@ -70,7 +71,7 @@ export function renderPlot3D(host: HTMLElement, data: PlotData, size: PlotSize =
   canvas.addEventListener('wheel', (e) => {
     if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
     e.preventDefault();
-    setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.003)));
+    setZoom(zoom * wheelZoom(e.deltaY, e.ctrlKey));
   }, { passive: false });
   // pinça no WebKit (Safari, o app): eventos de gesto, `scale` acumulado desde o começo
   let pinch = 1;

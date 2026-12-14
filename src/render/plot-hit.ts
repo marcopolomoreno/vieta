@@ -39,6 +39,16 @@ export function zoomWindow(axes: Axes2D, a: Pixel, b: Pixel): { x: Range; y: Ran
   return { x: [axes.x(x0), axes.x(x1)], y: [axes.y(y1), axes.y(y0)] };
 }
 
+/**
+ * Quanto um evento de rolagem multiplica o zoom 3D. Com Ctrl (que é também como chega a pinça do
+ * trackpad, em passos pequenos) o passo é limitado: um dente de roda de mouse manda 100 e, sem o
+ * limite, dava 2,7× de uma vez.
+ */
+export function wheelZoom(deltaY: number, ctrl: boolean): number {
+  const step = ctrl ? Math.max(-25, Math.min(25, deltaY)) * 0.01 : deltaY * 0.003;
+  return Math.exp(-step);
+}
+
 export interface Hit {
   /** Coordenadas nos dados. */
   x: number;
