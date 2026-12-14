@@ -12,7 +12,7 @@ import {
   nextGroup, outdent, para, remove, removeMany, wrapInSection,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
-import { accelLabel } from './keys';
+import { accelLabel, isMac } from './keys';
 import { baseName, dirName, joinPath, resolvePath } from './paths';
 
 /** Extensão antiga das worksheets do Vieta (quando se chamava Calc). */
@@ -81,7 +81,7 @@ export class Sheet {
       deleteEmpty: (id) => this.deleteItem(id),
       deleteItems: (ids) => this.deleteItems(ids),
       selectionChanged: (n) => {
-        this.selectionHint = n === 0 ? null : `${n} ${n === 1 ? 'item selecionado' : 'itens selecionados'} — ⌫ apaga, esc cancela`;
+        this.selectionHint = n === 0 ? null : `${n} ${n === 1 ? 'item selecionado' : 'itens selecionados'} — ${isMac ? '⌫' : 'Delete'} apaga, esc cancela`;
         this.host.footerChanged(this);
       },
       toggleSection: (id) => this.toggleSection(id),
