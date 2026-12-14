@@ -2,7 +2,8 @@
  * Ponte com o Tauri (arquivos, diálogos, janela). Fora do Tauri (Vite no navegador,
  * usado para desenvolver a interface) as funções de arquivo avisam que não estão disponíveis.
  */
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import type { ReadContext } from './kernel/read-file';
 import { askFileName, downloadPath, pickOpenWeb, pickSaveWeb, readBytesWeb, writeWeb } from './webfiles';
 
 export const inTauri = isTauri();
@@ -53,6 +54,16 @@ export async function homeDir(): Promise<string> {
   if (!inTauri) return 'web:home'; // arquivos relativos pedidos pela worksheet viram downloads
   const { homeDir } = await import('@tauri-apps/api/path');
   return (await homeDir()).replace(/[\\/]$/, '');
+}
+
+let home: Promise<string> | null = null;
+
+/** O que o worker precisa para o `readdata` ler arquivos; `null` fora do app, que não tem disco. */
+export async function readContext(folder: string | null): Promise<ReadContext | null> {
+  if (!inTauri) return null;
+  // a mesma promessa para todos: os grupos entram na fila do kernel na ordem em que foram pedidos
+  home ??= homeDir();
+  return { base: convertFileSrc(''), folder, home: await home };
 }
 
 export async function pickOpen(): Promise<string | null> {

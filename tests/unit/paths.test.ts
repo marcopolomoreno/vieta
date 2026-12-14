@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, dirName, joinPath, resolvePath } from '../../src/paths';
+import { baseName, collapseDots, dirName, joinPath, resolvePath } from '../../src/paths';
 
 describe('nome e pasta', () => {
   it('no macOS e nos caminhos virtuais', () => {
@@ -48,6 +48,19 @@ describe('arquivos pedidos pela worksheet', () => {
     expect(resolvePath('a.txt', null, home)).toBe('C:\\Users\\Ana\\a.txt');
     expect(resolvePath('~/dados/a.txt', folder, home)).toBe('C:\\Users\\Ana\\dados\\a.txt');
     expect(resolvePath('./a.txt', '/Users/ana/aulas', '/Users/ana')).toBe('/Users/ana/aulas/a.txt');
+  });
+});
+
+describe('collapseDots', () => {
+  it.each([
+    ['/home/a/aulas/../dados.txt', '/home/a/dados.txt'],
+    ['/a/./b//c', '/a/b/c'],
+    ['/..', '/'],
+    ['C:\\aulas\\..\\..\\x.txt', 'C:\\x.txt'],
+    ['C:\\aulas/dados\\x.txt', 'C:\\aulas\\dados\\x.txt'],
+    ['\\\\srv\\pasta\\..\\x.txt', '\\\\srv\\pasta\\x.txt'],
+  ])('%s → %s', (from, to) => {
+    expect(collapseDots(from)).toBe(to);
   });
 });
 

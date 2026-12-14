@@ -15,6 +15,83 @@ import { HELPER_PREFIX, type Shim } from './types';
 
 const P = HELPER_PREFIX;
 
+/** Onde o motor deixa o resultado da leitura pedida pelo `readdata`, no disco virtual do Giac. */
+export const READ_SCRATCH = '/tmp/calc_read';
+
+export type DataFormat = 'float' | 'integer' | 'string';
+
+const FORMAT = /^(float|integer|string)$/;
+
+/**
+ * `readdata(arquivo)`, `(arquivo, n)`, `(arquivo, formato)` ou `(arquivo, formato, n)`: o nome do
+ * formato é uma palavra (`float`, ou uma lista delas, que já diz o número de colunas), que o Giac
+ * não pode avaliar, e por isso vai como texto.
+ */
+function readdataCall(args: string[]): string | null {
+  const [file, second, third] = args;
+  if (file === undefined || args.length > 3) return null;
+  const list = /^\s*\[(.*)\]\s*$/.exec(second ?? '');
+  const names = (list ? listItems(second.trim()) : [second ?? '']).map((s) => s.trim());
+  const isFormat = names.length > 0 && names.every((s) => FORMAT.test(s));
+  if (third !== undefined && !isFormat) return null;
+  const format = isFormat ? names.join(',') : 'float';
+  const columns = third ?? (isFormat ? String(names.length) : (second ?? '1'));
+  return `${P}readdata(${file},"${format}",${columns})`;
+}
+
+const quoted = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '""')}"`;
+
+/** `3` → `3.0`, `+.5` → `0.5`, `2.` → `2.0`: a forma que o Giac lê como decimal. */
+function giacFloat(item: string): string {
+  const [, sign, mantissa, exponent] = /^([+-]?)([\d.]+)([eE][+-]?\d+)?$/.exec(item)!;
+  const [whole, fraction] = mantissa.split('.');
+  return `${sign === '-' ? '-' : ''}${whole || '0'}.${fraction || '0'}${exponent ?? ''}`;
+}
+
+const READERS: Record<DataFormat, (item: string) => string | null> = {
+  float: (s) => (/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s) ? giacFloat(s) : null),
+  integer: (s) => (/^[+-]?\d+$/.test(s) ? s.replace(/^\+/, '') : null),
+  string: quoted,
+};
+
+/**
+ * Conteúdo de um arquivo de dados (colunas separadas por espaços ou tabs) como lista do Giac:
+ * uma coluna dá uma lista simples; várias, uma lista por linha. Linhas em branco são puladas, o
+ * que passa de `columns` é ignorado e uma linha mais curta fica curta.
+ */
+export function dataLiteral(text: string, formats: DataFormat[], columns: number): string {
+  const rows: string[] = [];
+  text.split(/\r\n|\r|\n/).forEach((line, at) => {
+    const items = line.trim().split(/\s+/).filter((s) => s !== '').slice(0, columns);
+    if (items.length === 0) return;
+    const values = items.map((item, k) => {
+      const format = formats[k] ?? formats[formats.length - 1];
+      const value = READERS[format](item);
+      if (value === null) throw new Error(`line ${at + 1}: "${item}" is not ${format === 'integer' ? 'an integer' : 'a number'}`);
+      return value;
+    });
+    rows.push(columns === 1 ? values[0] : `[${values.join(',')}]`);
+  });
+  return `[${rows.join(',')}]`;
+}
+
+/**
+ * Atende um pedido de leitura: `[1, dados]` ou `[0, "mensagem"]`, o que o `calc_readdata` lê.
+ * Nunca lança: roda dentro do `print` do Giac, no meio do cálculo.
+ */
+export function readReply(args: Emitted['args'], readFile: ((name: string) => string) | undefined): string {
+  try {
+    const [name, format, count] = args;
+    const columns = Number(count?.text);
+    if (!Number.isInteger(columns) || columns < 1) throw new Error('the number of columns must be a positive integer');
+    if (!name || (name.text === 'terminal' && !name.isString)) throw new Error('reading from the terminal is not supported');
+    if (!readFile) throw new Error('reading files is not available here');
+    return `[1,${dataLiteral(readFile(name.text), format.text.split(',') as DataFormat[], columns)}]`;
+  } catch (err) {
+    return `[0,${quoted(`(in readdata) ${err instanceof Error ? err.message : String(err)}`)}]`;
+  }
+}
+
 const emit = (kind: string) => (args: string[]) => `${P}emit(["${kind}",${args.join(',')}])`;
 
 const EMIT_OPEN = '<calc_emit>';
@@ -166,6 +243,23 @@ export const IO: Shim[] = [
     call: (args) => (args.length >= 2 ? `${P}export(${args[0]},${args[1]},"\t")` : null),
     examples: [['writedata(terminal, [[1,2],[3,4]]);', '3.0\t4.0']],
   },
+  {
+    maple: 'readdata',
+    // o pedido sai pelo print, no meio do cálculo; o motor lê o arquivo e deixa o resultado no
+    // disco virtual do Giac, de onde o `read` o traz (o último byte é a marca de fim de arquivo)
+    call: readdataCall,
+    define: `${P}readdata := proc(${P}file, ${P}format, ${P}columns) local ${P}reply;
+      print("${EMIT_OPEN}" + string(map(string, ["read", ${P}file, ${P}format, ${P}columns])) + "${EMIT_CLOSE}");
+      ${P}reply := read(["${READ_SCRATCH}"]);
+      ${P}reply := expr(mid(${P}reply, 1, size(${P}reply) - 1));
+      if ${P}reply[1] = 0 then error(${P}reply[2]) fi;
+      ${P}reply[2] end proc`,
+    examples: [
+      ['readdata("a.txt");', 'ERRO: Error, (in readdata) reading files is not available here'],
+      ['readdata(terminal, 2);', 'ERRO: Error, (in readdata) reading from the terminal is not supported'],
+    ],
+    note: 'lê pelo app (caminho relativo = pasta da worksheet); não funciona na versão web',
+  },
   // o `read` do Giac tentava baixar o arquivo e derrubava o kernel
   ...([['read', 'reading'], ['save', 'saving']] as const).map(([name, doing]): Shim => {
     const message = `(in ${name}) ${doing} files is not supported`;
@@ -202,7 +296,7 @@ export interface Emitted {
    * `show`: resultado de uma instrução dentro de laço ou `if` (`compat/echo.ts`); `about`: a
    * resposta do `about` (`shims/assume.ts`).
    */
-  kind: 'printf' | 'lprint' | 'print' | 'show' | 'about' | 'file' | 'plot';
+  kind: 'printf' | 'lprint' | 'print' | 'show' | 'about' | 'file' | 'plot' | 'read';
   args: { text: string; isString: boolean }[];
 }
 
@@ -257,7 +351,7 @@ export function parseEmitted(raw: string): Emitted[] {
       const str = v.length >= 2 && v.startsWith('"') && v.endsWith('"');
       return { text: str ? v.slice(1, -1).replace(/""/g, '"') : v, isString: str };
     });
-    if (kind && /^(printf|lprint|print|show|about|file|plot)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
+    if (kind && /^(printf|lprint|print|show|about|file|plot|read)$/.test(kind.text)) out.push({ kind: kind.text as Emitted['kind'], args: rest });
   }
   return out;
 }

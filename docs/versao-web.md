@@ -57,6 +57,7 @@ recentes, versões exatas por confirmar em máquina real). A página confere iss
   certos. Os demais (⌘S, ⌘O, ⌘J, ⇧⌘↩…) são os mesmos.
 - Arquivos que a worksheet grava (`ExportMatrix`, `writedata`) e a imagem do gráfico viram
   downloads.
+- `readdata` não lê arquivos: o navegador não dá acesso ao disco, e a instrução responde com erro.
 - Sem menu nativo; sem arquivos recentes nem abrir pelo Finder.
 
 ## Ainda não feito

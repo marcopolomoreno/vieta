@@ -49,3 +49,19 @@ export function resolvePath(name: string, folder: string | null, home: string): 
   if (/^~[/\\]/.test(p)) return joinPath(home, p.slice(2));
   return joinPath(folder ?? home, p.replace(/^\.[/\\]/, ''));
 }
+
+/** Tira os `.` e `..` do caminho: o protocolo de arquivos do app recusa `..`. */
+export function collapseDots(p: string): string {
+  const windows = isWindowsPath(p);
+  const parts = p.split(windows ? /[/\\]/ : '/');
+  // o que o `..` não tira: a raiz, a unidade, ou o `\\\\servidor\\pasta`
+  const root = p.startsWith('\\\\') ? 4 : 1;
+  const out = parts.slice(0, root);
+  for (const part of parts.slice(root)) {
+    if (part === '..') {
+      if (out.length > root) out.pop();
+    } else if (part !== '.' && part !== '') out.push(part);
+  }
+  const sep = windows ? '\\' : '/';
+  return out.length === 1 ? out[0] + sep : out.join(sep);
+}

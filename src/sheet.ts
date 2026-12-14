@@ -181,7 +181,12 @@ export class Sheet {
     }
     this.view.setState(g.id, 'queued');
     const live = new LiveOutputs(g, this.view, () => this.markDirty());
-    const res = await this.kernel.evaluate(g.input, { implicitTerminator: !this.host.strictTerminator }, (added) => live.add(added));
+    const res = await this.kernel.evaluate(
+      g.input,
+      { implicitTerminator: !this.host.strictTerminator },
+      (added) => live.add(added),
+      await platform.readContext(this.folder),
+    );
     const shown = live.finish(res.outputs);
     for (const f of res.files) {
       const err = await this.writeDataFile(f.path, f.text);

@@ -44,6 +44,9 @@ export function loadGiacNode(): Promise<GiacBinding> {
           watchLog(w) {
             watcher = w;
           },
+          writeFile(file, text) {
+            (globalThis as unknown as { FS: { writeFile(p: string, t: string): void } }).FS.writeFile(file, text);
+          },
         });
       },
     };

@@ -17,7 +17,7 @@ import { formatPrintf } from '../compat/printf';
 import { REMEMBERED_CONJUGATE, REMEMBER_DEFINE } from '../compat/remember';
 import { SHIM_INDEX } from '../compat/shims';
 import { describeAssumption } from '../compat/shims/assume';
-import { type Emitted, type FileWrite, emitReader, fileText, parseEmitted } from '../compat/shims/io';
+import { type Emitted, type FileWrite, READ_SCRATCH, emitReader, fileText, parseEmitted, readReply } from '../compat/shims/io';
 import { HELPER_PREFIX } from '../compat/shims/types';
 import { type Statement, splitStatements } from '../compat/split';
 import { showFactors } from '../render/factors';
@@ -52,6 +52,8 @@ export interface GiacBinding {
    * linhas em que ele devolver `true` não entram no log. `null` desliga.
    */
   watchLog(watcher: ((line: string) => boolean) | null): void;
+  /** Grava no disco virtual do Giac (em memória), de onde ele lê o que o `readdata` pediu. */
+  writeFile(path: string, text: string): void;
 }
 
 /** Mensagens do Giac que o Maple não mostraria. */
@@ -87,6 +89,8 @@ export class Engine {
   constructor(
     private readonly giac: GiacBinding,
     private readonly options: EngineOptions = {},
+    /** Lê um arquivo pedido pela worksheet, na hora; sem ele o `readdata` dá erro. */
+    private readonly readFile?: (name: string) => string,
   ) {
     this.init();
   }
@@ -143,6 +147,8 @@ export class Engine {
     };
     this.giac.watchLog(
       emitReader((e) => {
+        // o Giac está no meio do cálculo, esperando: nada de caseval aqui
+        if (e.kind === 'read') return this.giac.writeFile(READ_SCRATCH, readReply(e.args, this.readFile));
         this.handleEmitted(e, outputs);
         report();
       }),

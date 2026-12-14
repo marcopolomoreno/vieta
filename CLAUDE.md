@@ -354,6 +354,11 @@ mexer no visual; configuração em `.claude/launch.json`.
   motivo e quem reclama é o de fora. Ele escreve `sqrt(delta^2)` como `abs(delta)` e, sem
   conseguir resolver, devolve `ilaplace`/`rootof`. `ratnormal` simplifica sem trocar
   `exp(3*t)` por `exp(t)^3`.
+- **`readdata`** (`shims/io.ts`): o Giac não tem como chamar o JavaScript e receber resposta, e o
+  `caseval` não é reentrante. O `calc_readdata` imprime o pedido; o motor, ainda dentro do `print`, lê o
+  arquivo (`kernel/read-file.ts`: `XMLHttpRequest` síncrono ao protocolo `asset:` do Tauri, ligado em
+  `tauri.conf.json` para qualquer caminho) e o grava no disco em memória do Giac, de onde o `read` o
+  traz, com um byte a mais no fim (a marca de fim de arquivo). Conferido no WebView2; no WebKit, não.
 - **`..` em textos**: o lexer do Giac põe um espaço antes de todo `..` que não tenha um, até dentro de
   strings (`printf("Aguarde...")` sai `Aguarde ...`). Nos caminhos, `unspaceDots` (`src/paths.ts`) desfaz
   o dos trechos `..`; no resto do texto continua (e num nome como `v1..txt`).

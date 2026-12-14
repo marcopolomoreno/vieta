@@ -1,10 +1,12 @@
 import type { FileWrite } from '../compat/shims/io';
 import type { EngineOptions, Output } from './engine';
+import type { ReadContext } from './read-file';
 
 export type WorkerRequest =
   /** Primeira mensagem: o .wasm já compilado por outro worker, se houver (evita compilar de novo). */
   | { type: 'init'; module: WebAssembly.Module | null }
-  | { type: 'eval'; id: number; src: string; options?: EngineOptions };
+  /** `files`: de onde o `readdata` lê nesta execução. */
+  | { type: 'eval'; id: number; src: string; options?: EngineOptions; files: ReadContext | null };
 
 export type WorkerResponse =
   /** `module`: o .wasm que este worker compilou, para os próximos reaproveitarem. */

@@ -5,6 +5,7 @@
  */
 import { Engine, installWindowStub } from './engine';
 import type { WorkerRequest, WorkerResponse } from './protocol';
+import { type ReadContext, readDataFile } from './read-file';
 
 interface GiacModule {
   cwrap(name: string, ret: string, args: string[]): (s: string) => string;
@@ -20,6 +21,8 @@ const printed = (line: string) => {
   if (!watcher?.(line)) log.push(line);
 };
 let engine: Engine | null = null;
+/** De onde a execução em curso lê arquivos. */
+let files: ReadContext | null = null;
 
 /**
  * Pasta do motor (giac.js e giac.wasm). No build, fica ao lado de `assets/` onde este worker mora,
@@ -68,17 +71,24 @@ async function boot(shared: WebAssembly.Module | null): Promise<void> {
   });
   const mod = g.Module as GiacModule;
   const caseval = mod.cwrap('caseval', 'string', ['string']);
-  engine = new Engine({
-    caseval,
-    takeLog() {
-      const l = log;
-      log = [];
-      return l;
+  // o glue do Emscripten, avaliado no escopo global, deixa o FS (disco em memória) ali
+  const fs = () => (globalThis as unknown as { FS: { writeFile(path: string, text: string): void } }).FS;
+  engine = new Engine(
+    {
+      caseval,
+      takeLog() {
+        const l = log;
+        log = [];
+        return l;
+      },
+      watchLog(w) {
+        watcher = w;
+      },
+      writeFile: (path, text) => fs().writeFile(path, text),
     },
-    watchLog(w) {
-      watcher = w;
-    },
-  });
+    {},
+    (name) => readDataFile(name, files),
+  );
   const ms = performance.now() - t0;
   try {
     post({ type: 'ready', ms, module: shared ? undefined : compiled });
@@ -95,6 +105,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   }
   if (req.type !== 'eval' || !engine) return;
   const t0 = performance.now();
+  files = req.files;
   try {
     // as saídas que já seguiram durante o cálculo não vão de novo no resultado
     let sent = 0;

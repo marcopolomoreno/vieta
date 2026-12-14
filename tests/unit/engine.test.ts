@@ -328,6 +328,7 @@ describe('Engine: saídas durante o cálculo', () => {
       },
       takeLog: () => giac.takeLog(),
       watchLog: (w) => giac.watchLog(w),
+      writeFile: (p, t) => giac.writeFile(p, t),
     });
     log.length = 0; // as definições da inicialização também têm laços
     spy.evaluate('for k to 2 do printf("%d\\n", k) od:', undefined, undefined, (added) => log.push((added[0] as { text: string }).text));

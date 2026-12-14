@@ -9,6 +9,7 @@
 import type { FileWrite } from '../compat/shims/io';
 import type { EngineOptions, Output } from './engine';
 import type { WorkerRequest, WorkerResponse } from './protocol';
+import type { ReadContext } from './read-file';
 
 export interface EvalResult {
   outputs: Output[];
@@ -25,6 +26,7 @@ interface Job {
   id: number;
   src: string;
   options?: EngineOptions;
+  files: ReadContext | null;
   onOutput?(added: Output[]): void;
   /** Saídas recebidas até agora; ficam no resultado mesmo se o cálculo for interrompido. */
   partial: Output[];
@@ -67,9 +69,14 @@ export class Kernel {
    * `onOutput` recebe as saídas que chegarem com o cálculo em andamento; elas são o começo de
    * `outputs` no resultado.
    */
-  evaluate(src: string, options?: EngineOptions, onOutput?: (added: Output[]) => void): Promise<EvalResult> {
+  evaluate(
+    src: string,
+    options?: EngineOptions,
+    onOutput?: (added: Output[]) => void,
+    files: ReadContext | null = null,
+  ): Promise<EvalResult> {
     return new Promise((resolve) => {
-      this.queue.push({ id: this.nextId++, src, options, onOutput, partial: [], resolve });
+      this.queue.push({ id: this.nextId++, src, options, files, onOutput, partial: [], resolve });
       if (!this.worker) this.spawn();
       this.pump();
     });
@@ -189,7 +196,8 @@ export class Kernel {
     if (!this.ready || this.running || this.queue.length === 0 || !this.worker) return;
     this.running = this.queue.shift()!;
     this.emit('busy');
-    const req: WorkerRequest = { type: 'eval', id: this.running.id, src: this.running.src, options: this.running.options };
+    const { id, src, options, files } = this.running;
+    const req: WorkerRequest = { type: 'eval', id, src, options, files };
     this.worker.postMessage(req);
   }
 }
