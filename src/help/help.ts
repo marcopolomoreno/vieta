@@ -31,7 +31,7 @@ function lookup(name: string): HelpTopic | null {
   return {
     name,
     pkg: shim.pkg || undefined,
-    summary: `Comando do Vieta no estilo do Maple${shim.pkg ? ` (pacote ${shim.pkg})` : ''}; ainda sem descrição escrita.`,
+    summary: `Comando do Vieta no estilo clássico${shim.pkg ? ` (pacote ${shim.pkg})` : ''}; ainda sem descrição escrita.`,
     syntax: [],
     examples: shim.examples.slice(0, 3).map(([input]) => (/[;:]\s*$/.test(input) ? input : `${input};`)),
     note: shim.note,
