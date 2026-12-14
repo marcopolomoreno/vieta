@@ -281,6 +281,7 @@ Feito:
   repositório e dentro do pacote;
 - ícone próprio do Windows, sem a margem e a sombra do macOS (`scripts/windows-icons.mjs`);
 - identificador `io.github.marcopolomoreno.vieta` e versão 1.0.0;
+- nome "Vieta Worksheet" reservado e identidade no pacote ("Vieta" estava indisponível);
 - ficha da Store pronta para preencher (`docs/loja-microsoft.md`), política de privacidade
   (`docs/privacidade.md`), cinco capturas e o ícone do bloco (`docs/loja/`);
 - matrizes e funções por partes com frações ganharam folga entre as linhas.
@@ -290,8 +291,6 @@ O `bundle.targets` segue só com `app` e `dmg`: no Windows quem empacota é o `s
 Falta:
 - guardar junto do código o `giac_stable.tgz` usado (release no GitHub): o autor troca o arquivo
   quando publica um stable novo, e a GPL pede o fonte da versão distribuída;
-- nome reservado no Partner Center (identidade do pacote): "Vieta" apareceu como indisponível
-  em 2026-12-14, o pacote usa "Vieta Worksheet", ainda a reservar;
 - preencher o envio (classificação etária inclusive), sempre com a GPL nos termos de licença;
 - conferir com teclado de verdade, em DPI 125% e com caminhos `\\servidor\...`;
 - conferir o macOS (recompilar o Giac lá).

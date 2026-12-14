@@ -9,12 +9,11 @@ Regras conferidas em 2026-12-14 nas páginas da Microsoft ([requisitos do pacote
 
 ## O que falta, na ordem
 
-1. **Reservar o nome** no [Partner Center](https://partner.microsoft.com/dashboard) (a mesma conta
-   do Fourier): Apps e jogos ▸ Novo produto ▸ Aplicativo MSIX ou PWA ▸ **Vieta Worksheet**. É o nome da ficha
-   e do menu Iniciar ("Vieta" apareceu como indisponível em 2026-12-14); a janela e o Sobre seguem
-   como Vieta. O `DisplayName` do pacote tem de ser o nome reservado.
-2. **Identidade**: em Gerenciamento do produto ▸ Identidade do produto, copiar
-   **Package/Identity/Name** para o campo `name` de `src-tauri/msix/identidade.json`.
+1. **Nome reservado** (feito): **Vieta Worksheet**, Store ID `9MZ55HCTPW57`
+   (<https://apps.microsoft.com/detail/9MZ55HCTPW57>, abre depois da publicação). É o nome da ficha
+   e do menu Iniciar ("Vieta" estava indisponível); a janela e o Sobre seguem como Vieta.
+2. **Identidade** (feito): `src-tauri/msix/identidade.json` tem os valores de Gerenciamento do
+   produto ▸ Identidade do produto.
 3. **Versão**: a 1.0.0 já está no projeto. Cada envio novo pede uma maior, igual em
    `src-tauri/tauri.conf.json`, `package.json`, `src-tauri/Cargo.toml` e `APP_VERSION`
    (`src/sheet.ts`); `npm test` confere.
@@ -31,16 +30,17 @@ Regras conferidas em 2026-12-14 nas páginas da Microsoft ([requisitos do pacote
 ## Preencher o envio
 
 - **Preço**: gratuito.
-- **Propriedades**: categoria *Educação*. À pergunta sobre informações pessoais, **Não**. A política
-  de privacidade é obrigatória assim mesmo (app de área de trabalho, política 10.5.1):
+- **Propriedades**: categoria *Educação*, subcategoria de auxílio ao estudo. À pergunta sobre
+  informações pessoais, **Não**. A política de privacidade é obrigatória assim mesmo (app de área de
+  trabalho, política 10.5.1):
   - Política de privacidade:
     `https://github.com/marcopolomoreno/vieta/blob/main/docs/privacidade.md`
   - Site (é onde está o código-fonte): `https://github.com/marcopolomoreno/vieta`
   - Suporte: `https://github.com/marcopolomoreno/vieta/issues`
 - **Classificação etária (IARC)**: responder o questionário. Não há conteúdo sensível, compras,
   anúncios, comunicação entre usuários, localização nem acesso à internet.
-- **Requisitos do sistema**: Windows 10 (1809) ou 11, 64 bits, com o Microsoft Edge WebView2
-  Runtime atualizado (já vem no Windows 11).
+- **Requisitos do sistema**: nada em hardware mínimo; teclado e mouse em recomendado; o resto sem
+  especificar. O Windows mínimo (10, 1809) vem do manifesto.
 - **Opções de envio**: justificar a capacidade restrita `runFullTrust`:
 
   > Vieta is a Win32 desktop application (Rust and WebView2, built with Tauri) packaged as MSIX.
