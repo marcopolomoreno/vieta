@@ -17,7 +17,7 @@ import { loadDrafts, saveDrafts } from './webdraft';
 const STRICT_KEY = 'vieta.strictTerminator';
 const FONT_KEY = 'vieta.fontLevel';
 /** Escalas da fonte da worksheet (botões A− e A+); o nível 1 (100%) é o padrão. */
-export const FONT_LEVELS = [0.85, 1, 1.15, 1.3, 1.5];
+export const FONT_LEVELS = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
 const DEFAULT_FONT_LEVEL = 1;
 
 export class App implements SheetHost {
