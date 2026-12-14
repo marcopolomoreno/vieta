@@ -12,6 +12,7 @@ import {
   nextGroup, outdent, para, remove, removeMany, wrapInSection,
 } from './worksheet/model';
 import { WorksheetView } from './worksheet/view';
+import { accelLabel } from './keys';
 import { baseName, dirName, joinPath, resolvePath } from './paths';
 
 /** Extensão antiga das worksheets do Vieta (quando se chamava Calc). */
@@ -294,7 +295,7 @@ export class Sheet {
     this.structureChanged(neighbor.id);
     this.undoDelete = before;
     const n = ids.size;
-    this.setStatus(`${n} ${n === 1 ? 'item apagado' : 'itens apagados'} — ⌘Z desfaz`);
+    this.setStatus(`${n} ${n === 1 ? 'item apagado' : 'itens apagados'} — ${accelLabel('CmdOrCtrl+Z')} desfaz`);
   }
 
   /** "Limpar tudo": apaga a worksheet inteira, depois de confirmar. O kernel não é reiniciado. */
@@ -307,7 +308,7 @@ export class Sheet {
     this.ws.items = [group()];
     this.structureChanged(this.ws.items[0].id);
     this.undoDelete = before;
-    this.setStatus('Worksheet limpa — ⌘Z desfaz');
+    this.setStatus(`Worksheet limpa — ${accelLabel('CmdOrCtrl+Z')} desfaz`);
   }
 
   private snapshot(focus: string): { items: Item[]; focus: string } {

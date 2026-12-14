@@ -6,6 +6,7 @@ import { parse } from './formats/cws';
 import { decodeText } from './formats/decode';
 import { isFormatError, openWorksheet } from './formats/import';
 import { onlyMod } from './keys';
+import { shortcutOf } from './menu';
 import * as platform from './platform';
 import { APP_NAME, Sheet, type SheetHost } from './sheet';
 import { baseName } from './paths';
@@ -304,7 +305,7 @@ export class App implements SheetHost {
       name.textContent = labels[i];
       const close = document.createElement('button');
       close.className = 'tab-close';
-      close.title = s.dirty ? 'Fechar (há alterações não salvas)' : 'Fechar aba (⌘W)';
+      close.title = s.dirty ? 'Fechar (há alterações não salvas)' : `Fechar aba (${shortcutOf('close-tab')})`;
       close.setAttribute('aria-label', 'Fechar aba');
       close.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -316,7 +317,7 @@ export class App implements SheetHost {
     });
     const add = document.createElement('button');
     add.className = 'tab-new';
-    add.title = 'Nova aba (⌘N)';
+    add.title = `Nova aba (${shortcutOf('new')})`;
     add.setAttribute('aria-label', 'Nova aba');
     add.textContent = '+';
     add.addEventListener('mousedown', (e) => e.preventDefault());

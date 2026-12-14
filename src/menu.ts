@@ -3,6 +3,7 @@
  * Cmd+C/V funcionarem no webview); no navegador, um tratador de teclado equivalente.
  */
 import type { App } from './app';
+import { accelLabel } from './keys';
 import { inTauri } from './platform';
 
 interface Command {
@@ -67,6 +68,7 @@ const SYSTEM_ITEMS = {
 } as const;
 
 export async function installMenus(app: App): Promise<void> {
+  retitleToolbar();
   if (inTauri) await installNativeMenu(app);
   else installKeyboardFallback(app);
 }
@@ -133,28 +135,25 @@ function matchesWeb(e: KeyboardEvent, web: string): boolean {
   return e.code === code && e.altKey && e.shiftKey === parts.includes('Shift') && !e.metaKey && !e.ctrlKey;
 }
 
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
-const KEY_NAMES: Record<string, string> = { ArrowRight: '→', ArrowLeft: '←', BracketRight: ']', BracketLeft: '[' };
-const MAC_MODIFIERS: Record<string, string> = { Alt: '⌥', Shift: '⇧' };
-
-/** "Alt+Shift+KeyN" para mostrar: ⌥⇧N no Mac, Alt+Shift+N nos outros. */
-function showWeb(web: string): string {
-  const keys = web.split('+').map((k) => (isMac ? MAC_MODIFIERS[k] : undefined) ?? (k.startsWith('Key') ? k.slice(3) : (KEY_NAMES[k] ?? k)));
-  return keys.join(isMac ? '' : '+');
+/**
+ * O atalho de um comando como aparece nas dicas dos botões: o do app, ou, no navegador (onde o
+ * ⌘N etc. são dele), o alternativo.
+ */
+export function shortcutOf(id: string): string | null {
+  const c = commandById(id);
+  const accel = (!inTauri && c?.web) || c?.accel;
+  return accel ? accelLabel(accel) : null;
 }
 
-/** Os botões da barra falam do ⌘N etc., que no navegador é do navegador: troca pelos atalhos que valem aqui. */
+/** As dicas do index.html terminam com o atalho do Mac entre parênteses: troca pelo daqui. */
 function retitleToolbar(): void {
   for (const btn of document.querySelectorAll<HTMLButtonElement>('#toolbar [data-cmd]')) {
-    const c = commandById(btn.dataset.cmd!);
-    if (!c || !btn.title) continue;
-    const shown = c.web ? showWeb(c.web) : null;
-    btn.title = shown ? btn.title.replace(/\([^)]*\)\s*$/, `(${shown})`) : isMac ? btn.title : btn.title.replace('⇧⌘', 'Ctrl+Shift+').replace('⌘', 'Ctrl+');
+    const shown = shortcutOf(btn.dataset.cmd!);
+    if (shown) btn.title = btn.title.replace(/\([^)]*\)\s*$/, `(${shown})`);
   }
 }
 
 function installKeyboardFallback(app: App): void {
-  retitleToolbar();
   window.addEventListener('keydown', (e) => {
     const cmd = ALL.find((c) => (c.accel && matches(e, c.accel)) || (c.web && matchesWeb(e, c.web)));
     if (!cmd) return;
