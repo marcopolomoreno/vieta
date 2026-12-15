@@ -7,6 +7,7 @@ import { dialogOpen } from '../ui/dialog';
 import { isContextClick, onlyMod } from '../keys';
 import { appendOutputs, renderOutputs } from '../render/outputs';
 import { type Group, type Item, type Worksheet, itemsText, selectRange, stepSelection } from './model';
+import { findSuperscript } from './superscript';
 
 export interface ViewHandlers {
   /** Enter numa entrada. */
@@ -30,6 +31,19 @@ const MARGIN = 12;
 const DRAG_SLACK = 6;
 /** Faixa no alto e no pé da worksheet onde o arrasto faz a página rolar. */
 const SCROLL_EDGE = 24;
+
+/**
+ * ² vindo do compose do sistema (^ e 2 no ABNT2 do Linux) ou colado volta a ser ^2. Mexe direto no
+ * valor: um `execCommand` no meio do commit do compose atrasava a tecla seguinte.
+ */
+function fixSuperscripts(ta: HTMLTextAreaElement): boolean {
+  const hit = findSuperscript(ta.value);
+  if (!hit) return false;
+  const caret = ta.selectionStart + hit.replacement.length - (hit.end - hit.start);
+  ta.setRangeText(hit.replacement, hit.start, hit.end, 'preserve');
+  ta.setSelectionRange(caret, caret);
+  return true;
+}
 
 export class WorksheetView {
   private readonly items = new Map<string, HTMLElement>();
@@ -373,10 +387,18 @@ export class WorksheetView {
     ta.setAttribute('autocorrect', 'off');
     ta.value = g.input;
     ta.dataset.editor = g.id;
-    ta.addEventListener('input', () => {
+    const edited = () => {
       g.input = ta.value;
       autosize(ta);
       this.h.changed();
+    };
+    ta.addEventListener('input', (e) => {
+      // durante a composição o texto não se mexe: o ² do ^ e 2 chega assim e é tratado no compositionend
+      if (!(e as InputEvent).isComposing) fixSuperscripts(ta);
+      edited();
+    });
+    ta.addEventListener('compositionend', () => {
+      if (fixSuperscripts(ta)) edited();
     });
     ta.addEventListener('focus', () => (this.currentId = g.id));
     ta.addEventListener('keydown', (e) => this.onInputKey(e, ta, g.id));
