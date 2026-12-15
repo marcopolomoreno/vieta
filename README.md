@@ -1,6 +1,6 @@
 # Vieta
 
-Worksheet de álgebra simbólica para macOS (Apple Silicon) e Windows no estilo das worksheets clássicas:
+Worksheet de álgebra simbólica para macOS (Apple Silicon), Windows e Linux (ver [docs/linux.md](docs/linux.md)) no estilo das worksheets clássicas:
 prompt `>`, entrada em vermelho, saída 2D centralizada, seções recolhíveis. Funciona offline.
 O motor é o [Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html)
 (B. Parisse e R. De Graeve) em modo de compatibilidade Maple, compilado para WebAssembly.

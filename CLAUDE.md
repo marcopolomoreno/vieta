@@ -35,6 +35,9 @@ salvam em `.vws` (Vieta WorkSheet, desde 2026-12-01); o `.cws` antigo (Calc Work
   Ajuda (`about.ts`); o menu nativo ficou só para o macOS. Não conferido no macOS desde então.
   Licenças: `LICENSE`, `THIRD-PARTY-NOTICES.md` e `licenses/` (vão no pacote); ao mudar uma
   dependência, `node scripts/third-party.mjs`. A ficha da Store está em `docs/loja-microsoft.md`.
+- Linux e Snap Store em andamento desde 2026-12-14 (ver `docs/linux.md`): o app roda no Linux Mint
+  21.3, o snap sai por `scripts/snap.sh` (já na Snap Store) e o `.deb` e o AppImage por `npx tauri build`;
+  Flathub ficou para depois.
 - `spikes/tauri-giac/` é descartável: serve de referência, não de base de código.
 
 ## Decisões
@@ -135,7 +138,9 @@ protegidos ganham o sufixo `__`; o pós-processador desfaz os dois na saída.
 npm install
 npx tauri dev                     # desenvolvimento
 npx tauri build --bundles app,dmg # .app/.dmg sem assinatura
+npx tauri build                   # Linux: .deb e AppImage em src-tauri/target/release/bundle/
 scripts/release-mac.sh tudo         # .app assinado (Developer ID) + .dmg notarizado e grampeado (ver o cabeçalho do script)
+scripts/snap.sh                   # Linux: vieta_<versão>_amd64.snap (usa o public/giac já compilado)
 npm test                          # testes
 powershell -ExecutionPolicy Bypass -File scripts\msix.ps1 -Sign  # Windows: .appx assinado em src-tauri/target/msix (não instala)
 npm run corpus                    # relatório de tests/corpus/ → reports/corpus.md
