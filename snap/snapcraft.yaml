@@ -1,0 +1,72 @@
+# Pacote da Snap Store. Gerar, na raiz do projeto, num Linux: scripts/snap.sh
+# Base no guia do Tauri (https://v2.tauri.app/distribute/snapcraft/). Ver docs/linux.md.
+name: vieta
+title: Vieta
+base: core22
+# a mesma do tauri.conf.json (um teste confere)
+version: '1.0.0'
+summary: Symbolic algebra and plotting worksheets, offline (Portuguese interface)
+description: |
+  Vieta is a worksheet for symbolic mathematics, for studying, teaching and research. Type a
+  command at the prompt, press Enter, and the result appears in mathematical notation, next to the
+  text and plots of your worksheet. The interface and the command help are in Portuguese.
+
+  - Derivatives, integrals, limits, series and sums
+  - Equations and differential equations, exact or numerical
+  - Matrices and vectors with exact numbers
+  - 2D and 3D plots and animations
+  - Worksheets with text, sections and tabs, saved as .vws files
+  - Also opens .mws and .mw worksheets (not all of their commands are recognized)
+
+  The math engine is Giac. Works offline and collects no data.
+
+  Vieta é uma worksheet de álgebra simbólica e gráficos, em português, que funciona sem internet.
+
+  Maple is a registered trademark of Waterloo Maple Inc. Vieta is an independent program, with no
+  affiliation or endorsement.
+license: GPL-3.0-or-later
+icon: snap/gui/vieta.png
+website: https://github.com/marcopolomoreno/vieta
+source-code: https://github.com/marcopolomoreno/vieta
+issues: https://github.com/marcopolomoreno/vieta/issues
+contact: https://github.com/marcopolomoreno/vieta/issues
+grade: stable
+confinement: strict
+
+apps:
+  # atalho do menu e ícone: snap/gui/
+  vieta:
+    command: usr/bin/vieta
+    extensions: [gnome]
+    plugs:
+      - home
+      # pen drive: não conecta sozinho (sudo snap connect vieta:removable-media)
+      - removable-media
+
+parts:
+  vieta:
+    plugin: nil
+    source: .
+    build-snaps:
+      - node/22/stable
+      - rustup/latest/stable
+    build-packages:
+      - libwebkit2gtk-4.1-dev
+      - build-essential
+      - curl
+      - wget
+      - file
+      - libxdo-dev
+      - libssl-dev
+      - librsvg2-dev
+      - dpkg
+    # sem stage-packages: o WebKit (e o layout dos processos dele) vem da extensão gnome, no snap
+    # gnome-42-2204, que o atualiza
+    override-build: |
+      set -eux
+      # o motor (Giac em WASM) não é compilado aqui: vem pronto de public/giac
+      test -f public/giac/giac.wasm || { echo "falta public/giac: rode npm run setup:giac" >&2; exit 1; }
+      rustup default stable
+      npm ci
+      npm run tauri build -- --bundles deb
+      dpkg -x src-tauri/target/release/bundle/deb/*.deb "$CRAFT_PART_INSTALL/"

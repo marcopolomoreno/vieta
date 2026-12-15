@@ -1,6 +1,6 @@
 /**
  * Gera licenses/dependencies.txt: o texto das licenças dos pacotes npm e das crates que vão dentro
- * do app (Windows e macOS). Rodar de novo quando uma dependência mudar:
+ * do app (Windows, macOS e Linux). Rodar de novo quando uma dependência mudar:
  *   node scripts/third-party.mjs
  * Usa só o que já está baixado (node_modules e o registro do cargo).
  */
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const TARGETS = ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin'];
+const TARGETS = ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-unknown-linux-gnu'];
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|unlicense)/i;
 
 const cargo = (...args) =>

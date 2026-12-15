@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Vieta
+GenericName=Symbolic algebra worksheet
+GenericName[pt]=Worksheet de álgebra simbólica
+Comment=Symbolic algebra and plotting worksheets
+Comment[pt]=Álgebra simbólica e gráficos em worksheets
+Exec=vieta %F
+Icon=${SNAP}/meta/gui/vieta.png
+Terminal=false
+Categories=Education;Science;Math;
+Keywords=algebra;calculus;math;giac;álgebra;cálculo;matemática;
+MimeType=application/x-vieta-worksheet;
+StartupWMClass=vieta

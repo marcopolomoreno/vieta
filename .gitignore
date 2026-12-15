@@ -15,3 +15,9 @@ tests/corpus/*
 # arquivos pessoais do usuário (worksheets, slides, tese)
 tests/arquivos-mws/
 scripts/_*
+
+# pacotes snap gerados por scripts/snap.sh
+*.snap
+
+# .deb e AppImage copiados para distribuição (ver docs/linux.md)
+dist-linux/

@@ -11,8 +11,9 @@ describe('versão do app', () => {
     expect(version).toMatch(/^[1-9]\d*\.\d+\.\d+$/);
   });
 
-  it('é a mesma no npm, no Cargo e nas worksheets salvas', () => {
+  it('é a mesma no npm, no Cargo, no snap e nas worksheets salvas', () => {
     expect(JSON.parse(read('package.json')).version).toBe(version);
+    expect(read('snap/snapcraft.yaml')).toContain(`\nversion: '${version}'\n`);
     expect(read('src-tauri/Cargo.toml')).toContain(`\nversion = "${version}"\n`);
     expect(read('src/sheet.ts')).toContain(`APP_VERSION = '${version}';`);
   });
