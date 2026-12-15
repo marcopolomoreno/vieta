@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sem isto o sistema vê um .vws como texto simples e o abre no editor de texto (duplo clique).
+     Vai no .deb e no AppImage (tauri.linux.conf.json). Um snap não registra tipos de arquivo:
+     nele o registro é à mão (docs/linux.md). -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-vieta-worksheet">
+    <comment>Vieta worksheet</comment>
+    <comment xml:lang="pt">Worksheet do Vieta</comment>
+    <comment xml:lang="pt_BR">Worksheet do Vieta</comment>
+    <glob pattern="*.vws"/>
+    <glob pattern="*.cws"/>
+  </mime-type>
+</mime-info>

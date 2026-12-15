@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Vieta
+GenericName=Symbolic worksheet
+GenericName[pt]=Worksheet de álgebra simbólica
+GenericName[pt_BR]=Worksheet de álgebra simbólica
+Comment=Symbolic algebra and plotting worksheets, offline
+Comment[pt]=Álgebra simbólica e gráficos em worksheets, sem internet
+Comment[pt_BR]=Álgebra simbólica e gráficos em worksheets, sem internet
+Exec={{exec}} %F
+Icon={{icon}}
+Terminal=false
+Categories=Education;Science;Math;
+MimeType=application/x-vieta-worksheet;
+StartupWMClass=vieta

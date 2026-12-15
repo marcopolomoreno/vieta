@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "longDescription": "Worksheets de álgebra simbólica e gráficos, com comandos no estilo Maple, em português e sem internet. O motor é o Giac.",
+    "linux": {
+      "deb": {
+        "section": "science",
+        "files": {
+          "/usr/share/mime/packages/io.github.marcopolomoreno.vieta.xml": "linux/mime.xml"
+        },
+        "desktopTemplate": "linux/vieta.desktop"
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/mime/packages/io.github.marcopolomoreno.vieta.xml": "linux/mime.xml"
+        }
+      }
+    },
+    "publisher": "Marco Polo Moreno de Souza",
+    "shortDescription": "Vieta: symbolic algebra worksheet"
+  }
+}
