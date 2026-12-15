@@ -3,17 +3,22 @@
  * usado para desenvolver a interface) as funções de arquivo avisam que não estão disponíveis.
  */
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
+import { isLinux } from './keys';
 import type { ReadContext } from './kernel/read-file';
+import { baseName, withUpperCase } from './paths';
 import { askFileName, downloadPath, pickOpenWeb, pickSaveWeb, readBytesWeb, writeWeb } from './webfiles';
 
 export const inTauri = isTauri();
 
-const SAVE_FILTERS = [{ name: 'Vieta Worksheet', extensions: ['vws'] }];
+/** No Linux os filtros levam também as maiúsculas (um `.MWS` vindo do Windows apareceria escondido). */
+const exts = (list: string[]): string[] => (isLinux ? withUpperCase(list) : list);
+
+const SAVE_FILTERS = [{ name: 'Vieta Worksheet', extensions: exts(['vws']) }];
 const OPEN_FILTERS = [
-  { name: 'Worksheets (.vws, .cws, .mws, .mw)', extensions: ['vws', 'cws', 'mws', 'mw'] },
-  { name: 'Vieta Worksheet', extensions: ['vws', 'cws'] },
-  { name: 'Worksheet clássica (.mws)', extensions: ['mws'] },
-  { name: 'Worksheet XML (.mw)', extensions: ['mw'] },
+  { name: 'Worksheets (.vws, .cws, .mws, .mw)', extensions: exts(['vws', 'cws', 'mws', 'mw']) },
+  { name: 'Vieta Worksheet', extensions: exts(['vws', 'cws']) },
+  { name: 'Worksheet clássica (.mws)', extensions: exts(['mws']) },
+  { name: 'Worksheet XML (.mw)', extensions: exts(['mw']) },
 ];
 
 export async function readText(path: string): Promise<string> {
@@ -44,16 +49,31 @@ export async function pickSaveImage(defaultPath: string): Promise<string | null>
     return name === null ? null : downloadPath(name);
   }
   const { save } = await import('@tauri-apps/plugin-dialog');
-  const r = await save({ defaultPath, filters: [{ name: 'Imagem PNG', extensions: ['png'] }] });
+  const r = await save({ defaultPath, filters: [{ name: 'Imagem PNG', extensions: exts(['png']) }] });
   if (!r) return null;
-  return r.toLowerCase().endsWith('.png') ? r : `${r}.png`;
+  return withExtension(r, 'png', /\.png$/i);
+}
+
+/**
+ * Completa a extensão que faltou no nome escolhido. No GTK, o diálogo só confirma a sobrescrita do
+ * nome digitado, sem a extensão: no Linux se pergunta aqui.
+ */
+async function withExtension(path: string, ext: string, has: RegExp): Promise<string | null> {
+  if (has.test(path)) return path;
+  const full = `${path}.${ext}`;
+  if (isLinux && (await invoke<boolean>('path_exists', { path: full }))) {
+    if (!(await askYesNo(`“${baseName(full)}” já existe. Substituir?`))) return null;
+  }
+  return full;
 }
 
 /** Pasta pessoal do usuário. */
 export async function homeDir(): Promise<string> {
   if (!inTauri) return 'web:home'; // arquivos relativos pedidos pela worksheet viram downloads
+  // num snap o HOME é uma pasta própria dele: vale a do usuário
+  const snap = await invoke<string | null>('snap_real_home');
   const { homeDir } = await import('@tauri-apps/api/path');
-  return (await homeDir()).replace(/[\\/]$/, '');
+  return (snap ?? (await homeDir())).replace(/[\\/]$/, '');
 }
 
 let home: Promise<string> | null = null;
@@ -79,7 +99,7 @@ export async function pickSave(defaultPath: string): Promise<string | null> {
   const r = await save({ defaultPath, filters: SAVE_FILTERS });
   if (!r) return null;
   // .cws é o nome antigo (Calc): quem escolhe um .cws existente continua nele
-  return /\.(vws|cws)$/i.test(r) ? r : `${r}.vws`;
+  return withExtension(r, 'vws', /\.(vws|cws)$/i);
 }
 
 /** Alterações não salvas: Salvar (padrão), Não salvar ou Cancelar. */

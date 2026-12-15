@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseName, collapseDots, dirName, joinPath, resolvePath } from '../../src/paths';
+import { baseName, collapseDots, dirName, joinPath, resolvePath, withUpperCase } from '../../src/paths';
 
 describe('nome e pasta', () => {
   it('no macOS e nos caminhos virtuais', () => {
@@ -61,5 +61,11 @@ describe('collapseDots', () => {
     ['\\\\srv\\pasta\\..\\x.txt', '\\\\srv\\pasta\\x.txt'],
   ])('%s → %s', (from, to) => {
     expect(collapseDots(from)).toBe(to);
+  });
+});
+
+describe('filtros do diálogo no Linux', () => {
+  it('levam as extensões também em maiúsculas', () => {
+    expect(withUpperCase(['vws', 'mw'])).toEqual(['vws', 'mw', 'VWS', 'MW']);
   });
 });

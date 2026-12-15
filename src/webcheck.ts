@@ -25,6 +25,9 @@ export function unsupportedMessage(inApp: boolean, userAgent: string): string {
   if (userAgent.includes('Windows')) {
     return `O Microsoft Edge WebView2 deste computador é antigo e não tem ${missing} (presente a partir da versão 137). Atualize o WebView2 Runtime, pelo Windows Update ou pelo site da Microsoft, e abra o Vieta de novo.`;
   }
+  if (userAgent.includes('Linux')) {
+    return `O WebKitGTK deste computador é antigo e não tem ${missing}. Instale as atualizações do sistema (no pacote snap, “sudo snap refresh”) e abra o Vieta de novo.`;
+  }
   return `O WebKit deste sistema é antigo e não tem ${missing}. Atualize o macOS e abra o Vieta de novo.`;
 }
 

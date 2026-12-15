@@ -31,6 +31,9 @@ export function joinPath(dir: string, name: string): string {
   return ends ? dir + rest : `${dir}${sep}${rest}`;
 }
 
+/** Extensões em minúsculas e em maiúsculas: o diálogo do GTK diferencia as duas nos filtros. */
+export const withUpperCase = (extensions: string[]): string[] => [...extensions, ...extensions.map((e) => e.toUpperCase())];
+
 const isAbsolute = (p: string): boolean => /^([/\\]|[A-Za-z]:[/\\])/.test(p);
 
 /**

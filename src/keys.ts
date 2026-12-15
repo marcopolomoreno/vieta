@@ -3,6 +3,8 @@
  * Sem DOM (testado em tests/unit/keys.test.ts).
  */
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+/** Linux (WebKitGTK): o diálogo de arquivos e a pasta pessoal do snap pedem cuidado próprio. */
+export const isLinux = typeof navigator !== 'undefined' && /Linux/.test(navigator.platform);
 
 interface Modifiers {
   metaKey: boolean;

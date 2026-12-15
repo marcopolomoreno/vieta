@@ -41,6 +41,18 @@ fn write_file_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// Se o arquivo existe: a interface pergunta antes de sobrescrever um nome que ela completou.
+#[tauri::command]
+fn path_exists(path: String) -> bool {
+    Path::new(&path).exists()
+}
+
+/// Dentro de um snap o `HOME` é uma pasta própria dele; a do usuário vem em `SNAP_REAL_HOME`.
+#[tauri::command]
+fn snap_real_home() -> Option<String> {
+    std::env::var("SNAP_REAL_HOME").ok()
+}
+
 /// Worksheets numa linha de comando: no Windows o duplo clique e o "Abrir com" chegam assim.
 /// O primeiro argumento é o programa; `cwd` completa os caminhos relativos.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -85,7 +97,7 @@ pub fn run() {
     builder
         .manage(OpenedFiles::default())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, write_file_bytes, take_opened_files])
+        .invoke_handler(tauri::generate_handler![read_text_file, read_file_bytes, write_text_file, write_file_bytes, path_exists, snap_real_home, take_opened_files])
         .setup(|app| {
             // no macOS os arquivos chegam por RunEvent::Opened
             #[cfg(not(target_os = "macos"))]
